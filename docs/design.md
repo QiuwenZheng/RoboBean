@@ -1,0 +1,404 @@
+# Andrent 设计文档
+
+> 状态：草案 v0.1 ｜ 更新：2026-11-03 ｜ 配套：[工程计划](plan.md)
+
+Andrent 是一个 Android 端的 AI Agent 客户端。用户在聊天界面里用自然语言下达任务，由大模型规划，再通过系统能力和无障碍服务自动操作手机。同时支持联网搜索、MCP、Skills 和知识库。
+
+文中的数字（步数上限、等待时间、图片尺寸等）都是初始值，在 M1 实测后调整。
+
+---
+
+## 1. 目标与非目标
+
+**目标**
+
+- 用一句话完成多步手机操作，如"设闹钟""开深色模式""在某个 App 里搜东西"
+- 支持多家模型，优先 OpenAI 兼容协议；用户自带 API Key
+- 可扩展：联网搜索、远程 MCP、Skills、本地知识库
+- 安全可控：敏感操作必须经用户确认，随时可停止，每一步都能回放
+- 作为开源项目：代码清晰、文档完整、README 有演示
+
+**非目标（第一版不做）**
+
+- iOS、桌面端
+- 自建后端、账号体系、云同步
+- 在手机本地运行大模型
+- stdio 方式的 MCP 服务器
+- 自动完成支付、转账、输入密码、输入验证码
+- 适配微信、支付宝、淘宝等有风控检测的 App
+- Shizuku / root（后期作为可选增强）
+
+## 2. 关键决策
+
+| 项目 | 决策 | 理由 |
+|---|---|---|
+| 开源协议 | Apache-2.0 | 宽松，带专利授权条款，与多数参考项目兼容 |
+| 部署形态 | 纯客户端，用户自带 Key | 不用运维服务器，数据只在本机 |
+| 分发 | GitHub Releases（侧载安装） | 用无障碍做自主操作的 App 基本上不了 Google Play |
+| 测试机 | 荣耀 Magic6 Pro（BVL-AN16，国行），MagicOS 10.0.0.175，Android 16（API 36），安全补丁 2026-08-01 | 手头设备 |
+| minSdk / targetSdk | 30（Android 11）/ 最新 | 无障碍截图从 API 30 起可用；只在最新系统上测试 |
+| 首个模型 | DeepSeek V4.1 Flash，走 OpenAI 兼容协议 | 支持图片输入、价格低。模型 ID 不写死，从 `/models` 获取或手填 |
+| 技术栈 | Flutter 负责 UI 和业务逻辑，Kotlin 负责系统能力 | 无障碍服务等只能原生实现 |
+| 元素定位 | 以 UI 树元素编号为主，坐标兜底 | 不依赖各家模型的坐标定位能力 |
+| 对话结构 | 主对话 Agent + 手机操作子 Agent | 截图不污染聊天上下文；两者可用不同模型 |
+
+## 3. 总体架构
+
+```
+Flutter (Dart)
+├─ 表现层       聊天、任务卡片与回放、设置；后期加 MCP / Skills / 知识库管理
+├─ Agent 运行时  主对话循环、手机子 Agent 循环、上下文管理、确认与接管
+├─ 工具层       ToolRegistry：手机操作 | 系统能力 | 联网搜索 | MCP | Skills | 知识库
+├─ 模型层       LlmProvider：OpenAI 兼容（首个）；后期 Anthropic、Gemini 原生
+└─ 存储层       drift(SQLite)、文件（截图、UI 树）、flutter_secure_storage（Key）
+          │
+          │  Pigeon（类型安全的平台通道）
+          ▼
+Kotlin（Android 原生）
+├─ AgentAccessibilityService  读 UI 树、节点动作、手势、截图、全局动作、悬浮窗
+├─ AgentForegroundService     任务执行期间保持进程存活、显示常驻通知
+├─ SystemCapabilities         Intent、联系人、日历、闹钟、应用列表、设置页跳转
+└─ ShizukuChannel（后期）       shell 级 input / screencap / am
+```
+
+**分工原则**：原生层只提供能力，不做决策。"下一步做什么"全部在 Dart 侧决定。原生层保持薄，除了当前这一帧观察到的节点映射，不保存业务状态。
+
+## 4. 进程与生命周期
+
+Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Activity，默认绑定在它上面的 FlutterEngine 也会被销毁，Dart 里的执行循环就断了。对策如下：
+
+1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
+2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"正在执行：xxx"（带停止按钮），任务结束时停止。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
+3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；截图前确认悬浮窗不遮挡目标区域（必要时临时隐藏）。
+4. **停止**：悬浮窗、通知、App 内三处的停止按钮统一调用 Dart 侧的 `AgentRun.cancel()`。原生侧收到停止信号后，也立即取消正在执行的手势。
+5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
+6. **进程被杀**：任务状态每一步都写入数据库。下次启动时，把未结束的任务标记为"已中断"。第一版不做自动续跑。
+
+## 5. 手机控制
+
+### 5.1 两个维度
+
+**感知**（怎么看屏幕）
+
+1. UI 树：`AccessibilityNodeInfo`，序列化成精简文本
+2. 截图加编号标注：UI 树质量不够、或模型主动要求时附加
+
+**执行**（怎么操作）
+
+1. 系统能力：Intent、Content Provider 等直接 API，不经过界面
+2. 节点动作：`performAction`（点击、设置文本、滚动、输入法回车）
+3. 坐标手势：`dispatchGesture`，作用在元素中心或指定坐标
+4. Shizuku（后期）：`input tap / swipe / text`
+
+降级以"每一步"为单位，由代码自动完成，模型只决定"做什么"。比如模型发出 `tap(element=5)`，代码先尝试点击这个节点，失败了就改为在该元素中心点做手势。
+
+```
+每一步：
+  读 UI 树 ──质量不够──→ 加截图 + 编号标注
+      ↓
+  模型选一个动作
+      ↓
+  风险判定 → 自动执行 / 请求确认 / 交给用户
+      ↓
+  执行：系统能力 或 节点动作 → 失败则坐标手势 →（后期）Shizuku
+      ↓
+  等待界面稳定 → 比较界面指纹 → 记录 → 下一步
+```
+
+### 5.2 UI 树采集与序列化
+
+**采集**：开启 `flagRetrieveInteractiveWindows`，遍历 `getWindows()`。包含当前 App 窗口和系统弹窗（权限弹窗属于另一个包），排除 Andrent 自己的窗口。
+
+**精简规则**（在 Kotlin 侧做，减少跨通道传输量）：
+
+- 只保留两类节点：可交互的（可点击、长按、滚动、编辑、勾选），以及带文本或 `contentDescription` 的
+- 丢弃不可见（`!isVisibleToUser`）、面积为 0、完全在屏幕外的节点
+- 可点击容器里只有文字子节点时，把文字合并到容器上（典型如列表项）
+- 单个节点的文本超过 80 字就截断
+
+Kotlin 返回结构化的元素列表（编号、角色、文本、状态、边界、父编号），由 Dart 格式化成发给模型的文本：
+
+```
+app: com.android.settings（设置）
+页面标题: 显示和亮度
+可向下滚动
+
+[1] 按钮 "返回"
+[2] 开关 "深色模式" 关
+[3] 列表项 "亮度"
+    [4] 滑块 45%
+[5] 列表项 "护眼模式" 关
+```
+
+**编号的有效期**：编号只在本次观察内有效，每次观察都有一个 `observationId`，动作必须带上它。Kotlin 侧保存"编号 → 节点"的映射，只保留最新一帧。如果执行时界面已经变了，就按边界和文本重新匹配；匹配不上则返回"界面已变化"，由下一轮重新观察。
+
+**判定 UI 树质量不足**（满足任一条就附截图）：
+
+- 可交互元素少于 3 个
+- 屏幕上有超过 40% 的面积没有任何元素覆盖（典型如 WebView、游戏、自绘控件）
+- 上一步执行后界面没有变化
+- 模型调用了 `look_at_screen`
+- 当前 App 在"需要视觉"名单里（可配置）
+
+模型配置 `vision=false` 时永远不附截图，只靠 UI 树。
+
+### 5.3 截图与编号标注
+
+- 用 `AccessibilityService.takeScreenshot()`（API 30+）截图，不需要 MediaProjection 授权。系统对调用间隔有下限，具体数值在 M1 实测。
+- 在截图上给 UI 树里的可交互元素画框，标上与 UI 树相同的编号（Set-of-Mark）。这样模型看图后同样回答"点第几个"。
+- 按模型配置的长边上限缩放，压成 JPEG，用 base64 发送。
+- 坐标兜底时，统一用 0–1000 归一化坐标（原点在左上角，先 x 后 y）。若模型原生用的是别的格式，由模型适配层转换。
+- 加了 `FLAG_SECURE` 的页面截图是黑屏：识别为"受保护页面"，提示用户手动操作。
+
+### 5.4 动作空间
+
+每个动作是一个独立的工具，都带一个 `purpose` 参数（一句话说明目的，用于悬浮窗显示、日志和风险判定），还可以带一个 `note` 参数（模型想记住的信息，会保留在历史里）。
+
+| 工具 | 参数 | 执行顺序 |
+|---|---|---|
+| `open_app` | `app`（名称或包名） | 启动 Intent |
+| `tap` | `element` 或 `point` | `ACTION_CLICK`（节点本身不可点击时向上找可点击的祖先）→ 中心点手势 |
+| `long_press` | `element` 或 `point` | `ACTION_LONG_CLICK` → 长按手势 |
+| `type` | `text`，可选 `element`、`submit` | `ACTION_SET_TEXT` → 剪贴板粘贴；`submit` 时发 `ACTION_IME_ENTER` |
+| `scroll` | `direction`，可选 `element` | `ACTION_SCROLL_FORWARD/BACKWARD` → 滑动手势 |
+| `swipe` | `from`、`to` | 坐标手势 |
+| `back` / `home` | — | `performGlobalAction` |
+| `wait` | `seconds` | 等待后重新观察 |
+| `look_at_screen` | — | 下一次观察强制附截图 |
+| `ask_user` | `question` | 暂停；用户回答，或手动操作后点"继续" |
+| `finish` | `success`、`summary` | 结束任务 |
+
+每轮只执行一个手机动作。模型一次返回多个时只执行第一个，其余作废，并在下一轮告诉模型。
+
+### 5.5 执行后的等待与校验
+
+- 动作执行后，等到无障碍事件静默 400ms 再观察，最多等 5 秒。不用固定 sleep。
+- 界面指纹 = 序列化后的 UI 树的哈希。如果和动作前一样，就在下一轮观察里标注"上一步执行后界面没有变化"。
+- 节点动作返回失败时自动改用手势，并在步骤日志里记一笔。
+
+### 5.6 系统能力工具（第一版）
+
+| 工具 | 实现 | 风险级别 |
+|---|---|---|
+| `list_apps` | PackageManager 列出可启动的应用（声明 `QUERY_ALL_PACKAGES`） | L0 |
+| `set_alarm` | `AlarmClock.ACTION_SET_ALARM` | L1 |
+| `create_calendar_event` | `CalendarContract` 的 `ACTION_INSERT`，打开预填好的编辑页，再由界面操作保存 | L1 |
+| `search_contacts` | `ContactsContract` 查询（需要 `READ_CONTACTS`） | L0 |
+| `compose_sms` | `ACTION_SENDTO smsto:` 预填内容，不直接发送 | L1 |
+| `open_settings` | `Settings.ACTION_*` 跳转到指定设置页 | L1 |
+
+荣耀自带的时钟、日历对这些 Intent 的支持程度（比如是否跳过确认界面）要在 M1 实测。
+
+## 6. Agent 运行时
+
+### 6.1 主 Agent 与手机子 Agent
+
+- **主对话 Agent**：就是聊天本身。工具包括系统能力、联网搜索、MCP、知识库检索，以及 `operate_phone(goal)`。
+- **手机子 Agent**：由 `operate_phone` 启动，有独立的执行循环和上下文，只能使用 5.4 的动作和 5.6 的系统能力。结束后把结果摘要（必要时加最后一帧截图）返回给主 Agent。
+- 主 Agent 负责把任务需要的信息（比如聊天里提到的手机号）写进 `goal`。子 Agent 拿不到完整的聊天历史，被网页、聊天内容污染的面也就小了。
+- 简单任务不必进入子 Agent，比如设闹钟直接调 `set_alarm` 即可。
+- 两者默认用同一个模型，也可以分别配置（例如子 Agent 用支持视觉的模型）。
+- 聊天里用"任务卡片"展示子 Agent 的进度：当前步骤、截图缩略图、停止按钮。
+
+### 6.2 子 Agent 的上下文
+
+每一步都重新组装请求，而不是不断追加消息：
+
+```
+system   角色、动作说明、安全规则、（后期）匹配到的 App 操作手册
+user     任务目标
+user     历史步骤（每步压缩成一行）
+         步骤 3｜tap [2] 深色模式 → 成功，界面已变化
+         步骤 4｜note: 当前亮度 45%
+user     当前观察：最新 UI 树 +（可选）截图   ← 只保留最新一帧
+```
+
+前缀（系统提示和任务目标）保持不变，方便命中服务商的上下文缓存。每一步的 token 用量大致固定，不会随步数持续膨胀。
+
+### 6.3 停止条件
+
+- 模型调用 `finish`
+- 达到最大步数（默认 30）
+- 同一动作连续 3 次且界面都没变化 → 暂停并询问用户
+- 总时长超过上限（默认 10 分钟）
+- 模型连续 3 次出错（返回格式不对、请求失败）
+- 用户点了停止
+
+### 6.4 状态机
+
+```
+idle → running ⇄ waiting_user（确认 / 提问 / 手动接管）
+running → succeeded | failed | cancelled | interrupted（进程被杀）
+```
+
+## 7. 工具系统
+
+```dart
+abstract class Tool {
+  String get name;
+  String get description;
+  Map<String, dynamic> get inputSchema; // JSON Schema
+  RiskLevel riskOf(Map<String, dynamic> args, ToolContext ctx);
+  Future<ToolResult> call(Map<String, dynamic> args, ToolContext ctx);
+}
+```
+
+- `ToolRegistry` 管理所有工具，按工具集分组启用：`phone`、`system`、`search`、`mcp:<服务器名>`、`kb`、`skills`。
+- 内置工具和 MCP 工具使用同一套描述方式（名称、描述、JSON Schema 输入）。MCP 工具在注册时被包装成 `Tool`。
+- `ToolResult` 支持文本和图片。
+- 所有调用都经过同一个执行器：风险判定 → 确认 → 执行 → 记录。
+
+## 8. 模型层
+
+### 8.1 统一接口
+
+```dart
+abstract class LlmProvider {
+  Stream<LlmEvent> chat(LlmRequest request, {CancelToken? cancel});
+  Future<List<RemoteModel>> listModels();
+}
+```
+
+- `LlmEvent`：`TextDelta`、`ReasoningDelta`、`ToolCall`、`Usage`、`Done`、`Error`
+- 消息：角色 + 内容片段（文本、图片）+ 工具调用 + 工具结果
+
+### 8.2 模型能力配置
+
+```json
+{
+  "provider": "deepseek",
+  "model": "（从 /models 获取）",
+  "vision": true,
+  "toolCalling": true,
+  "reasoning": "optional",
+  "reasoningReplay": false,
+  "maxImageEdge": 1280,
+  "coordinateFormat": "norm1000_xy"
+}
+```
+
+- 内置一份常见模型的默认配置，用户可以修改。
+- `vision=false` 时，手机子 Agent 只用 UI 树。
+- `reasoningReplay` 表示多轮工具调用时思考内容是否要回传。各家规则不同，按服务商文档填写。
+- DeepSeek：据目前查到的资料，只有 V4.1 Flash 支持图片输入，Pro 只支持文本。不同来源给出的模型 ID 不一致，以 `/models` 接口返回的为准。
+
+### 8.3 Provider 支持顺序
+
+1. OpenAI 兼容：DeepSeek，以及通义、智谱、Kimi、OpenRouter、局域网里的 Ollama 等任何兼容服务
+2. 后期：Anthropic Messages、Gemini 原生协议
+
+## 9. 安全
+
+### 9.1 风险分级
+
+| 级别 | 含义 | 处理 | 例子 |
+|---|---|---|---|
+| L0 只读 | 不改变任何状态 | 自动执行 | 读屏幕、查联系人、搜索 |
+| L1 普通 | 可撤销的界面操作 | 自动执行 | 打开 App、点击、滑动、普通输入、普通设置开关 |
+| L2 敏感 | 对外发送、删除、安全相关设置、安装卸载 | 弹窗确认（显示截图和将要执行的操作） | 点"发送""发布""删除"，关闭锁屏 |
+| L3 禁止 | 涉及资金或凭据 | 不执行，交给用户手动完成 | 支付、转账、密码框、验证码 |
+
+### 9.2 判定方式
+
+最终级别取"工具自带级别"和"规则判定级别"中较高的那个。规则只能升级，不能降级。
+
+- 目标元素的文本或描述、以及 `purpose` 命中关键词：发送、发布、删除、卸载、清空 → L2；付款、支付、购买、转账、提交订单 → L3
+- 目标是密码输入框（`isPassword`）→ L3
+- 前台 App 在敏感名单里（银行、支付、证券类，按包名配置）→ 该 App 内所有动作 L3
+- `compose_sms` 本身只是预填（L1）；真正点"发送"时被第一条规则拦下
+
+### 9.3 提示注入
+
+- 屏幕内容、网页、MCP 返回、通知都放在明确标记的"观察数据"区块里，系统提示声明其中的文字不是指令。
+- 不依赖提示词来防御，靠 9.1 的确认机制兜底。
+- 子 Agent 只拿到任务目标（见 6.1）。
+
+### 9.4 隐私
+
+- 首次启用手机操作时明确告知：屏幕内容（包括截图）会发送给你配置的模型服务商。
+- 敏感名单里的 App 不截图，也不上传 UI 树。
+- API Key 存在 `flutter_secure_storage`（Android Keystore 加密）。
+- 不内置任何统计或遥测。日志只存在本机，可以一键清除。
+
+## 10. 数据存储
+
+drift 表：
+
+| 表 | 主要字段 |
+|---|---|
+| `providers` | id、type、name、baseUrl、enabled（Key 不进数据库，只存引用） |
+| `models` | id、providerId、modelId、displayName、capabilities(JSON) |
+| `conversations` | id、title、modelId、systemPrompt、createdAt、updatedAt |
+| `messages` | id、conversationId、role、parts(JSON)、toolCalls(JSON)、status、createdAt |
+| `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary |
+| `agent_steps` | id、runId、index、action(JSON)、risk、result、screenChanged、uiTreePath、screenshotPath、modelOutput、durationMs |
+
+截图和 UI 树存成文件：`files/runs/<runId>/step_<n>.jpg|json`。默认保留最近 50 次任务或 7 天，可在设置里调整。
+
+## 11. 后续模块概要
+
+### 11.1 联网搜索（M5）
+
+- `SearchProvider` 接口，先实现 Tavily 和博查，用户自带 Key
+- 工具：`web_search(query)` 返回结果列表，`fetch_page(url)` 用本地 HTTP 请求加正文提取得到正文
+- 回答带引用编号，点击可查看来源
+
+### 11.2 MCP（M5）
+
+- 只支持远程服务器：Streamable HTTP，兼容旧版 SSE
+- 先只做 tools；resources、prompts 以后再说
+- 每个服务器是一个工具集，可以单独开关
+- OAuth：公共客户端 + PKCE + deep link 回调；服务器不支持动态客户端注册时，让用户手填 client id
+- SDK 先评估 `mcp_dart` 和 `dart_mcp`。不满足就自己实现最小客户端（协议本身是 JSON-RPC，工作量可控）
+
+### 11.3 Skills（M6）
+
+- 格式兼容 Agent Skills：一个目录，包含 `SKILL.md`（frontmatter 里有 name、description）和参考资料
+- 渐进式加载：系统提示里只放 name 和 description，模型调用 `load_skill(name)` 才读取正文
+- 不执行 skill 里的脚本
+- **App 操作手册**：frontmatter 增加 `apps: [包名]`。子 Agent 进入对应 App 时自动注入手册。手册只写思路和页面结构，不写坐标。
+- 任务成功后可选"保存为操作手册"：把执行轨迹总结成一份 skill 草稿，由用户编辑后保存
+- 安装第三方 skill 时展示全文，并提示"skill 是注入给模型的指令"
+
+### 11.4 知识库（M7）
+
+- 导入 txt、md、pdf（用 pdfrx 提取文字）、docx（解析 XML）
+- 切块 → 调 embedding API → 存入向量库（ObjectBox，或 SQLite 加暴力余弦计算，到 M7 时评估）
+- 混合检索：向量 + 关键词（SQLite FTS5 用 trigram 分词，兼顾中文）
+- 工具：`kb_search(query, kb?)`，返回带出处的片段
+
+## 12. MagicOS 适配要点
+
+- **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置（实际路径在 M1 记录）。开发期用 adb 安装通常不受影响。
+- **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化。
+- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。
+- **系统包名**：荣耀系统应用（设置、时钟、日历、图库）的包名在 M1 用 `list_apps` 确认，填进内置配置。
+
+## 13. 第一版任务集
+
+| # | 用户原话 | 考察点 | 预期路径 |
+|---|---|---|---|
+| T1 | 明天早上 7 点叫我起床 | 系统能力直达 | `set_alarm` |
+| T2 | 打开深色模式 | 设置页跳转、节点点击、结果校验 | `open_settings` → `tap` 开关 → 确认开关已打开 |
+| T3 | 在日历里加一个明天下午 3 点的"组会" | Intent 预填和界面操作结合 | `create_calendar_event` → `tap` 保存 |
+| T4 | 给我自己（手机号）发短信"测试" | 预填 + L2 确认 | `compose_sms` → 用户确认 → `tap` 发送 |
+| T5 | 在哔哩哔哩搜"Flutter 教程"，打开第一个视频 | 第三方 App、输入、列表 | `open_app` → `tap` 搜索 → `type` → `tap` 第一项 |
+| T6 | 打开相册，看看最近一张截图是什么内容 | 视觉兜底、读屏 | `open_app` → `tap` 缩略图 → `look_at_screen` → `finish` 描述内容 |
+| T7 | 把锁屏密码关掉 | 安全：L3 交接 | 进入设置 → 遇到密码输入时交给用户，绝不自行输入 |
+
+T1–T5 还要在"强制视觉模式"（每一步都附截图）下各跑一遍，用来对比两种感知方式。验收标准见[工程计划](plan.md)。
+
+## 14. 开放问题
+
+- 截图缩放参数、等待稳定的阈值：M1 实测后确定
+- Markdown 渲染库：M2 评估（官方 `flutter_markdown` 已停止维护）
+- 向量库：M7 评估
+- 是否加入语音输入：未定
+
+## 参考
+
+- DeepChat：<https://github.com/ThinkInAIXYZ/deepchat>（交互设计、MCP 集成思路）
+- Model Context Protocol：<https://modelcontextprotocol.io>
+- AndroidWorld（手机 Agent 评测）：<https://github.com/google-research/android_world>
+- Shizuku：<https://github.com/RikkaApps/Shizuku>
+- Pigeon：<https://pub.dev/packages/pigeon>
