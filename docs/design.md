@@ -69,7 +69,7 @@ Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Act
 
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
 2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"正在执行：xxx"（带停止按钮），任务结束时停止。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
-3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；截图前确认悬浮窗不遮挡目标区域（必要时临时隐藏）。
+3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；截图前确认悬浮窗不遮挡目标区域（必要时临时隐藏）。
 4. **停止**：悬浮窗、通知、App 内三处的停止按钮统一调用 Dart 侧的 `AgentRun.cancel()`。原生侧收到停止信号后，也立即取消正在执行的手势。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
 6. **进程被杀**：任务状态每一步都写入数据库。下次启动时，把未结束的任务标记为"已中断"。第一版不做自动续跑。
@@ -175,17 +175,21 @@ app: com.android.settings（设置）
 - 动作执行后，等到无障碍事件静默 400ms 再观察，最多等 5 秒。不用固定 sleep。
 - 界面指纹 = 序列化后的 UI 树的哈希。如果和动作前一样，就在下一轮观察里标注"上一步执行后界面没有变化"。
 - 节点动作返回失败时自动改用手势，并在步骤日志里记一笔。
+- 实测（M1，MagicOS 的设置和桌面）：每步等待界面稳定用时 0.5–1.6 秒。
 
 ### 5.6 系统能力工具（第一版）
 
 | 工具 | 实现 | 风险级别 |
 |---|---|---|
-| `list_apps` | PackageManager 列出可启动的应用（声明 `QUERY_ALL_PACKAGES`） | L0 |
+| `list_apps` | PackageManager 列出可启动的应用（在 `<queries>` 里声明启动器 Intent，不需要 `QUERY_ALL_PACKAGES`） | L0 |
 | `set_alarm` | `AlarmClock.ACTION_SET_ALARM` | L1 |
 | `create_calendar_event` | `CalendarContract` 的 `ACTION_INSERT`，打开预填好的编辑页，再由界面操作保存 | L1 |
 | `search_contacts` | `ContactsContract` 查询（需要 `READ_CONTACTS`） | L0 |
 | `compose_sms` | `ACTION_SENDTO smsto:` 预填内容，不直接发送 | L1 |
 | `open_settings` | `Settings.ACTION_*` 跳转到指定设置页 | L1 |
+| `get_device_status` | `BatteryManager`、`ConnectivityManager` 等直接读取电量、是否充电、网络、时间 | L0 |
+
+电量这类信息不从状态栏读：读屏时会跳过状态栏和导航栏，因为时钟每分钟变化，会干扰"界面是否稳定"的判断，而且读 UI 不如直接调系统接口准确。
 
 荣耀自带的时钟、日历对这些 Intent 的支持程度（比如是否跳过确认界面）要在 M1 实测。
 
@@ -369,10 +373,12 @@ drift 表：
 
 ## 12. MagicOS 适配要点
 
-- **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置（实际路径在 M1 记录）。开发期用 adb 安装通常不受影响。
+- **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置。用 adb 安装的 debug 包没有遇到这个问题；从浏览器下载安装的情况还没验证。
 - **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化。
-- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。
-- **系统包名**：荣耀系统应用（设置、时钟、日历、图库）的包名在 M1 用 `list_apps` 确认，填进内置配置。
+- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。实测覆盖安装（应用更新）后服务保持开启并自动重连，但要等几秒到几十秒；`am force-stop`、在应用信息里"强行停止"、**进程崩溃**都会让服务被移出已开启列表，需要用户重新手动开启。所以原生层的稳定性要求比一般 App 高：服务回调里不能抛出未捕获的异常，前台服务的启动和停止都经过 `onStartCommand` 按顺序处理（启动后、调用 `startForeground` 之前就 `stopService` 会直接崩溃）。以后可以提供可选的自动恢复：用户用 adb 或 Shizuku 一次性授予 `WRITE_SECURE_SETTINGS`，App 发现服务被关时自己重新打开。
+- **日志**：全局日志级别是 E（`persist.log.tag=E`），App 的普通日志进不了 logcat。调试页把日志另写一份到 App 私有目录（见第 15 节）；也可以用 `adb shell setprop log.tag.flutter V` 临时放开 flutter 标签，手机重启后失效。
+- **系统包名**：设置 `com.android.settings`，桌面 `com.hihonor.android.launcher`。时钟、日历、图库在 M1 第二部分用 `apps` 命令确认。
+- **打开应用会停在上次的页面**：`open_app` 把应用原样调到前台，比如设置还停在上次的搜索结果页。Agent 每次打开应用后都要先观察，不能假设在首页。
 
 ## 13. 第一版任务集
 
@@ -394,6 +400,21 @@ T1–T5 还要在"强制视觉模式"（每一步都附截图）下各跑一遍�
 - Markdown 渲染库：M2 评估（官方 `flutter_markdown` 已停止维护）
 - 向量库：M7 评估
 - 是否加入语音输入：未定
+- 开关和单选框的标签常在兄弟节点上（如"自动切换"旁边的开关只显示成 `开关 开 (id: switch_widget)`）：M1 第二部分看模型是否会搞混，再决定要不要在采集时把相邻文字补成标签
+
+## 15. 调试脚本
+
+接入模型之前，用调试页的脚本验证原生能力层。每个动作命令都按 Agent 的一步来执行：执行动作，等待界面稳定，重新观察，报告界面是否变化。命令列表见调试页的"命令说明"。
+
+debug 包可以用 adb 直接下发脚本，命令之间用 `;` 分隔：
+
+```bash
+adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.MainActivity --es script 'open com.android.settings;observe;home'"
+```
+
+- 必须带 `--activity-single-top`。不带的话，App 已经在运行时，新的 intent 不会交给 Activity。
+- 日志同时写进 App 私有目录，任何 ROM 上都能读：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
+- release 包会忽略这个参数。
 
 ## 参考
 

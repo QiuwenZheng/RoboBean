@@ -1,14 +1,294 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'dart:io';
 
-/// Developer page for M1: accessibility status, UI tree preview and manual agent runs.
-class DebugPage extends StatelessWidget {
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+
+import '../../core/platform/automation.dart';
+import 'pending_script.dart';
+import 'script.dart';
+import 'script_runner.dart';
+
+const _defaultScript = '''
+# 打开设置，读屏，向下滚动，再读屏，回到桌面
+open com.android.settings
+observe
+scroll down
+observe
+home''';
+
+const _maxLogLines = 3000;
+
+/// M1 developer page: service status, debug scripts and their logs.
+class DebugPage extends ConsumerStatefulWidget {
   const DebugPage({super.key});
 
   @override
+  ConsumerState<DebugPage> createState() => _DebugPageState();
+}
+
+class _DebugPageState extends ConsumerState<DebugPage> {
+  final _script = TextEditingController(text: _defaultScript);
+  final _logs = <String>[];
+  late final AppLifecycleListener _lifecycle;
+  StreamSubscription<bool>? _serviceState;
+  ServiceStatus? _status;
+  String? _statusError;
+  ScriptRunner? _runner;
+
+  /// Mirror of the log for adb, since some ROMs (MagicOS) drop app logs below error level:
+  /// `adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
+  File? _logFile;
+  late final Future<void> _logFileReady;
+
+  /// Kept in a field: a run can outlive this page, and `ref` is unusable once it is gone.
+  late final Automation _automation;
+
+  @override
+  void initState() {
+    super.initState();
+    _automation = ref.read(automationProvider);
+    _logFileReady = _openLogFile();
+    _lifecycle = AppLifecycleListener(onResume: _refreshStatus);
+    _serviceState = _automation.serviceState.listen((_) => _refreshStatus());
+    ref.listenManual<String?>(pendingScriptProvider, (_, script) {
+      if (script == null) return;
+      // This can fire inside initState, where Riverpod forbids changing providers.
+      Future.microtask(() {
+        ref.read(pendingScriptProvider.notifier).set(null);
+        _script.text = script;
+        _run();
+      });
+    }, fireImmediately: true);
+    _refreshStatus();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    _serviceState?.cancel();
+    _script.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refreshStatus() async {
+    try {
+      final status = await _automation.host.getStatus();
+      if (!mounted) return;
+      setState(() {
+        _status = status;
+        _statusError = null;
+      });
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _statusError = e.message ?? e.code);
+    }
+  }
+
+  Future<void> _openLogFile() async {
+    try {
+      final directory = await getApplicationDocumentsDirectory();
+      _logFile = File('${directory.path}/debug.log');
+    } on Exception {
+      // No path_provider in widget tests; the on-screen log still works.
+    }
+  }
+
+  void _log(String message) {
+    final lines = message.trimRight().split('\n');
+    for (final line in lines) {
+      debugPrint('[andrent] $line');
+    }
+    _logFile?.writeAsStringSync('${lines.join('\n')}\n', mode: FileMode.append);
+    if (!mounted) return;
+    setState(() {
+      _logs.addAll(lines);
+      if (_logs.length > _maxLogLines) _logs.removeRange(0, _logs.length - _maxLogLines);
+    });
+  }
+
+  Future<void> _run() async {
+    if (_runner != null) return;
+    final runner = ScriptRunner(_automation, _log);
+    setState(() => _runner = runner);
+    await _logFileReady;
+    _logFile?.writeAsStringSync('');
+    try {
+      await runner.run(parseScript(_script.text));
+    } on ScriptParseException catch (e) {
+      _log('✖ 脚本有误: $e');
+    }
+    if (!mounted) return;
+    setState(() => _runner = null);
+    await _refreshStatus();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final running = _runner != null;
     return Scaffold(
       appBar: AppBar(title: const Text('调试')),
-      body: const Center(child: Text('M1：无障碍状态、UI 树预览、手动运行任务')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _StatusCard(
+            status: _status,
+            error: _statusError,
+            onRefresh: _refreshStatus,
+            onAction: (action) async {
+              await action(_automation.host);
+            },
+          ),
+          const SizedBox(height: 16),
+          Text('脚本', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _script,
+            enabled: !running,
+            minLines: 4,
+            maxLines: 10,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+            decoration: const InputDecoration(border: OutlineInputBorder()),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              FilledButton.icon(
+                onPressed: running ? null : _run,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('运行'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: running ? _runner!.cancel : null,
+                icon: const Icon(Icons.stop),
+                label: const Text('停止'),
+              ),
+            ],
+          ),
+          const ExpansionTile(
+            title: Text('命令说明'),
+            tilePadding: EdgeInsets.zero,
+            children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(scriptHelp, style: TextStyle(fontFamily: 'monospace', fontSize: 12)),
+              ),
+            ],
+          ),
+          Row(
+            children: [
+              Text('日志', style: Theme.of(context).textTheme.titleMedium),
+              const Spacer(),
+              TextButton(
+                onPressed: _logs.isEmpty
+                    ? null
+                    : () => Clipboard.setData(ClipboardData(text: _logs.join('\n'))),
+                child: const Text('复制'),
+              ),
+              TextButton(
+                onPressed: _logs.isEmpty ? null : () => setState(_logs.clear),
+                child: const Text('清空'),
+              ),
+            ],
+          ),
+          SelectableText(
+            _logs.isEmpty ? '（暂无）' : _logs.join('\n'),
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusCard extends StatelessWidget {
+  const _StatusCard({
+    required this.status,
+    required this.error,
+    required this.onRefresh,
+    required this.onAction,
+  });
+
+  final ServiceStatus? status;
+  final String? error;
+  final VoidCallback onRefresh;
+  final Future<void> Function(Future<void> Function(AutomationHostApi host)) onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = this.status;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('服务状态', style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 8),
+            if (status == null)
+              Text(error == null ? '读取中…' : '无法读取：$error')
+            else ...[
+              _StatusRow('无障碍服务已开启', status.enabled),
+              _StatusRow('无障碍服务已连接', status.connected),
+              _StatusRow('已忽略电池优化', status.ignoringBatteryOptimizations),
+              _StatusRow('允许通知', status.notificationsAllowed),
+            ],
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton(
+                  onPressed: () => onAction((host) => host.openAccessibilitySettings()),
+                  child: const Text('无障碍设置'),
+                ),
+                OutlinedButton(
+                  onPressed: () => onAction((host) => host.openAppDetailsSettings()),
+                  child: const Text('应用详情'),
+                ),
+                OutlinedButton(
+                  onPressed: () => onAction((host) => host.requestIgnoreBatteryOptimizations()),
+                  child: const Text('忽略电池优化'),
+                ),
+                TextButton(onPressed: onRefresh, child: const Text('刷新')),
+              ],
+            ),
+            if (kDebugMode && status != null && !status.enabled)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '在无障碍设置里找到"Andrent 手机操作"并开启。开关是灰色时，先到"应用详情"右上角菜单里允许受限设置。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StatusRow extends StatelessWidget {
+  const _StatusRow(this.label, this.ok);
+
+  final String label;
+  final bool ok;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = ok ? Colors.green : Theme.of(context).colorScheme.error;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Icon(ok ? Icons.check_circle : Icons.cancel, size: 18, color: color),
+          const SizedBox(width: 8),
+          Text(label),
+        ],
+      ),
     );
   }
 }

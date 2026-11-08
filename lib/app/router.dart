@@ -5,7 +5,12 @@ import '../features/debug/debug_page.dart';
 
 final appRouter = GoRouter(
   routes: [
-    GoRoute(path: '/', builder: (context, state) => const ChatPage()),
-    GoRoute(path: '/debug', builder: (context, state) => const DebugPage()),
+    GoRoute(
+      path: '/',
+      builder: (context, state) => const ChatPage(),
+      routes: [
+        GoRoute(path: 'debug', builder: (context, state) => const DebugPage()),
+      ],
+    ),
   ],
 );

@@ -18,6 +18,8 @@ flutter pub get
 flutter run
 ```
 
+接入模型之前，可以用调试页的脚本或 adb 直接驱动手机，见[设计文档第 15 节](docs/design.md#15-调试脚本)。
+
 ## 协议
 
 [Apache-2.0](LICENSE)

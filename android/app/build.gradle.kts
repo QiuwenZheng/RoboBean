@@ -63,3 +63,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // Pigeon generates suspend functions for @async host methods.
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+}

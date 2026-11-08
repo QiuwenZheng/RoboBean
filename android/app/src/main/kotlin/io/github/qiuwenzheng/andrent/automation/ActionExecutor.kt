@@ -1,0 +1,212 @@
+package io.github.qiuwenzheng.andrent.automation
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.graphics.Path
+import android.graphics.Rect
+import android.os.Bundle
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import io.github.qiuwenzheng.andrent.bridge.ActionRequest
+import io.github.qiuwenzheng.andrent.bridge.ActionResult
+import io.github.qiuwenzheng.andrent.bridge.ActionType
+import io.github.qiuwenzheng.andrent.bridge.ScrollDirection
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/**
+ * Carries out one action. Element actions try the accessibility node first and fall back to a
+ * gesture at the element's bounds (design doc 5.4).
+ */
+class ActionExecutor(private val service: AgentAccessibilityService) {
+    private class Target(val node: AccessibilityNodeInfo?, val rect: Rect)
+
+    private class ActionError(message: String) : Exception(message)
+
+    suspend fun perform(request: ActionRequest): ActionResult = try {
+        when (request.type) {
+            ActionType.TAP -> tap(request, longPress = false)
+            ActionType.LONG_PRESS -> tap(request, longPress = true)
+            ActionType.SET_TEXT -> setText(request)
+            ActionType.IME_ENTER -> imeEnter(request)
+            ActionType.SCROLL -> scroll(request)
+            ActionType.SWIPE -> swipe(request)
+            ActionType.BACK -> global(AccessibilityService.GLOBAL_ACTION_BACK)
+            ActionType.HOME -> global(AccessibilityService.GLOBAL_ACTION_HOME)
+            ActionType.RECENTS -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
+        }
+    } catch (e: ActionError) {
+        fail(e.message)
+    }
+
+    private suspend fun tap(request: ActionRequest, longPress: Boolean): ActionResult {
+        val target = target(request)
+        if (target != null) {
+            val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+            val actionable = target.node?.let { node ->
+                ancestorOrSelf(node) { if (longPress) it.isLongClickable else it.isClickable }
+            }
+            if (actionable?.performAction(action) == true) return ok("node")
+            return gesture(tapGesture(target.rect.exactCenterX(), target.rect.exactCenterY(), longPress))
+        }
+        val x = request.x ?: throw ActionError("点击需要元素编号或坐标")
+        val y = request.y ?: throw ActionError("点击需要元素编号或坐标")
+        return gesture(tapGesture(x.toFloat(), y.toFloat(), longPress))
+    }
+
+    private suspend fun setText(request: ActionRequest): ActionResult {
+        val text = request.text ?: throw ActionError("输入需要 text")
+        val node = target(request)?.node?.let(::editableWithin)
+            ?: service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
+            ?: firstEditable()
+            ?: throw ActionError("找不到输入框")
+
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return ok("node")
+
+        // Some custom inputs ignore SET_TEXT; paste through the clipboard instead.
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        withContext(Dispatchers.Main) {
+            service.getSystemService(ClipboardManager::class.java)
+                .setPrimaryClip(ClipData.newPlainText("andrent", text))
+        }
+        return if (node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) ok("paste") else fail("输入框不接受文本")
+    }
+
+    private fun imeEnter(request: ActionRequest): ActionResult {
+        val node = target(request)?.node?.let(::editableWithin)
+            ?: service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: throw ActionError("没有获得焦点的输入框")
+        return if (node.performAction(AccessibilityAction.ACTION_IME_ENTER.id)) ok("node") else fail("输入框不支持回车")
+    }
+
+    private suspend fun scroll(request: ActionRequest): ActionResult {
+        val direction = request.direction ?: ScrollDirection.DOWN
+        val target = target(request)
+        val node = target?.node?.let { ancestorOrSelf(it) { n -> n.isScrollable } } ?: largestScrollable()
+
+        if (node != null) {
+            val directional = when (direction) {
+                ScrollDirection.UP -> AccessibilityAction.ACTION_SCROLL_UP
+                ScrollDirection.DOWN -> AccessibilityAction.ACTION_SCROLL_DOWN
+                ScrollDirection.LEFT -> AccessibilityAction.ACTION_SCROLL_LEFT
+                ScrollDirection.RIGHT -> AccessibilityAction.ACTION_SCROLL_RIGHT
+            }
+            if (node.actionList.contains(directional) && node.performAction(directional.id)) return ok("node")
+            val forward = direction == ScrollDirection.DOWN || direction == ScrollDirection.RIGHT
+            val sequential = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
+            if (node.performAction(sequential)) return ok("node")
+        }
+
+        val area = target?.rect ?: node?.let { Rect().also(it::getBoundsInScreen) } ?: service.collector.screenBounds()
+        return gesture(scrollGesture(area, direction))
+    }
+
+    private suspend fun swipe(request: ActionRequest): ActionResult {
+        val x1 = request.x
+        val y1 = request.y
+        val x2 = request.x2
+        val y2 = request.y2
+        if (x1 == null || y1 == null || x2 == null || y2 == null) throw ActionError("滑动需要起点和终点坐标")
+        val path = Path().apply {
+            moveTo(clampX(x1.toFloat()), clampY(y1.toFloat()))
+            lineTo(clampX(x2.toFloat()), clampY(y2.toFloat()))
+        }
+        return gesture(stroke(path, request.durationMs ?: 300))
+    }
+
+    private fun global(action: Int): ActionResult =
+        if (service.performGlobalAction(action)) ok("global") else fail("系统拒绝了全局动作")
+
+    /** The element [request] points at in the latest observation, or null if it names none. */
+    private fun target(request: ActionRequest): Target? {
+        val id = request.elementId ?: return null
+        val snapshot = service.collector.latest ?: throw ActionError("还没有读取过屏幕")
+        val observationId = request.observationId
+        if (observationId != null && observationId != snapshot.observationId) {
+            throw ActionError("元素编号来自过期的观察 #$observationId，当前是 #${snapshot.observationId}")
+        }
+        val rect = snapshot.bounds[id] ?: throw ActionError("没有编号为 $id 的元素")
+        // refresh() fails when the view is gone; the stored bounds still allow a gesture.
+        val node = snapshot.nodes[id]?.takeIf { it.refresh() }
+        return Target(node, rect)
+    }
+
+    private fun ancestorOrSelf(node: AccessibilityNodeInfo, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        var current: AccessibilityNodeInfo? = node
+        repeat(6) {
+            val candidate = current ?: return null
+            if (predicate(candidate)) return candidate
+            current = candidate.parent
+        }
+        return null
+    }
+
+    private fun editableWithin(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isEditable) return node
+        val queue = ArrayDeque(listOf(node to 0))
+        while (queue.isNotEmpty()) {
+            val (current, depth) = queue.removeFirst()
+            if (current.isEditable) return current
+            if (depth >= 3) continue
+            for (i in 0 until current.childCount) current.getChild(i)?.let { queue.addLast(it to depth + 1) }
+        }
+        return null
+    }
+
+    private fun firstEditable(): AccessibilityNodeInfo? =
+        service.collector.latest?.nodes?.entries
+            ?.sortedBy { it.key }
+            ?.firstOrNull { it.value.refresh() && it.value.isEditable }
+            ?.value
+
+    private fun largestScrollable(): AccessibilityNodeInfo? {
+        val snapshot = service.collector.latest ?: return null
+        return snapshot.nodes.entries
+            .filter { it.value.refresh() && it.value.isScrollable }
+            .maxByOrNull { snapshot.bounds.getValue(it.key).let { r -> r.width() * r.height() } }
+            ?.value
+    }
+
+    private suspend fun gesture(description: GestureDescription): ActionResult =
+        if (service.performGesture(description)) ok("gesture") else fail("手势被取消")
+
+    private fun tapGesture(x: Float, y: Float, longPress: Boolean): GestureDescription =
+        stroke(Path().apply { moveTo(clampX(x), clampY(y)) }, if (longPress) 700 else 60)
+
+    /** Swipes so that content in [direction] comes into view: scrolling down moves the finger up. */
+    private fun scrollGesture(area: Rect, direction: ScrollDirection): GestureDescription {
+        val cx = area.exactCenterX()
+        val cy = area.exactCenterY()
+        val dx = area.width() * 0.3f
+        val dy = area.height() * 0.3f
+        val (from, to) = when (direction) {
+            ScrollDirection.DOWN -> (cx to cy + dy) to (cx to cy - dy)
+            ScrollDirection.UP -> (cx to cy - dy) to (cx to cy + dy)
+            ScrollDirection.RIGHT -> (cx + dx to cy) to (cx - dx to cy)
+            ScrollDirection.LEFT -> (cx - dx to cy) to (cx + dx to cy)
+        }
+        val path = Path().apply {
+            moveTo(clampX(from.first), clampY(from.second))
+            lineTo(clampX(to.first), clampY(to.second))
+        }
+        return stroke(path, 300)
+    }
+
+    private fun stroke(path: Path, durationMs: Long): GestureDescription =
+        GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0, durationMs))
+            .build()
+
+    private fun clampX(x: Float): Float = x.coerceIn(0f, service.collector.screenBounds().width() - 1f)
+
+    private fun clampY(y: Float): Float = y.coerceIn(0f, service.collector.screenBounds().height() - 1f)
+
+    private fun ok(method: String) = ActionResult(success = true, method = method)
+
+    private fun fail(error: String?) = ActionResult(success = false, method = "none", error = error)
+}

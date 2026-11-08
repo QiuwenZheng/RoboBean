@@ -32,9 +32,9 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 - [x] 页面骨架：`lib/app`（入口、主题、路由）、`lib/features/chat`、`lib/features/debug`；其余目录随 M1 的代码一起建
 - [x] GitHub Actions 配置：`flutter analyze`、`flutter test`、构建 debug APK（推送到 GitHub 后才会运行）
 - [x] `git init`
-- [ ] 首次提交；在 GitHub 新建空仓库（不勾选 README、LICENSE、.gitignore）并推送
-- [ ] 在 GitHub 网页上 Add file → Create new file，文件名填 `LICENSE`，选 Apache-2.0 模板提交，再在本地 `git pull`
-- [ ] 生成发布签名 keystore 并离线备份（`android/app/build.gradle.kts` 已支持读取 `android/key.properties`）；配置 GitHub Secrets 留到 M4
+- [x] 首次提交并推送到 GitHub（仓库创建时带了 Apache-2.0 LICENSE，用 `git pull --allow-unrelated-histories` 合并后推送）
+- [x] 生成发布签名 keystore，`android/key.properties` 指向它；release APK 签名已用 apksigner 验证。配置 GitHub Secrets 留到 M4
+- [x] CI 首次运行通过
 
 **验收**：App 能在真机运行；push 后 CI 通过。
 **要学的**：Flutter 项目结构、Gradle 基础、git 与 GitHub 基础。
@@ -43,26 +43,28 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 
 目标：在 Magic6 Pro 上证明整条链路走得通。界面只做一个调试页，不追求好看。
 
+第一部分（第 1–7 项）是原生能力层，用调试页的脚本验证，不接模型；第二部分（第 8–10 项）接入模型。
+
 1. **无障碍服务骨架**（Kotlin）
-   - [ ] `AgentAccessibilityService` 和配置 XML：`canRetrieveWindowContent`、`canPerformGestures`、`canTakeScreenshot`、`flagRetrieveInteractiveWindows`、`flagReportViewIds`
-   - [ ] 在荣耀上开启这个服务，记录实际操作路径（含受限设置）
+   - [x] `AgentAccessibilityService` 和配置 XML：`canRetrieveWindowContent`、`canPerformGestures`、`canTakeScreenshot`、`flagRetrieveInteractiveWindows`、`flagReportViewIds`
+   - [x] 在荣耀上开启这个服务：设置 > 辅助功能 > 无障碍 > Andrent 手机操作。adb 安装的包没有遇到受限设置
 2. **Pigeon 接口**
-   - [ ] `getStatus`、`openAccessibilitySettings`、`observe`、`perform`、`screenshot`、`listApps`
-   - [ ] 原生到 Dart 的事件：服务状态变化、停止请求
+   - [x] `getStatus`、`openAccessibilitySettings`、`observe`、`perform`、`waitForIdle`、`listLaunchableApps`、`launchApp`、前台服务和悬浮窗控制（`screenshot` 放到第 10 项）
+   - [x] 原生到 Dart 的事件：服务状态变化、停止请求、adb 调试脚本到达
 3. **UI 树**
-   - [ ] Kotlin 侧采集并精简；Dart 侧格式化成文本
-   - [ ] 调试页实时显示当前屏幕的序列化结果，拿设置、B 站、相册等页面观察效果
+   - [x] Kotlin 侧采集并精简；Dart 侧格式化成文本
+   - [ ] 调试页用脚本查看序列化结果：设置、桌面已看过；B 站、相册留到第二部分
 4. **动作执行**
-   - [ ] 节点动作：点击、设置文本、滚动、输入法回车
-   - [ ] 手势：点击、长按、滑动；返回、主页
-   - [ ] 节点动作失败时自动降级为手势
+   - [x] 节点动作：点击、设置文本、滚动已实测；输入法回车已实现，未实测
+   - [x] 手势：点击、长按、滑动；返回、主页（长按未实测）
+   - [x] 节点动作失败时自动降级为手势（滚动时已触发过）
 5. **等待与校验**
-   - [ ] 无障碍事件静默判定、界面指纹
+   - [x] 无障碍事件静默判定、界面指纹。实测每步 0.5–1.6 秒
 6. **生命周期**
-   - [ ] 缓存 FlutterEngine + 前台服务
-   - [ ] 验证：App 退到后台，连续操作其他 App 5 分钟，Dart 循环不中断
+   - [x] 缓存 FlutterEngine + 前台服务
+   - [x] 验证：App 在后台、设置在前台，心跳 299 秒、60 次没有中断。息屏会让进程被冻结，所以任务期间要保持亮屏
 7. **悬浮窗**
-   - [ ] 用 `TYPE_ACCESSIBILITY_OVERLAY` 显示当前步骤和停止按钮
+   - [x] 用 `TYPE_ACCESSIBILITY_OVERLAY` 显示当前步骤和停止按钮，同时保持亮屏。点停止到结束 73 ms
 8. **模型调用**
    - [ ] 最简 OpenAI 兼容客户端（非流式即可）+ 工具调用
    - [ ] 调试页输入 base URL、API Key 和模型 ID；Key 存 secure storage
@@ -73,10 +75,10 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
     - [ ] 测试 DeepSeek V4.1 Flash 看图选编号、给坐标的准确度
 
 **验收**
-- T1、T2、T3 各跑 5 次，每个至少成功 4 次
-- 后台连续运行 5 分钟不中断
-- 点停止后 1 秒内生效
-- 写一份 M1 结论（MagicOS 的坑、等待阈值、截图参数、模型表现），更新到设计文档
+- [ ] T1、T2、T3 各跑 5 次，每个至少成功 4 次
+- [x] 后台连续运行 5 分钟不中断
+- [x] 点停止后 1 秒内生效
+- [ ] 写一份 M1 结论（MagicOS 的坑、等待阈值、截图参数、模型表现），更新到设计文档。MagicOS 和等待阈值部分已写进设计文档第 5.5、12、15 节
 
 **要学的**：Kotlin 基础（类、空安全、协程）、Android 的 Service 与 Manifest、AccessibilityService、Pigeon。
 
@@ -148,7 +150,7 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 
 ## 之后（未排期）
 
-Shizuku 通道、Anthropic 与 Gemini 原生协议、本地 embedding、语音输入、更多 App 操作手册。
+Shizuku 通道、Anthropic 与 Gemini 原生协议、本地 embedding、语音输入、更多 App 操作手册、任务进度用 Android 16 的"实时更新"通知展示（实测 MagicOS 的灵动胶囊是否会显示第三方的实时更新）。
 
 ---
 

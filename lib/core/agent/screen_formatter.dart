@@ -1,0 +1,99 @@
+import '../platform/automation_api.g.dart';
+
+const _roleLabels = {
+  'button': '按钮',
+  'switch': '开关',
+  'checkbox': '复选框',
+  'radio': '单选',
+  'edit': '输入框',
+  'slider': '滑块',
+  'image': '图片',
+  'item': '可点击项',
+  'scroll': '滚动区域',
+  'text': '文本',
+};
+
+const _maxIndent = 6;
+
+/// Renders an observation as the compact text the model reads (design doc 5.2).
+String formatObservation(Observation observation) {
+  final out = StringBuffer('app: ${observation.packageName}\n');
+  final windows = {for (final w in observation.windows) w.index: w};
+  final multiWindow = observation.windows.length > 1;
+  final depths = <int, int>{};
+  int? currentWindow;
+
+  for (final element in observation.elements) {
+    if (element.windowIndex != currentWindow) {
+      currentWindow = element.windowIndex;
+      final window = windows[currentWindow];
+      final title = window?.title;
+      if (multiWindow) {
+        final name = title ?? window?.packageName ?? '未知';
+        out.writeln('== 窗口: $name${window?.active == true ? '（当前）' : ''} ==');
+      } else if (title != null) {
+        out.writeln('页面: $title');
+      }
+    }
+    final depth = element.parentId < 0 ? 0 : (depths[element.parentId] ?? -1) + 1;
+    depths[element.id] = depth;
+    out.writeln('${'  ' * depth.clamp(0, _maxIndent)}${describeElement(element)}');
+  }
+
+  if (observation.elements.isEmpty) out.writeln('（没有读到任何元素）');
+  return out.toString();
+}
+
+/// One line such as `[3] 开关 "深色模式" 关`.
+String describeElement(UiElement element) {
+  final role = element.password ? '密码框' : _roleLabels[element.role] ?? element.role;
+  final parts = ['[${element.id}]', role];
+  final label = _label(element);
+  if (label != null) parts.add(label);
+  if (element.editable && element.hint != null && element.hint != element.text) {
+    parts.add('提示"${element.hint}"');
+  }
+  parts.addAll(_states(element));
+  if (label == null && element.viewId != null) parts.add('(id: ${element.viewId})');
+  return parts.join(' ');
+}
+
+String? _label(UiElement element) {
+  final text = element.text;
+  final description = element.description;
+  if (text != null && description != null && description != text) {
+    return '"$text"（$description）';
+  }
+  final value = text ?? description;
+  return value == null ? null : '"$value"';
+}
+
+List<String> _states(UiElement element) {
+  final states = <String>[];
+  switch (element.role) {
+    case 'switch':
+      states.add(element.checked ? '开' : '关');
+    case 'checkbox':
+      states.add(element.checked ? '已勾选' : '未勾选');
+    case 'radio':
+      states.add(element.checked ? '已选' : '未选');
+  }
+  final range = _range(element);
+  if (range != null) states.add(range);
+  if (element.selected && !element.checkable) states.add('已选中');
+  if (element.editable && element.focused) states.add('焦点');
+  if (element.scrollable && element.role != 'scroll') states.add('可滚动');
+  if (!element.enabled) states.add('不可用');
+  return states;
+}
+
+String? _range(UiElement element) {
+  final current = element.rangeCurrent;
+  if (current == null) return null;
+  final min = element.rangeMin;
+  final max = element.rangeMax;
+  if (min != null && max != null && max > min) {
+    return '${((current - min) / (max - min) * 100).round()}%';
+  }
+  return current % 1 == 0 ? current.toInt().toString() : current.toStringAsFixed(1);
+}
