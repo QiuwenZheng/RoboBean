@@ -10,9 +10,9 @@ import 'package:flutter/services.dart';
 import 'package:meta/meta.dart' show immutable, protected, visibleForTesting;
 
 Object? _extractReplyValueOrThrow(
-    List<Object?>? replyList,
-    String channelName, {
-    required bool isNullValid,
+  List<Object?>? replyList,
+  String channelName, {
+  required bool isNullValid,
 }) {
   if (replyList == null) {
     throw PlatformException(
@@ -34,8 +34,11 @@ Object? _extractReplyValueOrThrow(
   return replyList.firstOrNull;
 }
 
-
-List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty = false}) {
+List<Object?> wrapResponse({
+  Object? result,
+  PlatformException? error,
+  bool empty = false,
+}) {
   if (empty) {
     return <Object?>[];
   }
@@ -44,6 +47,7 @@ List<Object?> wrapResponse({Object? result, PlatformException? error, bool empty
   }
   return <Object?>[error.code, error.message, error.details];
 }
+
 bool _deepEquals(Object? a, Object? b) {
   if (identical(a, b)) {
     return true;
@@ -56,8 +60,9 @@ bool _deepEquals(Object? a, Object? b) {
   }
   if (a is List && b is List) {
     return a.length == b.length &&
-        a.indexed
-            .every(((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]));
+        a.indexed.every(
+          ((int, dynamic) item) => _deepEquals(item.$2, b[item.$1]),
+        );
   }
   if (a is Map && b is Map) {
     if (a.length != b.length) {
@@ -106,7 +111,6 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
-
 enum ActionType {
   tap,
   longPress,
@@ -116,15 +120,10 @@ enum ActionType {
   swipe,
   back,
   home,
-  recents;
+  recents,
 }
 
-enum ScrollDirection {
-  up,
-  down,
-  left,
-  right;
-}
+enum ScrollDirection { up, down, left, right }
 
 class ServiceStatus {
   ServiceStatus({
@@ -154,7 +153,8 @@ class ServiceStatus {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ServiceStatus decode(Object result) {
     result as List<Object?>;
@@ -175,7 +175,13 @@ class ServiceStatus {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(enabled, other.enabled) && _deepEquals(connected, other.connected) && _deepEquals(ignoringBatteryOptimizations, other.ignoringBatteryOptimizations) && _deepEquals(notificationsAllowed, other.notificationsAllowed);
+    return _deepEquals(enabled, other.enabled) &&
+        _deepEquals(connected, other.connected) &&
+        _deepEquals(
+          ignoringBatteryOptimizations,
+          other.ignoringBatteryOptimizations,
+        ) &&
+        _deepEquals(notificationsAllowed, other.notificationsAllowed);
   }
 
   @override
@@ -205,16 +211,12 @@ class WindowSummary {
   bool active;
 
   List<Object?> _toList() {
-    return <Object?>[
-      index,
-      packageName,
-      title,
-      active,
-    ];
+    return <Object?>[index, packageName, title, active];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static WindowSummary decode(Object result) {
     result as List<Object?>;
@@ -235,7 +237,10 @@ class WindowSummary {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(index, other.index) && _deepEquals(packageName, other.packageName) && _deepEquals(title, other.title) && _deepEquals(active, other.active);
+    return _deepEquals(index, other.index) &&
+        _deepEquals(packageName, other.packageName) &&
+        _deepEquals(title, other.title) &&
+        _deepEquals(active, other.active);
   }
 
   @override
@@ -367,7 +372,8 @@ class UiElement {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static UiElement decode(Object result) {
     result as List<Object?>;
@@ -410,7 +416,32 @@ class UiElement {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(id, other.id) && _deepEquals(parentId, other.parentId) && _deepEquals(windowIndex, other.windowIndex) && _deepEquals(role, other.role) && _deepEquals(text, other.text) && _deepEquals(description, other.description) && _deepEquals(hint, other.hint) && _deepEquals(viewId, other.viewId) && _deepEquals(className, other.className) && _deepEquals(clickable, other.clickable) && _deepEquals(longClickable, other.longClickable) && _deepEquals(scrollable, other.scrollable) && _deepEquals(editable, other.editable) && _deepEquals(checkable, other.checkable) && _deepEquals(checked, other.checked) && _deepEquals(enabled, other.enabled) && _deepEquals(focused, other.focused) && _deepEquals(selected, other.selected) && _deepEquals(password, other.password) && _deepEquals(rangeCurrent, other.rangeCurrent) && _deepEquals(rangeMin, other.rangeMin) && _deepEquals(rangeMax, other.rangeMax) && _deepEquals(left, other.left) && _deepEquals(top, other.top) && _deepEquals(right, other.right) && _deepEquals(bottom, other.bottom);
+    return _deepEquals(id, other.id) &&
+        _deepEquals(parentId, other.parentId) &&
+        _deepEquals(windowIndex, other.windowIndex) &&
+        _deepEquals(role, other.role) &&
+        _deepEquals(text, other.text) &&
+        _deepEquals(description, other.description) &&
+        _deepEquals(hint, other.hint) &&
+        _deepEquals(viewId, other.viewId) &&
+        _deepEquals(className, other.className) &&
+        _deepEquals(clickable, other.clickable) &&
+        _deepEquals(longClickable, other.longClickable) &&
+        _deepEquals(scrollable, other.scrollable) &&
+        _deepEquals(editable, other.editable) &&
+        _deepEquals(checkable, other.checkable) &&
+        _deepEquals(checked, other.checked) &&
+        _deepEquals(enabled, other.enabled) &&
+        _deepEquals(focused, other.focused) &&
+        _deepEquals(selected, other.selected) &&
+        _deepEquals(password, other.password) &&
+        _deepEquals(rangeCurrent, other.rangeCurrent) &&
+        _deepEquals(rangeMin, other.rangeMin) &&
+        _deepEquals(rangeMax, other.rangeMax) &&
+        _deepEquals(left, other.left) &&
+        _deepEquals(top, other.top) &&
+        _deepEquals(right, other.right) &&
+        _deepEquals(bottom, other.bottom);
   }
 
   @override
@@ -463,7 +494,8 @@ class Observation {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static Observation decode(Object result) {
     result as List<Object?>;
@@ -487,7 +519,13 @@ class Observation {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(observationId, other.observationId) && _deepEquals(packageName, other.packageName) && _deepEquals(screenWidth, other.screenWidth) && _deepEquals(screenHeight, other.screenHeight) && _deepEquals(windows, other.windows) && _deepEquals(elements, other.elements) && _deepEquals(timestampMs, other.timestampMs);
+    return _deepEquals(observationId, other.observationId) &&
+        _deepEquals(packageName, other.packageName) &&
+        _deepEquals(screenWidth, other.screenWidth) &&
+        _deepEquals(screenHeight, other.screenHeight) &&
+        _deepEquals(windows, other.windows) &&
+        _deepEquals(elements, other.elements) &&
+        _deepEquals(timestampMs, other.timestampMs);
   }
 
   @override
@@ -551,7 +589,8 @@ class ActionRequest {
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ActionRequest decode(Object result) {
     result as List<Object?>;
@@ -578,7 +617,16 @@ class ActionRequest {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(type, other.type) && _deepEquals(observationId, other.observationId) && _deepEquals(elementId, other.elementId) && _deepEquals(x, other.x) && _deepEquals(y, other.y) && _deepEquals(x2, other.x2) && _deepEquals(y2, other.y2) && _deepEquals(text, other.text) && _deepEquals(direction, other.direction) && _deepEquals(durationMs, other.durationMs);
+    return _deepEquals(type, other.type) &&
+        _deepEquals(observationId, other.observationId) &&
+        _deepEquals(elementId, other.elementId) &&
+        _deepEquals(x, other.x) &&
+        _deepEquals(y, other.y) &&
+        _deepEquals(x2, other.x2) &&
+        _deepEquals(y2, other.y2) &&
+        _deepEquals(text, other.text) &&
+        _deepEquals(direction, other.direction) &&
+        _deepEquals(durationMs, other.durationMs);
   }
 
   @override
@@ -592,11 +640,7 @@ class ActionRequest {
 }
 
 class ActionResult {
-  ActionResult({
-    required this.success,
-    required this.method,
-    this.error,
-  });
+  ActionResult({required this.success, required this.method, this.error});
 
   bool success;
 
@@ -606,15 +650,12 @@ class ActionResult {
   String? error;
 
   List<Object?> _toList() {
-    return <Object?>[
-      success,
-      method,
-      error,
-    ];
+    return <Object?>[success, method, error];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static ActionResult decode(Object result) {
     result as List<Object?>;
@@ -634,7 +675,9 @@ class ActionResult {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(success, other.success) && _deepEquals(method, other.method) && _deepEquals(error, other.error);
+    return _deepEquals(success, other.success) &&
+        _deepEquals(method, other.method) &&
+        _deepEquals(error, other.error);
   }
 
   @override
@@ -648,24 +691,19 @@ class ActionResult {
 }
 
 class AppInfo {
-  AppInfo({
-    required this.packageName,
-    required this.label,
-  });
+  AppInfo({required this.packageName, required this.label});
 
   String packageName;
 
   String label;
 
   List<Object?> _toList() {
-    return <Object?>[
-      packageName,
-      label,
-    ];
+    return <Object?>[packageName, label];
   }
 
   Object encode() {
-    return _toList();  }
+    return _toList();
+  }
 
   static AppInfo decode(Object result) {
     result as List<Object?>;
@@ -684,7 +722,8 @@ class AppInfo {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(packageName, other.packageName) && _deepEquals(label, other.label);
+    return _deepEquals(packageName, other.packageName) &&
+        _deepEquals(label, other.label);
   }
 
   @override
@@ -697,7 +736,6 @@ class AppInfo {
   }
 }
 
-
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -705,31 +743,31 @@ class _PigeonCodec extends StandardMessageCodec {
     if (value is int) {
       buffer.putUint8(4);
       buffer.putInt64(value);
-    }    else if (value is ActionType) {
+    } else if (value is ActionType) {
       buffer.putUint8(129);
       writeValue(buffer, value.index);
-    }    else if (value is ScrollDirection) {
+    } else if (value is ScrollDirection) {
       buffer.putUint8(130);
       writeValue(buffer, value.index);
-    }    else if (value is ServiceStatus) {
+    } else if (value is ServiceStatus) {
       buffer.putUint8(131);
       writeValue(buffer, value.encode());
-    }    else if (value is WindowSummary) {
+    } else if (value is WindowSummary) {
       buffer.putUint8(132);
       writeValue(buffer, value.encode());
-    }    else if (value is UiElement) {
+    } else if (value is UiElement) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
-    }    else if (value is Observation) {
+    } else if (value is Observation) {
       buffer.putUint8(134);
       writeValue(buffer, value.encode());
-    }    else if (value is ActionRequest) {
+    } else if (value is ActionRequest) {
       buffer.putUint8(135);
       writeValue(buffer, value.encode());
-    }    else if (value is ActionResult) {
+    } else if (value is ActionResult) {
       buffer.putUint8(136);
       writeValue(buffer, value.encode());
-    }    else if (value is AppInfo) {
+    } else if (value is AppInfo) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
     } else {
@@ -771,20 +809,21 @@ class AutomationHostApi {
   /// available for dependency injection. If it is left null, the default
   /// BinaryMessenger will be used which routes to the host platform.
   AutomationHostApi({
-      BinaryMessenger? binaryMessenger, 
-      String messageChannelSuffix = '', 
-      })
-      : pigeonVar_binaryMessenger = binaryMessenger,
-        pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+    BinaryMessenger? binaryMessenger,
+    String messageChannelSuffix = '',
+  }) : pigeonVar_binaryMessenger = binaryMessenger,
+       pigeonVar_messageChannelSuffix = messageChannelSuffix.isNotEmpty
+           ? '.$messageChannelSuffix'
+           : '';
 
   final BinaryMessenger? pigeonVar_binaryMessenger;
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
   final String pigeonVar_messageChannelSuffix;
 
-
   Future<ServiceStatus> getStatus() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.getStatus$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.getStatus$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -794,16 +833,16 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as ServiceStatus;
   }
 
   Future<void> openAccessibilitySettings() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.openAccessibilitySettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.openAccessibilitySettings$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -813,16 +852,16 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Opens this app's system info page, where restricted settings are allowed.
   Future<void> openAppDetailsSettings() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.openAppDetailsSettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.openAppDetailsSettings$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -832,15 +871,15 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<void> requestIgnoreBatteryOptimizations() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.requestIgnoreBatteryOptimizations$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.requestIgnoreBatteryOptimizations$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -850,15 +889,15 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<Observation> observe() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.observe$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.observe$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -868,56 +907,60 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as Observation;
   }
 
   Future<ActionResult> perform(ActionRequest request) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.perform$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.perform$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[request]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[request],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as ActionResult;
   }
 
   /// Completes once no relevant accessibility event arrived for [quietMs].
   /// Returns false if [timeoutMs] passed first.
   Future<bool> waitForIdle(int quietMs, int timeoutMs) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.waitForIdle$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.waitForIdle$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[quietMs, timeoutMs]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[quietMs, timeoutMs],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as bool;
   }
 
   Future<List<AppInfo>> listLaunchableApps() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.listLaunchableApps$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.listLaunchableApps$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -927,53 +970,57 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return (pigeonVar_replyValue! as List<Object?>).cast<AppInfo>();
   }
 
   Future<bool> launchApp(String packageName) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.launchApp$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.launchApp$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[packageName]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[packageName],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: false,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
     return pigeonVar_replyValue! as bool;
   }
 
   Future<void> startForegroundRun(String title) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.startForegroundRun$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.startForegroundRun$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[title]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[title],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<void> stopForegroundRun() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.stopForegroundRun$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.stopForegroundRun$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -983,34 +1030,36 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// Shows the floating status bar, or updates its text if already shown.
   Future<void> showOverlay(String text) async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.showOverlay$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.showOverlay$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[text]);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[text],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   Future<void> hideOverlay() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.hideOverlay$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.hideOverlay$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1020,17 +1069,17 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 
   /// A script passed with `adb shell am start ... --es script "..."`
   /// (debuggable builds only). Returns null when there is none.
   Future<String?> takePendingDebugScript() async {
-    final pigeonVar_channelName = 'dev.flutter.pigeon.andrent.AutomationHostApi.takePendingDebugScript$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.takePendingDebugScript$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1040,11 +1089,10 @@ class AutomationHostApi {
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
-        pigeonVar_replyList,
-        pigeonVar_channelName,
-        isNullValid: true,
-    )
-    ;
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
     return pigeonVar_replyValue as String?;
   }
 }
@@ -1060,16 +1108,20 @@ abstract class AutomationEventsApi {
   /// [AutomationHostApi.takePendingDebugScript].
   void onDebugScriptReady();
 
-  static void setUp(AutomationEventsApi? api, {
-    BinaryMessenger? binaryMessenger, 
+  static void setUp(
+    AutomationEventsApi? api, {
+    BinaryMessenger? binaryMessenger,
     String messageChannelSuffix = '',
-  }) 
-{
-    messageChannelSuffix = messageChannelSuffix.isNotEmpty ? '.$messageChannelSuffix' : '';
+  }) {
+    messageChannelSuffix = messageChannelSuffix.isNotEmpty
+        ? '.$messageChannelSuffix'
+        : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.andrent.AutomationEventsApi.onServiceStateChanged$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.andrent.AutomationEventsApi.onServiceStateChanged$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -1081,16 +1133,20 @@ abstract class AutomationEventsApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.andrent.AutomationEventsApi.onStopRequested$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.andrent.AutomationEventsApi.onStopRequested$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -1100,16 +1156,20 @@ abstract class AutomationEventsApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-          'dev.flutter.pigeon.andrent.AutomationEventsApi.onDebugScriptReady$messageChannelSuffix', pigeonChannelCodec,
-          binaryMessenger: binaryMessenger);
+        'dev.flutter.pigeon.andrent.AutomationEventsApi.onDebugScriptReady$messageChannelSuffix',
+        pigeonChannelCodec,
+        binaryMessenger: binaryMessenger,
+      );
       if (api == null) {
         pigeonVar_channel.setMessageHandler(null);
       } else {
@@ -1119,8 +1179,10 @@ abstract class AutomationEventsApi {
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);
-          }          catch (e) {
-            return wrapResponse(error: PlatformException(code: 'error', message: e.toString()));
+          } catch (e) {
+            return wrapResponse(
+              error: PlatformException(code: 'error', message: e.toString()),
+            );
           }
         });
       }

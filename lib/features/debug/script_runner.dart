@@ -51,9 +51,11 @@ class ScriptRunner {
         await _execute(command);
       }
       final cancelledAt = _cancelledAt;
-      _log(cancelledAt != null
-          ? '■ 已停止，从按下停止到结束用了 ${(watch.elapsed - cancelledAt).inMilliseconds} ms'
-          : '■ 完成，用时 ${watch.elapsedMilliseconds} ms');
+      _log(
+        cancelledAt != null
+            ? '■ 已停止，从按下停止到结束用了 ${(watch.elapsed - cancelledAt).inMilliseconds} ms'
+            : '■ 完成，用时 ${watch.elapsedMilliseconds} ms',
+      );
     } catch (e) {
       _log('✖ 出错: $e');
     } finally {
@@ -72,11 +74,15 @@ class ScriptRunner {
         await _settleAndObserve();
       case CommandKind.tap || CommandKind.longPress:
         final id = await _resolveElement(argument!);
-        await _act(ActionRequest(
-          type: command.kind == CommandKind.tap ? ActionType.tap : ActionType.longPress,
-          observationId: _last!.observationId,
-          elementId: id,
-        ));
+        await _act(
+          ActionRequest(
+            type: command.kind == CommandKind.tap
+                ? ActionType.tap
+                : ActionType.longPress,
+            observationId: _last!.observationId,
+            elementId: id,
+          ),
+        );
       case CommandKind.type:
         await _act(ActionRequest(type: ActionType.setText, text: argument));
       case CommandKind.enter:
@@ -84,18 +90,22 @@ class ScriptRunner {
       case CommandKind.scroll:
         final (direction, target) = _parseScroll(argument);
         final id = target == null ? null : await _resolveElement(target);
-        await _act(ActionRequest(
-          type: ActionType.scroll,
-          direction: direction,
-          observationId: id == null ? null : _last!.observationId,
-          elementId: id,
-        ));
+        await _act(
+          ActionRequest(
+            type: ActionType.scroll,
+            direction: direction,
+            observationId: id == null ? null : _last!.observationId,
+            elementId: id,
+          ),
+        );
       case CommandKind.back:
         await _act(ActionRequest(type: ActionType.back));
       case CommandKind.home:
         await _act(ActionRequest(type: ActionType.home));
       case CommandKind.wait:
-        await _settleAndObserve(timeoutMs: int.tryParse(argument ?? '') ?? 5000);
+        await _settleAndObserve(
+          timeoutMs: int.tryParse(argument ?? '') ?? 5000,
+        );
       case CommandKind.sleep:
         await _pause(Duration(milliseconds: int.parse(argument!)));
       case CommandKind.observe:
@@ -111,9 +121,11 @@ class ScriptRunner {
 
   Future<void> _act(ActionRequest request) async {
     final result = await _host.perform(request);
-    _log(result.success
-        ? '  结果: 成功（${result.method}）'
-        : '  结果: 失败 ${result.error ?? ''}');
+    _log(
+      result.success
+          ? '  结果: 成功（${result.method}）'
+          : '  结果: 失败 ${result.error ?? ''}',
+    );
     await _settleAndObserve();
   }
 
@@ -122,10 +134,14 @@ class ScriptRunner {
     final watch = Stopwatch()..start();
     final settled = await _host.waitForIdle(400, timeoutMs);
     final observation = await _observe();
-    final change = before == null ? '' : (_lastText == before ? ' · 界面无变化' : ' · 界面已变化');
-    _log('  ${settled ? '界面稳定' : '等待超时'} ${watch.elapsedMilliseconds} ms'
-        ' · 前台 ${observation.packageName}'
-        ' · ${observation.elements.length} 个元素$change');
+    final change = before == null
+        ? ''
+        : (_lastText == before ? ' · 界面无变化' : ' · 界面已变化');
+    _log(
+      '  ${settled ? '界面稳定' : '等待超时'} ${watch.elapsedMilliseconds} ms'
+      ' · 前台 ${observation.packageName}'
+      ' · ${observation.elements.length} 个元素$change',
+    );
   }
 
   Future<Observation> _observe() async {
@@ -135,8 +151,8 @@ class ScriptRunner {
     return observation;
   }
 
-  /// Element id from a number, or the best match for a piece of text:
-  /// exact text beats partial, interactive beats plain text.
+  /// 根据数字编号或文本的最佳匹配结果，解析出元素编号。
+  /// 完全匹配优先于部分匹配，可交互元素优先于纯文本元素。
   Future<int> _resolveElement(String target) async {
     final id = int.tryParse(target);
     final observation = _last ?? await _observe();
@@ -146,9 +162,13 @@ class ScriptRunner {
     UiElement? best;
     var bestScore = -1;
     for (final element in observation.elements) {
-      final labels = [element.text, element.description].whereType<String>().map((s) => s.toLowerCase());
+      final labels = [
+        element.text,
+        element.description,
+      ].whereType<String>().map((s) => s.toLowerCase());
       if (!labels.any((label) => label.contains(query))) continue;
-      final score = (labels.contains(query) ? 2 : 0) + (_isInteractive(element) ? 1 : 0);
+      final score =
+          (labels.contains(query) ? 2 : 0) + (_isInteractive(element) ? 1 : 0);
       if (score > bestScore) {
         best = element;
         bestScore = score;
@@ -159,11 +179,17 @@ class ScriptRunner {
     return best.id;
   }
 
-  bool _isInteractive(UiElement e) => e.clickable || e.longClickable || e.editable || e.checkable;
+  bool _isInteractive(UiElement e) =>
+      e.clickable || e.longClickable || e.editable || e.checkable;
 
   (ScrollDirection, String?) _parseScroll(String? argument) {
-    final words = (argument ?? '').split(' ').where((w) => w.isNotEmpty).toList();
-    final direction = ScrollDirection.values.where((d) => d.name == words.firstOrNull).firstOrNull;
+    final words = (argument ?? '')
+        .split(' ')
+        .where((w) => w.isNotEmpty)
+        .toList();
+    final direction = ScrollDirection.values
+        .where((d) => d.name == words.firstOrNull)
+        .firstOrNull;
     final rest = (direction == null ? words : words.skip(1)).join(' ');
     return (direction ?? ScrollDirection.down, rest.isEmpty ? null : rest);
   }
@@ -174,7 +200,8 @@ class ScriptRunner {
     while (!_cancelled && watch.elapsed < total) {
       beat++;
       final observation = await _observe();
-      final line = '心跳 #$beat · ${watch.elapsed.inSeconds}s · 前台 ${observation.packageName}'
+      final line =
+          '心跳 #$beat · ${watch.elapsed.inSeconds}s · 前台 ${observation.packageName}'
           ' · ${observation.elements.length} 个元素';
       _log('  $line');
       await _showOverlay(line);
