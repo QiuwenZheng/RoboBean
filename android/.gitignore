@@ -1,14 +1,12 @@
+# Flutter 工具会自动生成这些文件
 gradle-wrapper.jar
-/.gradle
-/captures/
 /gradlew
 /gradlew.bat
-/local.properties
 GeneratedPluginRegistrant.java
-.cxx/
 
-# Remember to never publicly share your keystore.
-# See https://flutter.dev/to/reference-keystore
+# 本机的 SDK 路径，每台电脑不同
+/local.properties
+
+# 签名配置，里面有密钥库密码，切记不要公开分享。密钥库本身的规则在根目录的 .gitignore。
+# 参见 https://flutter.dev/to/reference-keystore
 key.properties
-**/*.keystore
-**/*.jks
