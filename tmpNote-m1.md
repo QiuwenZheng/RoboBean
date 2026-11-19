@@ -139,43 +139,8 @@
 
 
 
-
-
 对于这个项目，我需要了解多少？我该如何系统或快速地到哪看哪部分的官方文档
 
 我现在缺的这点知识，会影响这次怎么写、怎么验证吗？这个知识，能帮我推进 Andrent 的下一步吗？
 
 哪些是项目的固定写法，哪些是官方自带的类或方法或变量，哪些是项目自己定义或命名的东西
-
-
-
-
-
-
-
-
-
-按 Andrent 当前 `main`（`e69d6e0`）的代码，建议你**从调试页开始，顺着 `observe`（读屏）和 `scroll down`（向下滚动）两条命令读到 Kotlin**。目前跑通的是 M1 的手机自动化和调试脚本，聊天页还是占位，模型调用和 Agent 循环在后续计划里。 [M1 工程计划 (line 42)](D:/desktop/andrent/docs/plan.md:42)
-
-## 哪些代码是开发者写的
-
-| 来源                                 | Andrent 里的文件                                             |
-| ------------------------------------ | ------------------------------------------------------------ |
-| **项目自己维护的源码**               | `lib/` 下除 `automation_api.g.dart` 之外的 Dart 文件，包括 `main.dart`、页面、脚本执行和读屏格式化。`pigeons/automation_api.dart` 是开发者写的接口定义。Kotlin 的 `automation/`、`service/`、`system/`，以及 `AutomationBridge.kt`、`AutomationApiImpl.kt` 都是项目实现。`test/` 下三个测试也是项目自己的测试，`widget_test.dart` 测的是 Andrent 首页进入调试页。 |
-| **Flutter 模板起步，后来被项目改过** | `MainActivity.kt`、主 `AndroidManifest.xml`、`android/app/build.gradle.kts`、`pubspec.yaml`。重点读项目新增的部分，例如引擎复用、服务注册、签名和依赖配置。 |
-| **Flutter 建项目时生成的模板**       | `debug` 和 `profile` 的 `AndroidManifest.xml`、默认启动背景和图标、主题样式、`analysis_options.yaml`、根目录和 Android 的 `.gitignore`，以及基础 Gradle 配置。第一遍可以略过。 |
-| **Pigeon 生成的源码**                | [automation_api.g.dart (line 1)](D:/desktop/andrent/lib/core/platform/automation_api.g.dart:1) 和 [AutomationApi.g.kt (line 1)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/bridge/AutomationApi.g.kt:1)。两份文件都提交进了 Git，文件头都标明由 Pigeon 生成。要改两端的接口或数据结构，从 [pigeons/automation_api.dart (line 3)](D:/desktop/andrent/pigeons/automation_api.dart:3) 改起。 |
-| **工具维护的文件和目录**             | `GeneratedPluginRegistrant.java` 由 Flutter 根据插件生成，`pubspec.lock` 由 Pub 生成，`.metadata` 由 Flutter 维护。`build/`、`.dart_tool/`、`android/.gradle/` 和 `.flutter-plugins-dependencies` 都可以跳过。 |
-
-你之前看到的 `MainActivity.kt` 对应 M0 提交 `2d31213`，当时只有 `class MainActivity : FlutterActivity()`，我核对过，它与本机 Flutter 模板一致。M1 提交 `fe9309e` 加入了 `provideFlutterEngine()`、通知权限请求和 adb 脚本接收。**现在的 `MainActivity.kt` 值得读，重点是类体里新增的逻辑。** [当前 MainActivity.kt (line 14)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/MainActivity.kt:14)
-
-## 建议阅读顺序
-
-1. **先找到调试页入口。** 依次看 `main.dart` → `app.dart` → `router.dart` → `chat_page.dart`。弄清 `runApp()` 启动哪个组件，以及首页右上角的调试按钮怎么进入 `/debug`。这一遍先略过 `app.dart` 里接收 adb 脚本的逻辑。 [main.dart (line 6)](D:/desktop/andrent/lib/main.dart:6) · [app.dart (line 52)](D:/desktop/andrent/lib/app/app.dart:52) · [router.dart (line 6)](D:/desktop/andrent/lib/app/router.dart:6) · [chat_page.dart (line 14)](D:/desktop/andrent/lib/features/chat/chat_page.dart:14)
-2. **看一行脚本怎么变成一次调用。** 从 `DebugPage._run()` 读到 `parseScript()`，再读 `ScriptRunner.run()` 和 `_execute()`。用调试页自带的 `open com.android.settings; observe; scroll down; observe; home` 对照，先跟 `observe` 和 `scroll` 两个分支。解析规则可以直接看测试。 [debug_page.dart (line 112)](D:/desktop/andrent/lib/features/debug/debug_page.dart:112) · [script.dart (line 83)](D:/desktop/andrent/lib/features/debug/script.dart:83) · [script_runner.dart (line 30)](D:/desktop/andrent/lib/features/debug/script_runner.dart:30) · [script_test.dart (line 4)](D:/desktop/andrent/test/script_test.dart:4)
-3. **跨过 Dart 和 Kotlin 的边界。** 看 `pigeons/automation_api.dart` 里的 `AutomationHostApi` 和 `AutomationEventsApi`。前者是 Dart 发给 Android 的调用，后者是 Android 发回 Dart 的事件。接着读 Dart 的 `Automation` 和 Kotlin 的 `AutomationApiImpl`，看 `observe()`、`perform()`、`waitForIdle()` 各自交给谁处理。两份 `.g` 文件可以先跳过。 [接口定义 (line 194)](D:/desktop/andrent/pigeons/automation_api.dart:194) · [automation.dart (line 11)](D:/desktop/andrent/lib/core/platform/automation.dart:11) · [AutomationApiImpl.kt (line 40)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/bridge/AutomationApiImpl.kt:40) · [Pigeon 官方文档](https://pub.dev/packages/pigeon)
-4. **先读懂手机如何“看见”屏幕。** 从 `AgentAccessibilityService.onServiceConnected()` 看采集器何时创建，再读 `UiTreeCollector.collect()` 如何把无障碍节点整理成 `Observation`。最后回到 Dart 看 `formatObservation()` 如何把数据变成调试日志里的文字。对照格式化测试，可以直接看到输入和预期输出。 [AgentAccessibilityService.kt (line 42)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/automation/AgentAccessibilityService.kt:42) · [UiTreeCollector.kt (line 42)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/automation/UiTreeCollector.kt:42) · [screen_formatter.dart (line 19)](D:/desktop/andrent/lib/core/agent/screen_formatter.dart:19) · [格式化测试 (line 68)](D:/desktop/andrent/test/screen_formatter_test.dart:68) · [Android 无障碍服务文档](https://developer.android.com/reference/android/accessibilityservice/AccessibilityService)
-5. **再看手机如何执行动作。** 先读 `ActionExecutor.scroll()`，看为什么优先用节点滚动，失败后才模拟手势。再看 `target()`，理解元素编号为什么要跟 `observationId` 一起传。最后回到 `ScriptRunner._settleAndObserve()`，串起**执行动作 → 等界面稳定 → 重新读屏**。脚本里的 `open` 则走 `AppLauncher`。 [ActionExecutor.kt (line 87)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/automation/ActionExecutor.kt:87) · [等待界面稳定 (line 71)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/automation/AgentAccessibilityService.kt:71) · [动作后的读屏 (line 112)](D:/desktop/andrent/lib/features/debug/script_runner.dart:112) · [AppLauncher.kt (line 9)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/system/AppLauncher.kt:9)
-6. **最后读生命周期和两个反向入口。** 从 `MainActivity` → `AutomationBridge.obtainEngine()` 看 Flutter 引擎如何创建和复用。接着追两条从 Android 回到 Dart 的路径：
-   - **停止任务**。通知或悬浮条 → `AutomationBridge.requestStop()` → Dart 的 `stopRequests` → `ScriptRunner.cancel()`。 [AgentForegroundService.kt (line 53)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/service/AgentForegroundService.kt:53) · [OverlayController.kt (line 64)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/service/OverlayController.kt:64) · [AutomationBridge.kt (line 23)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/bridge/AutomationBridge.kt:23)
-   - **adb 下发脚本**。`MainActivity` 接收脚本 → `AndrentApp._takeDebugScript()` 取出脚本 → `pendingScriptProvider` 交给调试页 → 回到第 2 步的 `_run()`。 [MainActivity.kt (line 30)](D:/desktop/andrent/android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/MainActivity.kt:30) · [app.dart (line 38)](D:/desktop/andrent/lib/app/app.dart:38) · [pending_script.dart (line 4)](D:/desktop/andrent/lib/features/debug/pending_script.dart:4) · [调试页接收脚本 (line 57)](D:/desktop/andrent/lib/features/debug/debug_page.dart:57)
