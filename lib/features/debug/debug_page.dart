@@ -113,16 +113,19 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     if (_runner != null) return;
     final runner = ScriptRunner(_automation, _log);
     setState(() => _runner = runner);
-    await _logFileReady;
-    _logFile?.writeAsStringSync('');
     try {
+      await _logFileReady;
+      _logFile?.writeAsStringSync('');
       await runner.run(parseScript(_script.text));
     } on ScriptParseException catch (e) {
       _log('✖ 脚本有误: $e');
+    } catch (e) {
+      _log('✖ 运行出错: $e');
+    } finally {
+      // 不管怎么结束都要复位，否则"运行"按钮会一直是禁用状态。
+      if (mounted) setState(() => _runner = null);
     }
-    if (!mounted) return;
-    setState(() => _runner = null);
-    await _refreshStatus();
+    if (mounted) await _refreshStatus();
   }
 
   @override

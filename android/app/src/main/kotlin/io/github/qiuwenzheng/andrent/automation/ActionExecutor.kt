@@ -20,7 +20,7 @@ import kotlinx.coroutines.withContext
  * 执行单个动作。针对元素的动作先尝试无障碍节点动作，失败后退回到在元素边界上做手势（设计文档 5.4）。
  */
 class ActionExecutor(private val service: AgentAccessibilityService) {
-    private class Target(val node: AccessibilityNodeInfo?, val rect: Rect)
+    private class Target(val node: AccessibilityNodeInfo, val rect: Rect)
 
     private class ActionError(message: String) : Exception(message)
 
@@ -44,9 +44,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         val target = target(request)
         if (target != null) {
             val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
-            val actionable = target.node?.let { node ->
-                ancestorOrSelf(node) { if (longPress) it.isLongClickable else it.isClickable }
-            }
+            val actionable = ancestorOrSelf(target.node) { if (longPress) it.isLongClickable else it.isClickable }
             if (actionable?.performAction(action) == true) return ok("node")
             return gesture(tapGesture(target.rect.exactCenterX(), target.rect.exactCenterY(), longPress))
         }
@@ -57,7 +55,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
 
     private suspend fun setText(request: ActionRequest): ActionResult {
         val text = request.text ?: throw ActionError("输入需要 text")
-        val node = target(request)?.node?.let(::editableWithin)
+        val node = target(request)?.let(::requireEditable)
             ?: service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
             ?: firstEditable()
             ?: throw ActionError("找不到输入框")
@@ -77,7 +75,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     }
 
     private fun imeEnter(request: ActionRequest): ActionResult {
-        val node = target(request)?.node?.let(::editableWithin)
+        val node = target(request)?.let(::requireEditable)
             ?: service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
             ?: throw ActionError("没有获得焦点的输入框")
         return if (node.performAction(AccessibilityAction.ACTION_IME_ENTER.id)) ok("node") else fail("输入框不支持回车")
@@ -86,7 +84,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     private suspend fun scroll(request: ActionRequest): ActionResult {
         val direction = request.direction ?: ScrollDirection.DOWN
         val target = target(request)
-        val node = target?.node?.let { ancestorOrSelf(it) { n -> n.isScrollable } } ?: largestScrollable()
+        val node = target?.let { ancestorOrSelf(it.node) { n -> n.isScrollable } } ?: largestScrollable()
 
         if (node != null) {
             val directional = when (direction) {
@@ -121,7 +119,10 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     private fun global(action: Int): ActionResult =
         if (service.performGlobalAction(action)) ok("global") else fail("系统拒绝了全局动作")
 
-    /** [request] 在最近一次观察里指向的元素；没有指定元素时返回 null。 */
+    /**
+     * [request] 在最近一次观察里指向的元素；没有指定元素时返回 null。
+     * 元素在观察之后已经消失或移出屏幕时报错，交给下一轮重新观察（设计文档 5.2）。
+     */
     private fun target(request: ActionRequest): Target? {
         val id = request.elementId ?: return null
         val snapshot = service.collector.latest ?: throw ActionError("还没有读取过屏幕")
@@ -129,11 +130,20 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         if (observationId != null && observationId != snapshot.observationId) {
             throw ActionError("元素编号来自过期的观察 #$observationId，当前是 #${snapshot.observationId}")
         }
-        val rect = snapshot.bounds[id] ?: throw ActionError("没有编号为 $id 的元素")
-        // 视图已消失时 refresh() 会失败；保存的边界仍然可以用来做手势。
-        val node = snapshot.nodes[id]?.takeIf { it.refresh() }
+        val node = snapshot.nodes[id] ?: throw ActionError("没有编号为 $id 的元素")
+        // 视图已消失说明观察之后界面变了，旧坐标上可能已经换成别的控件（比如弹窗里的"删除"），绝不能盲点。
+        if (!node.refresh()) throw ActionError("元素 [$id] 已经不在了，界面已变化，请重新观察")
+        // 用刷新后的位置做手势：元素可能已经移动，比如列表滚动了一点。
+        val rect = Rect().also(node::getBoundsInScreen)
+        if (!rect.intersect(service.collector.screenBounds()) || rect.isEmpty) {
+            throw ActionError("元素 [$id] 已移出屏幕，请重新观察")
+        }
         return Target(node, rect)
     }
+
+    /** 指定元素本身或它内部 3 层以内的输入框；都不是就报错，免得把字输进别的输入框。 */
+    private fun requireEditable(target: Target): AccessibilityNodeInfo =
+        editableWithin(target.node) ?: throw ActionError("指定的元素不是输入框")
 
     private fun ancestorOrSelf(node: AccessibilityNodeInfo, predicate: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
         var current: AccessibilityNodeInfo? = node

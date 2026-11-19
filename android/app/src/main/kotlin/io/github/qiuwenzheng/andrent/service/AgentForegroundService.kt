@@ -35,39 +35,47 @@ class AgentForegroundService : Service() {
         }
 
         /**
-         * 通过 onStartCommand 停止，而不是直接 stopService()，这样停止请求会排在还没处理完的启动请求之后：
-         * 在 startForeground() 之前停止会让 App 崩溃，而在 MagicOS 上崩溃还会顺带关掉无障碍服务。
+         * 用 startService() 送一条停止命令，而不是直接 stopService()：命令排在还没处理完的启动请求之后，
+         * 避免在 startForeground() 之前停止导致崩溃（在 MagicOS 上崩溃还会顺带关掉无障碍服务）。
+         * 也不用 startForegroundService()：任务结束时 App 多半在后台，Android 12+ 会拒绝从后台启动前台服务；
+         * 而任务期间 App 有前台服务在跑，算作前台，startService() 不受后台限制。
          */
         fun stop(context: Context) {
             if (!started) return
             started = false
-            context.startForegroundService(
-                Intent(context, AgentForegroundService::class.java).setAction(ACTION_SHUTDOWN),
-            )
+            val intent = Intent(context, AgentForegroundService::class.java).setAction(ACTION_SHUTDOWN)
+            try {
+                context.startService(intent)
+            } catch (e: IllegalStateException) {
+                // 万一仍被当作后台启动拒绝：这时任务已经跑了一段时间，startForeground() 早就调用过，直接停止是安全的。
+                context.stopService(intent)
+            }
         }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // 来自通知栏按钮，经由 startService() 启动，没有必须调用 startForeground() 的要求。
-        if (intent?.action == ACTION_STOP_RUN) {
-            AutomationBridge.requestStop()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            // 来自通知栏按钮，经由 startService() 启动，没有必须调用 startForeground() 的要求。
+            ACTION_STOP_RUN -> {
+                AutomationBridge.requestStop()
+                return START_NOT_STICKY
+            }
+            // 带上 startId：如果后面又有新的启动请求在排队（紧接着开始了下一次任务），服务就不会被停掉。
+            ACTION_SHUTDOWN -> {
+                if (stopSelfResult(startId)) stopForeground(STOP_FOREGROUND_REMOVE)
+                return START_NOT_STICKY
+            }
         }
 
-        // 每次 startForegroundService() 调用都必须用 startForeground() 回应，停止请求也不例外。
+        // 每次 startForegroundService() 调用都必须用 startForeground() 回应。
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.run_notification_title)
         val notification = buildNotification(title)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIFICATION_ID, notification)
-        }
-
-        if (intent?.action == ACTION_SHUTDOWN) {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
         }
         return START_NOT_STICKY
     }

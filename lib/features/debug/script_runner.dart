@@ -14,26 +14,30 @@ class ScriptRunner {
   final LogSink _log;
   Observation? _last;
   String? _lastText;
-  bool _cancelled = false;
+  var _stop = Completer<void>();
   final _watch = Stopwatch();
   Duration? _cancelledAt;
+  bool _overlayFailed = false;
 
   AutomationHostApi get _host => _automation.host;
 
+  bool get _cancelled => _stop.isCompleted;
+
   void cancel() {
     if (_cancelled) return;
-    _cancelled = true;
     _cancelledAt = _watch.elapsed;
+    _stop.complete();
   }
 
+  /// 运行脚本。不会抛出异常：出错和停止都只记日志。
   Future<void> run(List<ScriptCommand> commands) async {
-    _cancelled = false;
+    _stop = Completer<void>();
     _cancelledAt = null;
     final stopRequests = _automation.stopRequests.listen((_) {
       _log('收到停止请求');
       cancel();
     });
-    final watch = _watch
+    _watch
       ..reset()
       ..start();
     try {
@@ -52,15 +56,16 @@ class ScriptRunner {
       final cancelledAt = _cancelledAt;
       _log(
         cancelledAt != null
-            ? '■ 已停止，从按下停止到结束用了 ${(watch.elapsed - cancelledAt).inMilliseconds} ms'
-            : '■ 完成，用时 ${watch.elapsedMilliseconds} ms',
+            ? '■ 已停止，从按下停止到结束用了 ${(_watch.elapsed - cancelledAt).inMilliseconds} ms'
+            : '■ 完成，用时 ${_watch.elapsedMilliseconds} ms',
       );
     } catch (e) {
       _log('✖ 出错: $e');
     } finally {
       await stopRequests.cancel();
-      await _host.hideOverlay();
-      await _host.stopForegroundRun();
+      // 每一步清理单独兜底：一步失败既不能跳过后面的清理，也不能把异常抛给调用方。
+      await _cleanUp('隐藏悬浮条', _host.hideOverlay);
+      await _cleanUp('停止前台服务', _host.stopForegroundRun);
     }
   }
 
@@ -131,7 +136,8 @@ class ScriptRunner {
   Future<void> _settleAndObserve({int timeoutMs = 5000}) async {
     final before = _lastText;
     final watch = Stopwatch()..start();
-    final settled = await _host.waitForIdle(400, timeoutMs);
+    final settled = await _unlessCancelled(_host.waitForIdle(400, timeoutMs));
+    if (settled == null) return;
     final observation = await _observe();
     final change = before == null
         ? ''
@@ -208,15 +214,14 @@ class ScriptRunner {
     }
   }
 
+  /// 等 [future] 完成；运行被取消时立即返回 null，不再等它（它在原生侧会自己超时结束）。
+  Future<T?> _unlessCancelled<T>(Future<T> future) =>
+      Future.any<T?>([future, _stop.future.then((_) => null)]);
+
   /// 等待 [duration]，运行被取消时提前返回。
   Future<void> _pause(Duration duration) async {
-    final end = _watch.elapsed + duration;
-    while (!_cancelled && _watch.elapsed < end) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
-    }
+    await _unlessCancelled(Future<void>.delayed(duration));
   }
-
-  bool _overlayFailed = false;
 
   /// 悬浮条显示失败不应中断运行，但值得记一行日志。
   Future<void> _showOverlay(String text) async {
@@ -226,6 +231,14 @@ class ScriptRunner {
       if (_overlayFailed) return;
       _overlayFailed = true;
       _log('  悬浮条显示失败: $e');
+    }
+  }
+
+  Future<void> _cleanUp(String what, Future<void> Function() step) async {
+    try {
+      await step();
+    } catch (e) {
+      _log('✖ $what失败: $e');
     }
   }
 }

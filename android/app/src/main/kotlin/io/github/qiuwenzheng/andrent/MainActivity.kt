@@ -19,7 +19,12 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        captureDebugScript(intent)
+        // 系统重建 Activity（从最近任务打开、进程被回收后恢复）时，拿到的还是当初的启动 intent，
+        // 里面的脚本早就执行过了，不能再跑一遍。
+        val relaunched = savedInstanceState != null ||
+            (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        // 引擎可能比 Activity 活得久（Activity 退出后引擎还在），这时 Dart 不会自己来取脚本，要通知它。
+        if (!relaunched && captureDebugScript(intent)) AutomationBridge.notifyDebugScriptReady()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {

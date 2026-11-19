@@ -16,6 +16,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
         private const val MAX_DEPTH = 60
         private const val MAX_ELEMENTS = 400
         private const val MAX_TEXT = 80
+        private const val MAX_ABSORBED_PARTS = 6
+        private const val MAX_ABSORBED_DEPTH = 4
 
         private val IGNORED_WINDOW_TYPES = setOf(
             AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY,
@@ -77,8 +79,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
         val bounds = HashMap<Long, Rect>()
 
         /**
-         * 输出可交互的节点和带文字的节点。自身没有标签的可点击节点会吸收子节点的文字作为标签
-         * （典型的是列表行），这些只有文字的子节点随后就不再单独输出。
+         * 输出可交互的节点和带文字的节点。自身没有标签的可点击节点，在子节点文字不多时会把它们吸收为
+         * 自己的标签（典型的是列表行），这些只有文字的子节点随后就不再单独输出。
          */
         fun walk(node: AccessibilityNodeInfo, parentId: Long, windowIndex: Long, depth: Int, textAbsorbed: Boolean) {
             if (depth > MAX_DEPTH || elements.size >= MAX_ELEMENTS) return
@@ -100,10 +102,11 @@ class UiTreeCollector(private val service: AccessibilityService) {
                     null
                 }
                 // 没有标签、只包着其他控件的容器没有信息量，里面的控件反正会单独列出。
-                val wrapper = content != null && content.text == null && content.hasInteractive &&
+                val wrapper = content != null && !content.hasText && content.hasInteractive &&
                     !node.isScrollable && !node.isCheckable
                 if (!wrapper) {
                     id = emit(node, rect, parentId, windowIndex, content?.text)
+                    // 只有完整吸收了子节点的文字，才跳过这些子节点。
                     absorbChildren = content?.text != null
                 }
             } else if (ownLabel != null && !textAbsorbed) {
@@ -159,18 +162,25 @@ class UiTreeCollector(private val service: AccessibilityService) {
             return id
         }
 
-        private class Content(val text: String?, val hasInteractive: Boolean)
+        private class Content(
+            /** 完整收集到的文字；没有文字，或者文字多到收不全时为 null。 */
+            val text: String?,
+            val hasText: Boolean,
+            val hasInteractive: Boolean,
+        )
 
         /**
          * 收集不可交互后代节点的文字，作为该节点的标签。可交互的后代保留自己的文字，
-         * 因为它们会作为独立元素列出。
+         * 因为它们会作为独立元素列出。文字超过 [MAX_ABSORBED_PARTS] 段、[MAX_TEXT] 字或者藏得太深时
+         * 不做吸收，子节点照常单独列出：宁可多几行，也不能把信息丢掉。
          */
         private fun descendantContent(node: AccessibilityNodeInfo): Content {
             val parts = mutableListOf<String>()
             var hasInteractive = false
+            var complete = true
             fun visit(current: AccessibilityNodeInfo, depth: Int) {
-                if (depth > 4 || parts.size >= 6) return
                 for (i in 0 until current.childCount) {
+                    if (!complete) return
                     val child = current.getChild(i) ?: continue
                     if (!child.isVisibleToUser) continue
                     if (child.isClickable || child.isLongClickable || child.isEditable || child.isCheckable) {
@@ -178,12 +188,23 @@ class UiTreeCollector(private val service: AccessibilityService) {
                         continue
                     }
                     (textOf(child) ?: clean(child.contentDescription))?.let(parts::add)
-                    visit(child, depth + 1)
+                    when {
+                        parts.size > MAX_ABSORBED_PARTS -> complete = false
+                        child.childCount == 0 -> Unit
+                        depth >= MAX_ABSORBED_DEPTH -> complete = false
+                        else -> visit(child, depth + 1)
+                    }
                 }
             }
             visit(node, 1)
-            val text = parts.distinct().joinToString(" ").takeIf { it.isNotEmpty() }?.let(::truncate)
-            return Content(text, hasInteractive)
+            // 单段文字超过 MAX_TEXT 时已被 clean() 截断，拼起来必然也超长，同样算收不全。
+            val joined = parts.distinct().joinToString(" ")
+            if (joined.length > MAX_TEXT) complete = false
+            return Content(
+                text = joined.takeIf { complete && it.isNotEmpty() },
+                hasText = parts.isNotEmpty(),
+                hasInteractive = hasInteractive,
+            )
         }
 
         private fun roleOf(node: AccessibilityNodeInfo): String {

@@ -68,7 +68,7 @@ Kotlin（Android 原生）
 Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Activity，默认绑定在它上面的 FlutterEngine 也会被销毁，Dart 里的执行循环就断了。对策如下：
 
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
-2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"正在执行：xxx"（带停止按钮），任务结束时停止。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
+2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"正在执行：xxx"（带停止按钮），任务结束时停止。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
 3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；截图前确认悬浮窗不遮挡目标区域（必要时临时隐藏）。
 4. **停止**：悬浮窗、通知、App 内三处的停止按钮统一调用 Dart 侧的 `AgentRun.cancel()`。原生侧收到停止信号后，也立即取消正在执行的手势。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
@@ -113,7 +113,7 @@ Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Act
 
 - 只保留两类节点：可交互的（可点击、长按、滚动、编辑、勾选），以及带文本或 `contentDescription` 的
 - 丢弃不可见（`!isVisibleToUser`）、面积为 0、完全在屏幕外的节点
-- 可点击容器里只有文字子节点时，把文字合并到容器上（典型如列表项）
+- 可点击容器里只有文字子节点时，把文字合并到容器上（典型如列表项）。文字超过 6 段、80 字或嵌套超过 4 层时不合并，子节点照常列出：宁可多几行，也不能丢信息（比如商品卡片里排在后面的价格）
 - 单个节点的文本超过 80 字就截断
 
 Kotlin 返回结构化的元素列表（编号、角色、文本、状态、边界、父编号），由 Dart 格式化成发给模型的文本：
@@ -130,7 +130,7 @@ app: com.android.settings（设置）
 [5] 列表项 "护眼模式" 关
 ```
 
-**编号的有效期**：编号只在本次观察内有效，每次观察都有一个 `observationId`，动作必须带上它。Kotlin 侧保存"编号 → 节点"的映射，只保留最新一帧。如果执行时界面已经变了，就按边界和文本重新匹配；匹配不上则返回"界面已变化"，由下一轮重新观察。
+**编号的有效期**：编号只在本次观察内有效，每次观察都有一个 `observationId`，动作必须带上它。Kotlin 侧保存"编号 → 节点"的映射，只保留最新一帧。执行前先刷新节点：节点已经不在或移出了屏幕，就返回"界面已变化"，由下一轮重新观察。绝不在旧坐标上盲点，因为那里可能已经换成了别的控件（比如弹窗里的"删除"）。手势兜底用的是刷新后的位置。
 
 **判定 UI 树质量不足**（满足任一条就附截图）：
 
@@ -169,6 +169,8 @@ app: com.android.settings（设置）
 | `finish` | `success`、`summary` | 结束任务 |
 
 每轮只执行一个手机动作。模型一次返回多个时只执行第一个，其余作废，并在下一轮告诉模型。
+
+`type` 和 `enter` 指定了元素时，只作用于这个元素本身或它内部的输入框；它不是输入框就报错，不会改用当前焦点或屏幕上别的输入框，免得把字输错地方。没指定元素时才用焦点输入框。
 
 ### 5.5 执行后的等待与校验
 
@@ -375,7 +377,7 @@ drift 表：
 
 - **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置。用 adb 安装的 debug 包没有遇到这个问题；从浏览器下载安装的情况还没验证。
 - **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化。
-- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。实测覆盖安装（应用更新）后服务保持开启并自动重连，但要等几秒到几十秒；`am force-stop`、在应用信息里"强行停止"、**进程崩溃**都会让服务被移出已开启列表，需要用户重新手动开启。所以原生层的稳定性要求比一般 App 高：服务回调里不能抛出未捕获的异常，前台服务的启动和停止都经过 `onStartCommand` 按顺序处理（启动后、调用 `startForeground` 之前就 `stopService` 会直接崩溃）。以后可以提供可选的自动恢复：用户用 adb 或 Shizuku 一次性授予 `WRITE_SECURE_SETTINGS`，App 发现服务被关时自己重新打开。
+- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。实测覆盖安装（应用更新）后服务保持开启并自动重连，但要等几秒到几十秒；`am force-stop`、在应用信息里"强行停止"、**进程崩溃**都会让服务被移出已开启列表，需要用户重新手动开启。所以原生层的稳定性要求比一般 App 高：服务回调里不能抛出未捕获的异常；前台服务的停止命令用 `startService` 发送，和启动请求一起在 `onStartCommand` 里按顺序处理（启动后、调用 `startForeground` 之前就 `stopService` 会直接崩溃）。以后可以提供可选的自动恢复：用户用 adb 或 Shizuku 一次性授予 `WRITE_SECURE_SETTINGS`，App 发现服务被关时自己重新打开。
 - **日志**：全局日志级别是 E（`persist.log.tag=E`），App 的普通日志进不了 logcat。调试页把日志另写一份到 App 私有目录（见第 15 节）；也可以用 `adb shell setprop log.tag.flutter V` 临时放开 flutter 标签，手机重启后失效。
 - **系统包名**：设置 `com.android.settings`，桌面 `com.hihonor.android.launcher`。时钟、日历、图库在 M1 第二部分用 `apps` 命令确认。
 - **打开应用会停在上次的页面**：`open_app` 把应用原样调到前台，比如设置还停在上次的搜索结果页。Agent 每次打开应用后都要先观察，不能假设在首页。
@@ -415,6 +417,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Main
 - 必须带 `--activity-single-top`。不带的话，App 已经在运行时，新的 intent 不会交给 Activity。
 - 日志同时写进 App 私有目录，任何 ROM 上都能读：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
 - release 包会忽略这个参数。
+- 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 
 ## 参考
 
