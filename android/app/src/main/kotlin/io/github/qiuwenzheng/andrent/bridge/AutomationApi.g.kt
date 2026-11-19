@@ -239,7 +239,11 @@ data class ServiceStatus (
   /** 服务实例已绑定，可以使用。 */
   val connected: Boolean,
   val ignoringBatteryOptimizations: Boolean,
-  val notificationsAllowed: Boolean
+  val notificationsAllowed: Boolean,
+  /** 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。 */
+  val autoRestoreGranted: Boolean,
+  /** 这次 App 启动时，无障碍服务是自动恢复回来的。 */
+  val restoredThisLaunch: Boolean
 )
  {
   companion object {
@@ -248,7 +252,9 @@ data class ServiceStatus (
       val connected = pigeonVar_list[1] as Boolean
       val ignoringBatteryOptimizations = pigeonVar_list[2] as Boolean
       val notificationsAllowed = pigeonVar_list[3] as Boolean
-      return ServiceStatus(enabled, connected, ignoringBatteryOptimizations, notificationsAllowed)
+      val autoRestoreGranted = pigeonVar_list[4] as Boolean
+      val restoredThisLaunch = pigeonVar_list[5] as Boolean
+      return ServiceStatus(enabled, connected, ignoringBatteryOptimizations, notificationsAllowed, autoRestoreGranted, restoredThisLaunch)
     }
   }
   fun toList(): List<Any?> {
@@ -257,6 +263,8 @@ data class ServiceStatus (
       connected,
       ignoringBatteryOptimizations,
       notificationsAllowed,
+      autoRestoreGranted,
+      restoredThisLaunch,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -267,7 +275,7 @@ data class ServiceStatus (
       return true
     }
     val other = other as ServiceStatus
-    return AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.connected, other.connected) && AutomationApiPigeonUtils.deepEquals(this.ignoringBatteryOptimizations, other.ignoringBatteryOptimizations) && AutomationApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed)
+    return AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.connected, other.connected) && AutomationApiPigeonUtils.deepEquals(this.ignoringBatteryOptimizations, other.ignoringBatteryOptimizations) && AutomationApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && AutomationApiPigeonUtils.deepEquals(this.autoRestoreGranted, other.autoRestoreGranted) && AutomationApiPigeonUtils.deepEquals(this.restoredThisLaunch, other.restoredThisLaunch)
   }
 
   override fun hashCode(): Int {
@@ -276,10 +284,12 @@ data class ServiceStatus (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.connected)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.ignoringBatteryOptimizations)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.notificationsAllowed)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.autoRestoreGranted)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.restoredThisLaunch)
     return result
   }
   override fun toString(): String {
-    return "ServiceStatus(enabled=$enabled, connected=$connected, ignoringBatteryOptimizations=$ignoringBatteryOptimizations, notificationsAllowed=$notificationsAllowed)"
+    return "ServiceStatus(enabled=$enabled, connected=$connected, ignoringBatteryOptimizations=$ignoringBatteryOptimizations, notificationsAllowed=$notificationsAllowed, autoRestoreGranted=$autoRestoreGranted, restoredThisLaunch=$restoredThisLaunch)"
   }
 }
 

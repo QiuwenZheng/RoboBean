@@ -4,8 +4,7 @@ import 'package:pigeon/pigeon.dart';
 @ConfigurePigeon(
   PigeonOptions(
     dartOut: 'lib/core/platform/automation_api.g.dart',
-    kotlinOut:
-        'android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/bridge/AutomationApi.g.kt',
+    kotlinOut: 'android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/bridge/AutomationApi.g.kt',
     kotlinOptions: KotlinOptions(
       package: 'io.github.qiuwenzheng.andrent.bridge',
     ),
@@ -18,6 +17,8 @@ class ServiceStatus {
     required this.connected,
     required this.ignoringBatteryOptimizations,
     required this.notificationsAllowed,
+    required this.autoRestoreGranted,
+    required this.restoredThisLaunch,
   });
 
   /// 服务在系统设置里已开启。
@@ -27,6 +28,12 @@ class ServiceStatus {
   bool connected;
   bool ignoringBatteryOptimizations;
   bool notificationsAllowed;
+
+  /// 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。
+  bool autoRestoreGranted;
+
+  /// 这次 App 启动时，无障碍服务是自动恢复回来的。
+  bool restoredThisLaunch;
 }
 
 class WindowSummary {

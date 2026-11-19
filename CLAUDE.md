@@ -23,7 +23,7 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 
 测试机是荣耀 Magic6 Pro（MagicOS 10，Android 16），详情见设计文档第 2、12、15 节。
 
-- **不要 `am force-stop`，不要卸载**：都会让系统关掉无障碍服务，用户要到设置里重新手动打开。更新只用 `adb install -r`，服务会在几秒到几十秒后自动重连。原生层崩溃同样会关掉服务。
+- **不要 `am force-stop`，不要卸载**：都会让系统关掉无障碍服务，用户要到设置里重新手动打开。更新只用 `adb install -r`，服务会在几秒到几十秒后自动重连。原生层崩溃同样会关掉服务。MagicOS 在任务管理器里上滑清理、以及系统后台管理自动清理，也都是强行停止；用户说服务"又关了"时，先用 `adb shell dumpsys activity exit-info io.github.qiuwenzheng.andrent` 看退出原因。
 - **日志**：logcat 会过滤掉 E 级以下的日志，读调试页的日志文件：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`。
 - **adb 下发调试脚本**：必须带 `--activity-single-top`，写法见设计文档第 15 节。
 - **跑任务前手机要亮屏、解锁**：息屏后进程会被冻结（任务期间悬浮条会保持亮屏）。需要用户在手机上操作的事（开启服务、解锁、授权）先问用户。

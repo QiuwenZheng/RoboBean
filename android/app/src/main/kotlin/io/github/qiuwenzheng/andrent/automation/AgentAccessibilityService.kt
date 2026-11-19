@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
 import io.github.qiuwenzheng.andrent.service.OverlayController
+import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -44,6 +45,7 @@ class AgentAccessibilityService : AccessibilityService() {
         executor = ActionExecutor(this)
         overlay = OverlayController(this)
         instance = this
+        AccessibilityRestorer.setWanted(this, true)
         AutomationBridge.notifyServiceState(true)
     }
 
@@ -58,6 +60,8 @@ class AgentAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: Intent?): Boolean {
+        // 只有正常解绑（用户在设置里关掉）才会走到这里；被强行停止或崩溃时进程直接被杀。
+        AccessibilityRestorer.setWanted(this, false)
         instance = null
         if (::overlay.isInitialized) overlay.hide()
         AutomationBridge.notifyServiceState(false)

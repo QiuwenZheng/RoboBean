@@ -22,6 +22,9 @@ home''';
 
 const _maxLogLines = 3000;
 
+const _grantCommand =
+    'adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS';
+
 /// M1 开发者页面：服务状态、调试脚本及其日志。
 class DebugPage extends ConsumerStatefulWidget {
   const DebugPage({super.key});
@@ -105,7 +108,9 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     if (!mounted) return;
     setState(() {
       _logs.addAll(lines);
-      if (_logs.length > _maxLogLines) _logs.removeRange(0, _logs.length - _maxLogLines);
+      if (_logs.length > _maxLogLines) {
+        _logs.removeRange(0, _logs.length - _maxLogLines);
+      }
     });
   }
 
@@ -177,7 +182,10 @@ class _DebugPageState extends ConsumerState<DebugPage> {
             children: [
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text(scriptHelp, style: TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                child: Text(
+                  scriptHelp,
+                  style: TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
               ),
             ],
           ),
@@ -188,7 +196,9 @@ class _DebugPageState extends ConsumerState<DebugPage> {
               TextButton(
                 onPressed: _logs.isEmpty
                     ? null
-                    : () => Clipboard.setData(ClipboardData(text: _logs.join('\n'))),
+                    : () => Clipboard.setData(
+                        ClipboardData(text: _logs.join('\n')),
+                      ),
                 child: const Text('复制'),
               ),
               TextButton(
@@ -218,7 +228,8 @@ class _StatusCard extends StatelessWidget {
   final ServiceStatus? status;
   final String? error;
   final VoidCallback onRefresh;
-  final Future<void> Function(Future<void> Function(AutomationHostApi host)) onAction;
+  final Future<void> Function(Future<void> Function(AutomationHostApi host))
+  onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -238,6 +249,7 @@ class _StatusCard extends StatelessWidget {
               _StatusRow('无障碍服务已连接', status.connected),
               _StatusRow('已忽略电池优化', status.ignoringBatteryOptimizations),
               _StatusRow('允许通知', status.notificationsAllowed),
+              _StatusRow('自动恢复已授权', status.autoRestoreGranted),
             ],
             const SizedBox(height: 8),
             Wrap(
@@ -245,15 +257,19 @@ class _StatusCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 OutlinedButton(
-                  onPressed: () => onAction((host) => host.openAccessibilitySettings()),
+                  onPressed: () =>
+                      onAction((host) => host.openAccessibilitySettings()),
                   child: const Text('无障碍设置'),
                 ),
                 OutlinedButton(
-                  onPressed: () => onAction((host) => host.openAppDetailsSettings()),
+                  onPressed: () =>
+                      onAction((host) => host.openAppDetailsSettings()),
                   child: const Text('应用详情'),
                 ),
                 OutlinedButton(
-                  onPressed: () => onAction((host) => host.requestIgnoreBatteryOptimizations()),
+                  onPressed: () => onAction(
+                    (host) => host.requestIgnoreBatteryOptimizations(),
+                  ),
                   child: const Text('忽略电池优化'),
                 ),
                 TextButton(onPressed: onRefresh, child: const Text('刷新')),
@@ -267,6 +283,37 @@ class _StatusCard extends StatelessWidget {
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
+            if (status != null && status.restoredThisLaunch)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '无障碍服务之前被系统关掉了，这次打开时已自动重新开启。',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ),
+            if (status != null && !status.autoRestoreGranted) ...[
+              const SizedBox(height: 8),
+              Text(
+                '可选：在电脑上运行下面这条命令授权一次。之后系统清理后台把无障碍关掉时，打开 App 就会自动重新开启。',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              Row(
+                children: [
+                  const Expanded(
+                    child: SelectableText(
+                      _grantCommand,
+                      style: TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: () => Clipboard.setData(
+                      const ClipboardData(text: _grantCommand),
+                    ),
+                    child: const Text('复制'),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

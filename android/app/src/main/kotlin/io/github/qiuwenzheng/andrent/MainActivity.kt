@@ -10,6 +10,7 @@ import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
+import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
 
 class MainActivity : FlutterActivity() {
     override fun provideFlutterEngine(context: Context): FlutterEngine = AutomationBridge.obtainEngine(context)
@@ -18,6 +19,8 @@ class MainActivity : FlutterActivity() {
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 放在最前面：在 Dart 第一次读取服务状态之前，先把被系统清理掉的无障碍服务恢复回来。
+        AccessibilityRestorer.restoreIfNeeded(this)
         super.onCreate(savedInstanceState)
         // 系统重建 Activity（从最近任务打开、进程被回收后恢复）时，拿到的还是当初的启动 intent，
         // 里面的脚本早就执行过了，不能再跑一遍。

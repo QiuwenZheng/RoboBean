@@ -1,7 +1,6 @@
 package io.github.qiuwenzheng.andrent.bridge
 
 import android.app.NotificationManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -9,6 +8,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import io.github.qiuwenzheng.andrent.automation.AgentAccessibilityService
 import io.github.qiuwenzheng.andrent.service.AgentForegroundService
+import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
 import io.github.qiuwenzheng.andrent.system.AppLauncher
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -22,11 +22,13 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         AgentAccessibilityService.instance ?: throw FlutterError("service_disconnected", "无障碍服务未连接")
 
     override fun getStatus(): ServiceStatus = ServiceStatus(
-        enabled = isServiceEnabled(),
+        enabled = AccessibilityRestorer.isEnabled(context),
         connected = AgentAccessibilityService.instance != null,
         ignoringBatteryOptimizations = context.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(context.packageName),
         notificationsAllowed = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+        autoRestoreGranted = AccessibilityRestorer.isGranted(context),
+        restoredThisLaunch = AccessibilityRestorer.restoredThisLaunch,
     )
 
     override fun openAccessibilitySettings() = startSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -67,15 +69,6 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
 
     override fun takePendingDebugScript(): String? =
         AutomationBridge.pendingDebugScript.also { AutomationBridge.pendingDebugScript = null }
-
-    private fun isServiceEnabled(): Boolean {
-        val enabled = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: return false
-        val component = ComponentName(context, AgentAccessibilityService::class.java)
-        return enabled.split(':').any { ComponentName.unflattenFromString(it) == component }
-    }
 
     private fun packageUri(): Uri = Uri.fromParts("package", context.packageName, null)
 

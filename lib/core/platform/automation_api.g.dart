@@ -131,6 +131,8 @@ class ServiceStatus {
     required this.connected,
     required this.ignoringBatteryOptimizations,
     required this.notificationsAllowed,
+    required this.autoRestoreGranted,
+    required this.restoredThisLaunch,
   });
 
   /// 服务在系统设置里已开启。
@@ -143,12 +145,20 @@ class ServiceStatus {
 
   bool notificationsAllowed;
 
+  /// 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。
+  bool autoRestoreGranted;
+
+  /// 这次 App 启动时，无障碍服务是自动恢复回来的。
+  bool restoredThisLaunch;
+
   List<Object?> _toList() {
     return <Object?>[
       enabled,
       connected,
       ignoringBatteryOptimizations,
       notificationsAllowed,
+      autoRestoreGranted,
+      restoredThisLaunch,
     ];
   }
 
@@ -163,6 +173,8 @@ class ServiceStatus {
       connected: result[1]! as bool,
       ignoringBatteryOptimizations: result[2]! as bool,
       notificationsAllowed: result[3]! as bool,
+      autoRestoreGranted: result[4]! as bool,
+      restoredThisLaunch: result[5]! as bool,
     );
   }
 
@@ -181,7 +193,9 @@ class ServiceStatus {
           ignoringBatteryOptimizations,
           other.ignoringBatteryOptimizations,
         ) &&
-        _deepEquals(notificationsAllowed, other.notificationsAllowed);
+        _deepEquals(notificationsAllowed, other.notificationsAllowed) &&
+        _deepEquals(autoRestoreGranted, other.autoRestoreGranted) &&
+        _deepEquals(restoredThisLaunch, other.restoredThisLaunch);
   }
 
   @override
@@ -190,7 +204,7 @@ class ServiceStatus {
 
   @override
   String toString() {
-    return 'ServiceStatus(enabled: $enabled, connected: $connected, ignoringBatteryOptimizations: $ignoringBatteryOptimizations, notificationsAllowed: $notificationsAllowed)';
+    return 'ServiceStatus(enabled: $enabled, connected: $connected, ignoringBatteryOptimizations: $ignoringBatteryOptimizations, notificationsAllowed: $notificationsAllowed, autoRestoreGranted: $autoRestoreGranted, restoredThisLaunch: $restoredThisLaunch)';
   }
 }
 

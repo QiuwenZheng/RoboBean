@@ -18,10 +18,13 @@ class FakeHost extends AutomationHostApi {
     connected: true,
     ignoringBatteryOptimizations: true,
     notificationsAllowed: true,
+    autoRestoreGranted: false,
+    restoredThisLaunch: false,
   );
 
   @override
-  Future<void> startForegroundRun(String title) async => calls.add('startForegroundRun');
+  Future<void> startForegroundRun(String title) async =>
+      calls.add('startForegroundRun');
 
   @override
   Future<void> stopForegroundRun() async {
@@ -66,14 +69,20 @@ void main() {
     final automation = Automation(host: host);
     final logs = <String>[];
 
-    final run = ScriptRunner(automation, logs.add).run(parseScript('open com.example; observe'));
+    final run = ScriptRunner(
+      automation,
+      logs.add,
+    ).run(parseScript('open com.example; observe'));
     await Future<void>.delayed(const Duration(milliseconds: 50));
     automation.onStopRequested();
     await run.timeout(const Duration(seconds: 1));
 
     expect(logs, contains(startsWith('■ 已停止')));
     expect(host.calls, isNot(contains('observe')));
-    expect(host.calls, containsAllInOrder(['hideOverlay', 'stopForegroundRun']));
+    expect(
+      host.calls,
+      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
+    );
   });
 
   test('清理出错只记日志，不抛出，也不影响其他清理', () async {
@@ -81,7 +90,10 @@ void main() {
       ..onStopForegroundRun = () async => throw PlatformException(code: 'boom');
     final logs = <String>[];
 
-    await ScriptRunner(Automation(host: host), logs.add).run(parseScript('observe'));
+    await ScriptRunner(
+      Automation(host: host),
+      logs.add,
+    ).run(parseScript('observe'));
 
     expect(logs, contains(startsWith('■ 完成')));
     expect(logs, contains(startsWith('✖ 停止前台服务失败')));

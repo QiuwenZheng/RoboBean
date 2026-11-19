@@ -376,8 +376,10 @@ drift 表：
 ## 12. MagicOS 适配要点
 
 - **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置。用 adb 安装的 debug 包没有遇到这个问题；从浏览器下载安装的情况还没验证。
-- **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化。
-- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。实测覆盖安装（应用更新）后服务保持开启并自动重连，但要等几秒到几十秒；`am force-stop`、在应用信息里"强行停止"、**进程崩溃**都会让服务被移出已开启列表，需要用户重新手动开启。所以原生层的稳定性要求比一般 App 高：服务回调里不能抛出未捕获的异常；前台服务的停止命令用 `startService` 发送，和启动请求一起在 `onStartCommand` 里按顺序处理（启动后、调用 `startForeground` 之前就 `stopService` 会直接崩溃）。以后可以提供可选的自动恢复：用户用 adb 或 Shizuku 一次性授予 `WRITE_SECURE_SETTINGS`，App 发现服务被关时自己重新打开。
+- **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化，并在任务管理器里把 Andrent 锁定。
+- **清理后台 = 强行停止**：实测（`adb shell dumpsys activity exit-info <包名>`）在任务管理器里上滑关掉 Andrent，系统记录的退出原因是 `USER REQUESTED / FORCE STOP`（`iAwareF[SystemManagerSwipeUp]`），和"强行停止"完全一样，所以无障碍会被关掉。系统的后台管理（`iAwareF[SystemManager]`）也会在用户没操作时强行停止 Andrent，同样会关掉无障碍；10 天内记录到 4 次。App 里改变不了这一点，只能：引导用户锁定和放开后台限制；启动时检测服务状态，并用 `ActivityManager.getHistoricalProcessExitReasons()`（API 30）告诉用户上次是被系统强行停止的；提供可选的自动恢复（见下一条）。
+- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。实测覆盖安装（应用更新）后服务保持开启并自动重连，但要等几秒到几十秒；`am force-stop`、在应用信息里"强行停止"、**进程崩溃**都会让服务被移出已开启列表，需要用户重新手动开启。所以原生层的稳定性要求比一般 App 高：服务回调里不能抛出未捕获的异常；前台服务的停止命令用 `startService` 发送，和启动请求一起在 `onStartCommand` 里按顺序处理（启动后、调用 `startForeground` 之前就 `stopService` 会直接崩溃）。
+- **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 每次打开时（`MainActivity.onCreate`）如果发现服务被关了，就把它写回已开启列表。为了不违背用户意愿，只恢复"被强行停止或崩溃带关"的情况：服务连上时记下"想要开着"，正常收到 `onUnbind`（用户在设置里主动关掉）时改成"不想要"，被强行停止时进程直接被杀，收不到回调，记录保持"想要"。实测：上滑清理后重新打开，服务自动恢复并重新连上；在设置里主动关掉后再上滑清理、重新打开，服务保持关闭。授权在应用更新后依然有效。实现见 `system/AccessibilityRestorer.kt`。
 - **日志**：全局日志级别是 E（`persist.log.tag=E`），App 的普通日志进不了 logcat。调试页把日志另写一份到 App 私有目录（见第 15 节）；也可以用 `adb shell setprop log.tag.flutter V` 临时放开 flutter 标签，手机重启后失效。
 - **系统包名**：设置 `com.android.settings`，桌面 `com.hihonor.android.launcher`。时钟、日历、图库在 M1 第二部分用 `apps` 命令确认。
 - **打开应用会停在上次的页面**：`open_app` 把应用原样调到前台，比如设置还停在上次的搜索结果页。Agent 每次打开应用后都要先观察，不能假设在首页。
