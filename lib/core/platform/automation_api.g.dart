@@ -133,10 +133,10 @@ class ServiceStatus {
     required this.notificationsAllowed,
   });
 
-  /// The service is switched on in system settings.
+  /// 服务在系统设置里已开启。
   bool enabled;
 
-  /// The service instance is bound and usable.
+  /// 服务实例已绑定，可以使用。
   bool connected;
 
   bool ignoringBatteryOptimizations;
@@ -253,8 +253,7 @@ class WindowSummary {
   }
 }
 
-/// One pruned accessibility node. Ids are 1-based and only valid for the
-/// observation they came from.
+/// 一个精简后的无障碍节点。编号从 1 开始，只在它所属的那次观察内有效。
 class UiElement {
   UiElement({
     required this.id,
@@ -287,13 +286,12 @@ class UiElement {
 
   int id;
 
-  /// Id of the nearest emitted ancestor, or -1.
+  /// 最近一个被输出的祖先节点的编号；没有时为 -1。
   int parentId;
 
   int windowIndex;
 
-  /// One of: button, switch, checkbox, radio, edit, slider, image, item,
-  /// scroll, text.
+  /// 取值之一：button、switch、checkbox、radio、edit、slider、image、item、scroll、text。
   String role;
 
   String? text;
@@ -467,14 +465,14 @@ class Observation {
 
   int observationId;
 
-  /// Package of the active window.
+  /// 当前活动窗口的包名。
   String packageName;
 
   int screenWidth;
 
   int screenHeight;
 
-  /// Topmost window first.
+  /// 最上层的窗口排在最前面。
   List<WindowSummary> windows;
 
   List<UiElement> elements;
@@ -558,7 +556,7 @@ class ActionRequest {
 
   int? elementId;
 
-  /// Screen pixels.
+  /// 单位是屏幕像素。
   double? x;
 
   double? y;
@@ -644,7 +642,7 @@ class ActionResult {
 
   bool success;
 
-  /// How it was carried out: node, gesture, paste, global or none.
+  /// 实际执行方式：node、gesture、paste、global 或 none。
   String method;
 
   String? error;
@@ -858,7 +856,7 @@ class AutomationHostApi {
     );
   }
 
-  /// Opens this app's system info page, where restricted settings are allowed.
+  /// 打开本 App 的系统应用信息页，可以在那里允许受限设置。
   Future<void> openAppDetailsSettings() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.andrent.AutomationHostApi.openAppDetailsSettings$pigeonVar_messageChannelSuffix';
@@ -935,8 +933,8 @@ class AutomationHostApi {
     return pigeonVar_replyValue! as ActionResult;
   }
 
-  /// Completes once no relevant accessibility event arrived for [quietMs].
-  /// Returns false if [timeoutMs] passed first.
+  /// 在 [quietMs] 内没有相关无障碍事件时完成。
+  /// 如果先超过了 [timeoutMs]，返回 false。
   Future<bool> waitForIdle(int quietMs, int timeoutMs) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.andrent.AutomationHostApi.waitForIdle$pigeonVar_messageChannelSuffix';
@@ -1036,7 +1034,7 @@ class AutomationHostApi {
     );
   }
 
-  /// Shows the floating status bar, or updates its text if already shown.
+  /// 显示悬浮状态条；已经显示时只更新文字。
   Future<void> showOverlay(String text) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.andrent.AutomationHostApi.showOverlay$pigeonVar_messageChannelSuffix';
@@ -1075,8 +1073,8 @@ class AutomationHostApi {
     );
   }
 
-  /// A script passed with `adb shell am start ... --es script "..."`
-  /// (debuggable builds only). Returns null when there is none.
+  /// 通过 `adb shell am start ... --es script "..."` 传入的脚本（仅限 debug 包）。
+  /// 没有时返回 null。
   Future<String?> takePendingDebugScript() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.andrent.AutomationHostApi.takePendingDebugScript$pigeonVar_messageChannelSuffix';
@@ -1104,8 +1102,7 @@ abstract class AutomationEventsApi {
 
   void onStopRequested();
 
-  /// A debug script arrived while the app was running; fetch it with
-  /// [AutomationHostApi.takePendingDebugScript].
+  /// App 运行期间收到了调试脚本，用 [AutomationHostApi.takePendingDebugScript] 取出。
   void onDebugScriptReady();
 
   static void setUp(

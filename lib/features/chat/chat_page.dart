@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-/// Home screen. Placeholder until the chat client lands in M2.
+/// 首页。M2 实现聊天客户端之前先显示占位内容。
 class ChatPage extends StatelessWidget {
   const ChatPage({super.key});
 

@@ -15,7 +15,7 @@ import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 class AutomationApiImpl(private val context: Context) : AutomationHostApi {
-    /** One thread, so observations and actions never interleave. */
+    /** 单线程，保证观察和动作不会交错执行。 */
     private val worker = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
 
     private fun service(): AgentAccessibilityService =

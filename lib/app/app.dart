@@ -23,7 +23,7 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
   void initState() {
     super.initState();
     _debugScripts = ref.read(automationProvider).debugScriptReady.listen((_) => _takeDebugScript());
-    // A cold start via adb stores the script before Dart can be notified.
+    // 通过 adb 冷启动时，脚本在 Dart 能收到通知之前就已经存好了，所以启动后主动取一次。
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeDebugScript());
   }
 
@@ -33,8 +33,8 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
     super.dispose();
   }
 
-  /// Picks up a script sent with `adb shell am start --activity-single-top ... --es script "..."`
-  /// and runs it on the debug page.
+  /// 取出通过 `adb shell am start --activity-single-top ... --es script "..."` 发来的脚本，
+  /// 交给调试页运行。
   Future<void> _takeDebugScript() async {
     if (!kDebugMode) return;
     final String? script;

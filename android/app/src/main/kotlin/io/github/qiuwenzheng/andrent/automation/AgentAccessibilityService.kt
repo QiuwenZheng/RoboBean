@@ -27,7 +27,7 @@ class AgentAccessibilityService : AccessibilityService() {
                 AccessibilityEvent.TYPE_VIEW_SCROLLED
     }
 
-    /** Uptime of the last event suggesting the screen is still changing. */
+    /** 最近一次表明屏幕仍在变化的事件发生的时间（开机以来的毫秒数）。 */
     @Volatile
     var lastEventAt: Long = SystemClock.uptimeMillis()
         private set
@@ -50,7 +50,7 @@ class AgentAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         if ((event.eventType and SCREEN_CHANGE_EVENTS) == 0) return
         val pkg = event.packageName?.toString()
-        // The status bar clock and our own overlay change all the time; neither is the page under test.
+        // 状态栏时钟和我们自己的悬浮条一直在变，它们都不是要观察的页面。
         if (pkg == packageName || pkg == SYSTEM_UI) return
         lastEventAt = SystemClock.uptimeMillis()
     }
@@ -65,8 +65,8 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Suspends until no screen-change event arrived for [quietMs], or [timeoutMs] passed.
-     * The quiet period restarts now, so silence from before the last action does not count.
+     * 挂起，直到 [quietMs] 内没有屏幕变化事件，或者超过 [timeoutMs]。
+     * 静默计时从调用这一刻重新开始，上一个动作之前的安静不算数。
      */
     suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean {
         val start = SystemClock.uptimeMillis()
@@ -79,7 +79,7 @@ class AgentAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Dispatches [gesture] with the overlay made click-through, and suspends until it ends. */
+    /** 让悬浮条暂时不拦截触摸，派发 [gesture]，并挂起直到手势结束。 */
     suspend fun performGesture(gesture: GestureDescription): Boolean = withContext(Dispatchers.Main) {
         val overlayShown = overlay.isShowing
         if (overlayShown) {

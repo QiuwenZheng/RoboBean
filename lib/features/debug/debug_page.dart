@@ -22,7 +22,7 @@ home''';
 
 const _maxLogLines = 3000;
 
-/// M1 developer page: service status, debug scripts and their logs.
+/// M1 开发者页面：服务状态、调试脚本及其日志。
 class DebugPage extends ConsumerStatefulWidget {
   const DebugPage({super.key});
 
@@ -39,12 +39,12 @@ class _DebugPageState extends ConsumerState<DebugPage> {
   String? _statusError;
   ScriptRunner? _runner;
 
-  /// Mirror of the log for adb, since some ROMs (MagicOS) drop app logs below error level:
+  /// 日志的副本，供 adb 读取，因为有些 ROM（如 MagicOS）会丢弃 error 级别以下的 App 日志：
   /// `adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
   File? _logFile;
   late final Future<void> _logFileReady;
 
-  /// Kept in a field: a run can outlive this page, and `ref` is unusable once it is gone.
+  /// 存在字段里：一次运行可能比这个页面活得久，而页面销毁后就不能再用 `ref` 了。
   late final Automation _automation;
 
   @override
@@ -56,7 +56,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     _serviceState = _automation.serviceState.listen((_) => _refreshStatus());
     ref.listenManual<String?>(pendingScriptProvider, (_, script) {
       if (script == null) return;
-      // This can fire inside initState, where Riverpod forbids changing providers.
+      // 这个回调可能在 initState 里触发，而 Riverpod 不允许在那时修改 provider。
       Future.microtask(() {
         ref.read(pendingScriptProvider.notifier).set(null);
         _script.text = script;
@@ -92,7 +92,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
       final directory = await getApplicationDocumentsDirectory();
       _logFile = File('${directory.path}/debug.log');
     } on Exception {
-      // No path_provider in widget tests; the on-screen log still works.
+      // 组件测试里没有 path_provider，屏幕上的日志照常可用。
     }
   }
 

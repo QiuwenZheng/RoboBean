@@ -6,8 +6,7 @@ import 'automation_api.g.dart';
 
 export 'automation_api.g.dart';
 
-/// Dart side of the native automation layer: host calls through [host],
-/// native events as streams.
+/// 原生自动化层的 Dart 端：通过 [host] 调用原生方法，原生事件以 Stream 的形式提供。
 class Automation implements AutomationEventsApi {
   Automation({AutomationHostApi? host}) : host = host ?? AutomationHostApi() {
     AutomationEventsApi.setUp(this);
@@ -18,13 +17,13 @@ class Automation implements AutomationEventsApi {
   final _serviceState = StreamController<bool>.broadcast();
   final _debugScriptReady = StreamController<void>.broadcast();
 
-  /// The user pressed stop on the overlay or the notification.
+  /// 用户在悬浮条或通知上点了停止。
   Stream<void> get stopRequests => _stopRequests.stream;
 
-  /// The accessibility service connected (true) or went away (false).
+  /// 无障碍服务连上（true）或断开（false）。
   Stream<bool> get serviceState => _serviceState.stream;
 
-  /// adb delivered a debug script while the app was running.
+  /// App 运行期间 adb 发来了调试脚本。
   Stream<void> get debugScriptReady => _debugScriptReady.stream;
 
   @override

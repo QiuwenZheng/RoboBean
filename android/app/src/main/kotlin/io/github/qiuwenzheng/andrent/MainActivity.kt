@@ -14,7 +14,7 @@ import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
 class MainActivity : FlutterActivity() {
     override fun provideFlutterEngine(context: Context): FlutterEngine = AutomationBridge.obtainEngine(context)
 
-    // The engine keeps running Dart (and any task) after this activity is gone.
+    // 这个 Activity 销毁后，引擎仍继续运行 Dart（以及正在执行的任务）。
     override fun shouldDestroyEngineWithHost(): Boolean = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,13 +30,13 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        // A running Dart side does not see a new intent on its own: the activity may stay resumed.
+        // 已在运行的 Dart 侧自己察觉不到新 intent：Activity 可能一直处于 resumed 状态，不会触发 onResume。
         if (captureDebugScript(intent)) AutomationBridge.notifyDebugScriptReady()
     }
 
     /**
-     * `adb shell am start --activity-single-top -n <pkg>/.MainActivity --es script "open ...;observe"`
-     * in debuggable builds. Returns whether a script was stored.
+     * 处理 debug 包收到的 `adb shell am start --activity-single-top -n <pkg>/.MainActivity --es script "open ...;observe"`。
+     * 返回是否保存了脚本。
      */
     private fun captureDebugScript(intent: Intent?): Boolean {
         val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0

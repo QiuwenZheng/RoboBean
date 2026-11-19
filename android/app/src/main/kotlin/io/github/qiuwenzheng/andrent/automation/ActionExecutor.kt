@@ -17,8 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * Carries out one action. Element actions try the accessibility node first and fall back to a
- * gesture at the element's bounds (design doc 5.4).
+ * 执行单个动作。针对元素的动作先尝试无障碍节点动作，失败后退回到在元素边界上做手势（设计文档 5.4）。
  */
 class ActionExecutor(private val service: AgentAccessibilityService) {
     private class Target(val node: AccessibilityNodeInfo?, val rect: Rect)
@@ -68,7 +67,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         }
         if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return ok("node")
 
-        // Some custom inputs ignore SET_TEXT; paste through the clipboard instead.
+        // 有些自定义输入框不响应 SET_TEXT，改用剪贴板粘贴。
         node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         withContext(Dispatchers.Main) {
             service.getSystemService(ClipboardManager::class.java)
@@ -122,7 +121,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     private fun global(action: Int): ActionResult =
         if (service.performGlobalAction(action)) ok("global") else fail("系统拒绝了全局动作")
 
-    /** The element [request] points at in the latest observation, or null if it names none. */
+    /** [request] 在最近一次观察里指向的元素；没有指定元素时返回 null。 */
     private fun target(request: ActionRequest): Target? {
         val id = request.elementId ?: return null
         val snapshot = service.collector.latest ?: throw ActionError("还没有读取过屏幕")
@@ -131,7 +130,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
             throw ActionError("元素编号来自过期的观察 #$observationId，当前是 #${snapshot.observationId}")
         }
         val rect = snapshot.bounds[id] ?: throw ActionError("没有编号为 $id 的元素")
-        // refresh() fails when the view is gone; the stored bounds still allow a gesture.
+        // 视图已消失时 refresh() 会失败；保存的边界仍然可以用来做手势。
         val node = snapshot.nodes[id]?.takeIf { it.refresh() }
         return Target(node, rect)
     }
@@ -178,7 +177,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     private fun tapGesture(x: Float, y: Float, longPress: Boolean): GestureDescription =
         stroke(Path().apply { moveTo(clampX(x), clampY(y)) }, if (longPress) 700 else 60)
 
-    /** Swipes so that content in [direction] comes into view: scrolling down moves the finger up. */
+    /** 滑动使 [direction] 方向的内容进入视野：向下滚动时手指往上划。 */
     private fun scrollGesture(area: Rect, direction: ScrollDirection): GestureDescription {
         val cx = area.exactCenterX()
         val cy = area.exactCenterY()

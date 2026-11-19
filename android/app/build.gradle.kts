@@ -2,12 +2,12 @@ import java.util.Properties
 
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    // Flutter Gradle 插件必须在 Android 和 Kotlin 的 Gradle 插件之后应用。
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Release signing is read from android/key.properties (never committed).
-// Without it, release builds fall back to the debug key so local and CI builds still work.
+// release 签名从 android/key.properties 读取（这个文件不提交）。
+// 没有它时 release 构建退回 debug 密钥，这样本地和 CI 都能照常构建。
 val keystoreProperties = Properties().apply {
     val file = rootProject.file("key.properties")
     if (file.exists()) file.inputStream().use { load(it) }
@@ -25,13 +25,12 @@ android {
 
     defaultConfig {
         applicationId = "io.github.qiuwenzheng.andrent"
-        // API 30 is the first version with AccessibilityService.takeScreenshot().
+        // AccessibilityService.takeScreenshot() 从 API 30 开始才有。
         minSdk = 30
         targetSdk = flutter.targetSdkVersion
-        // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
-        // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
-        // You can force using the value of versionCode by specifying the `-P force-version-code-ignoring-abi=true`
-        // flag during build.
+        // 使用 pubspec.yaml 里的版本号。按 ABI 拆分 APK 时，Flutter 会自动加上 1000 * ABI_VERSION
+        // （https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions）。
+        // 构建时加上 `-P force-version-code-ignoring-abi=true` 参数，可以强制使用 versionCode 的原值。
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -65,6 +64,6 @@ flutter {
 }
 
 dependencies {
-    // Pigeon generates suspend functions for @async host methods.
+    // Pigeon 会把 @async 的宿主方法生成为 suspend 函数，所以需要协程库。
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 }

@@ -17,9 +17,8 @@ import io.github.qiuwenzheng.andrent.R
 import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
 
 /**
- * Floating status pill with a stop button. Added by the accessibility service as an
- * accessibility overlay, so it needs no "draw over other apps" permission. While it shows,
- * it also keeps the screen on: a task cannot see or touch a sleeping screen. Main thread only.
+ * 带停止按钮的悬浮状态条。由无障碍服务以无障碍浮层的方式添加，所以不需要"显示在其他应用上层"权限。
+ * 显示期间还会保持屏幕常亮：屏幕熄灭后任务既看不到也点不了。只能在主线程调用。
  */
 class OverlayController(private val service: AccessibilityService) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
@@ -41,7 +40,7 @@ class OverlayController(private val service: AccessibilityService) {
         params = null
     }
 
-    /** Lets touches fall through while an injected gesture runs, in case it lands under the pill. */
+    /** 注入的手势执行期间让触摸穿透悬浮条，以防手势正好落在悬浮条下面。 */
     fun setPassThrough(passThrough: Boolean) {
         val view = root ?: return
         val layout = params ?: return

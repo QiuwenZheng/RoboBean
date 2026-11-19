@@ -8,15 +8,15 @@ import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 /**
- * Owns the app-wide Flutter engine and the channels to Dart. The engine outlives MainActivity,
- * so a running task keeps going while other apps are in front (design doc section 4).
+ * 持有全局唯一的 Flutter 引擎和通往 Dart 的通道。引擎的生命周期比 MainActivity 长，
+ * 所以其他 App 在前台时，正在运行的任务也能继续（设计文档第 4 节）。
  */
 object AutomationBridge {
     private const val ENGINE_ID = "andrent"
     private val scope = MainScope()
     private var events: AutomationEventsApi? = null
 
-    /** Set by MainActivity from an adb intent extra; read once by Dart. */
+    /** 由 MainActivity 从 adb 传来的 intent extra 中设置，Dart 读取一次后清空。 */
     @Volatile
     var pendingDebugScript: String? = null
 

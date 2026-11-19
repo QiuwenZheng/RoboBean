@@ -5,7 +5,7 @@ void main() {
   test('splits on newlines and semicolons and skips comments', () {
     final commands = parseScript('''
 open com.android.settings; tap 显示和亮度
-# a comment
+# 一行注释
 
 scroll down 3
 wait

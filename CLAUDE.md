@@ -7,7 +7,7 @@ Flutter + Kotlin 的 Android Agent 客户端：在聊天里用一句话让 AI �
 - 用中文回复。用户在边做边学 Flutter、Kotlin 和 Android，解释时讲清楚"为什么"，涉及新概念时给出对应的官方文档位置。
 - 只在用户要求时提交。提交信息用 Conventional Commits（`feat:`、`fix:`、`docs:`）；`main` 始终保持能运行。
 - 在真机上验证出的新结论（尤其是 MagicOS 的行为）要写回设计文档或工程计划。
-- 文档和界面文字用中文（界面字符串放 `values` / `values-zh`），代码注释用英文。
+- 文档、界面文字和代码注释都用中文（界面字符串放 `values` / `values-zh`）。
 
 ## 常用命令
 

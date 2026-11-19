@@ -1,5 +1,4 @@
-/// A tiny command language for exercising the automation layer before the
-/// model is wired in. One command per line; `;` also separates commands.
+/// 一个很小的命令语言，用来在接入模型之前测试自动化层。每行一条命令，也可以用 `;` 分隔。
 library;
 
 enum CommandKind {
@@ -23,7 +22,7 @@ class ScriptCommand {
 
   final CommandKind kind;
 
-  /// The command as written, for logs.
+  /// 命令的原文，用于日志。
   final String source;
   final String? argument;
 }

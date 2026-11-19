@@ -23,8 +23,8 @@ object AppLauncher {
     }
 
     /**
-     * Brings [packageName] to the front. Pass the accessibility service as [context] when it is
-     * connected: apps with a bound accessibility service may start activities from the background.
+     * 把 [packageName] 调到前台。无障碍服务已连接时把它作为 [context] 传入：
+     * 绑定了无障碍服务的 App 允许从后台启动 Activity。
      */
     fun launch(context: Context, packageName: String): Boolean {
         val intent = context.packageManager.getLaunchIntentForPackage(packageName) ?: return false

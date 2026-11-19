@@ -6,8 +6,7 @@ import 'script.dart';
 
 typedef LogSink = void Function(String message);
 
-/// Runs debug scripts the way an agent step will: act, wait for the screen to
-/// settle, observe again, and report whether the screen changed.
+/// 按 Agent 执行一步的方式运行调试脚本：执行动作，等待界面稳定，重新观察，并报告界面是否变化。
 class ScriptRunner {
   ScriptRunner(this._automation, this._log);
 
@@ -209,7 +208,7 @@ class ScriptRunner {
     }
   }
 
-  /// Waits [duration], returning early once the run is cancelled.
+  /// 等待 [duration]，运行被取消时提前返回。
   Future<void> _pause(Duration duration) async {
     final end = _watch.elapsed + duration;
     while (!_cancelled && _watch.elapsed < end) {
@@ -219,7 +218,7 @@ class ScriptRunner {
 
   bool _overlayFailed = false;
 
-  /// A failing overlay should not stop the run, but is worth one log line.
+  /// 悬浮条显示失败不应中断运行，但值得记一行日志。
   Future<void> _showOverlay(String text) async {
     try {
       await _host.showOverlay(text);

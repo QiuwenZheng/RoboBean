@@ -15,7 +15,7 @@ const _roleLabels = {
 
 const _maxIndent = 6;
 
-/// Renders an observation as the compact text the model reads (design doc 5.2).
+/// 把一次观察渲染成给模型阅读的精简文本（设计文档 5.2）。
 String formatObservation(Observation observation) {
   final out = StringBuffer('app: ${observation.packageName}\n');
   final windows = {for (final w in observation.windows) w.index: w};
@@ -44,7 +44,7 @@ String formatObservation(Observation observation) {
   return out.toString();
 }
 
-/// One line such as `[3] 开关 "深色模式" 关`.
+/// 生成一行元素描述，例如 `[3] 开关 "深色模式" 关`。
 String describeElement(UiElement element) {
   final role = element.password ? '密码框' : _roleLabels[element.role] ?? element.role;
   final parts = ['[${element.id}]', role];

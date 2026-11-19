@@ -9,7 +9,7 @@ import io.github.qiuwenzheng.andrent.bridge.Observation
 import io.github.qiuwenzheng.andrent.bridge.UiElement
 import io.github.qiuwenzheng.andrent.bridge.WindowSummary
 
-/** Reads the visible windows into a pruned, flat element list (design doc 5.2). */
+/** 把可见窗口读成精简后的扁平元素列表（设计文档 5.2）。 */
 class UiTreeCollector(private val service: AccessibilityService) {
     companion object {
         private const val SYSTEM_UI = "com.android.systemui"
@@ -24,7 +24,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
         )
     }
 
-    /** The nodes behind the latest observation, so actions can refer to elements by id. */
+    /** 最近一次观察对应的节点，动作可以凭编号找到元素。 */
     class Snapshot(
         val observationId: Long,
         val nodes: Map<Long, AccessibilityNodeInfo>,
@@ -49,7 +49,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
             if (window.type in IGNORED_WINDOW_TYPES) continue
             val root = window.root ?: continue
             val pkg = root.packageName?.toString().orEmpty()
-            // Status and navigation bars, unless the user pulled down the shade or a system dialog is up.
+            // 跳过状态栏和导航栏，除非用户拉下了通知栏或者弹出了系统对话框。
             if (pkg == SYSTEM_UI && !window.isActive && !window.isFocused) continue
 
             val index = summaries.size.toLong()
@@ -77,8 +77,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
         val bounds = HashMap<Long, Rect>()
 
         /**
-         * Emits interactive nodes and nodes with text. A clickable node without its own label takes the
-         * text of its children (typical list rows); those text-only children are then skipped.
+         * 输出可交互的节点和带文字的节点。自身没有标签的可点击节点会吸收子节点的文字作为标签
+         * （典型的是列表行），这些只有文字的子节点随后就不再单独输出。
          */
         fun walk(node: AccessibilityNodeInfo, parentId: Long, windowIndex: Long, depth: Int, textAbsorbed: Boolean) {
             if (depth > MAX_DEPTH || elements.size >= MAX_ELEMENTS) return
@@ -99,7 +99,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
                 } else {
                     null
                 }
-                // A label-less wrapper around other controls adds nothing; its controls are listed anyway.
+                // 没有标签、只包着其他控件的容器没有信息量，里面的控件反正会单独列出。
                 val wrapper = content != null && content.text == null && content.hasInteractive &&
                     !node.isScrollable && !node.isCheckable
                 if (!wrapper) {
@@ -116,7 +116,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
             }
         }
 
-        @Suppress("DEPRECATION") // isChecked: the tri-state getChecked() needs API 36.
+        @Suppress("DEPRECATION") // isChecked 已弃用，但替代它的三态 getChecked() 需要 API 36。
         private fun emit(
             node: AccessibilityNodeInfo,
             rect: Rect,
@@ -162,8 +162,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
         private class Content(val text: String?, val hasInteractive: Boolean)
 
         /**
-         * Text of the non-interactive descendants, which the node absorbs as its label. Interactive
-         * descendants keep their own text, since they are listed as elements of their own.
+         * 收集不可交互后代节点的文字，作为该节点的标签。可交互的后代保留自己的文字，
+         * 因为它们会作为独立元素列出。
          */
         private fun descendantContent(node: AccessibilityNodeInfo): Content {
             val parts = mutableListOf<String>()
@@ -204,7 +204,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
             }
         }
 
-        /** The node's text, unless it is only showing its hint. */
+        /** 节点的文字；如果显示的只是提示文字（hint），返回 null。 */
         private fun textOf(node: AccessibilityNodeInfo): String? =
             if (node.isShowingHintText) null else clean(node.text)
 

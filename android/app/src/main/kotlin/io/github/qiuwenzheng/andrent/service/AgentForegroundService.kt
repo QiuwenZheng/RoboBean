@@ -15,7 +15,7 @@ import io.github.qiuwenzheng.andrent.MainActivity
 import io.github.qiuwenzheng.andrent.R
 import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
 
-/** Keeps the process in the foreground while a task runs, with a stop action in the notification. */
+/** 任务运行期间让进程保持前台状态，并在通知里提供停止按钮。 */
 class AgentForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID = "agent_run"
@@ -35,9 +35,8 @@ class AgentForegroundService : Service() {
         }
 
         /**
-         * Stops through onStartCommand rather than stopService(), so it is handled after a start that
-         * is still pending: stopping before startForeground() crashes the app, and on MagicOS a crash
-         * also switches the accessibility service off.
+         * 通过 onStartCommand 停止，而不是直接 stopService()，这样停止请求会排在还没处理完的启动请求之后：
+         * 在 startForeground() 之前停止会让 App 崩溃，而在 MagicOS 上崩溃还会顺带关掉无障碍服务。
          */
         fun stop(context: Context) {
             if (!started) return
@@ -51,13 +50,13 @@ class AgentForegroundService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // From the notification button, via startService(): no foreground obligation.
+        // 来自通知栏按钮，经由 startService() 启动，没有必须调用 startForeground() 的要求。
         if (intent?.action == ACTION_STOP_RUN) {
             AutomationBridge.requestStop()
             return START_NOT_STICKY
         }
 
-        // Every startForegroundService() call must be answered with startForeground(), shutdown included.
+        // 每次 startForegroundService() 调用都必须用 startForeground() 回应，停止请求也不例外。
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.run_notification_title)
         val notification = buildNotification(title)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
