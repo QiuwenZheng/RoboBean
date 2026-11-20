@@ -475,6 +475,7 @@ class Observation {
     required this.windows,
     required this.elements,
     required this.timestampMs,
+    required this.locked,
   });
 
   int observationId;
@@ -493,6 +494,9 @@ class Observation {
 
   int timestampMs;
 
+  /// 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。
+  bool locked;
+
   List<Object?> _toList() {
     return <Object?>[
       observationId,
@@ -502,6 +506,7 @@ class Observation {
       windows,
       elements,
       timestampMs,
+      locked,
     ];
   }
 
@@ -519,6 +524,7 @@ class Observation {
       windows: (result[4]! as List<Object?>).cast<WindowSummary>(),
       elements: (result[5]! as List<Object?>).cast<UiElement>(),
       timestampMs: result[6]! as int,
+      locked: result[7]! as bool,
     );
   }
 
@@ -537,7 +543,8 @@ class Observation {
         _deepEquals(screenHeight, other.screenHeight) &&
         _deepEquals(windows, other.windows) &&
         _deepEquals(elements, other.elements) &&
-        _deepEquals(timestampMs, other.timestampMs);
+        _deepEquals(timestampMs, other.timestampMs) &&
+        _deepEquals(locked, other.locked);
   }
 
   @override
@@ -546,7 +553,7 @@ class Observation {
 
   @override
   String toString() {
-    return 'Observation(observationId: $observationId, packageName: $packageName, screenWidth: $screenWidth, screenHeight: $screenHeight, windows: $windows, elements: $elements, timestampMs: $timestampMs)';
+    return 'Observation(observationId: $observationId, packageName: $packageName, screenWidth: $screenWidth, screenHeight: $screenHeight, windows: $windows, elements: $elements, timestampMs: $timestampMs, locked: $locked)';
   }
 }
 
@@ -1106,6 +1113,78 @@ class AutomationHostApi {
       isNullValid: true,
     );
     return pigeonVar_replyValue as String?;
+  }
+
+  /// 用系统闹钟 Intent 设一个闹钟，不经过界面操作。没有应用能处理时返回 false。
+  Future<bool> setAlarm(int hour, int minute, String? label) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.setAlarm$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[hour, minute, label],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// 打开一个系统设置页，[page] 的取值见设计文档 5.6。不认识或打不开时返回 false。
+  Future<bool> openSettings(String page) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.openSettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[page],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// 打开日历的新建日程页面并预填内容；保存还要在界面上点。打不开时返回 false。
+  Future<bool> insertCalendarEvent(
+    String title,
+    int beginMillis,
+    int endMillis,
+    String? location,
+    String? description,
+  ) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.insertCalendarEvent$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[title, beginMillis, endMillis, location, description],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
   }
 }
 

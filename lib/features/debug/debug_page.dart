@@ -7,7 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/agent/phone_agent.dart';
+import '../../core/llm/model_settings.dart';
+import '../../core/llm/openai_compatible_client.dart';
 import '../../core/platform/automation.dart';
+import 'model_settings_card.dart';
 import 'pending_script.dart';
 import 'script.dart';
 import 'script_runner.dart';
@@ -35,6 +39,7 @@ class DebugPage extends ConsumerStatefulWidget {
 
 class _DebugPageState extends ConsumerState<DebugPage> {
   final _script = TextEditingController(text: _defaultScript);
+  final _task = TextEditingController();
   final _logs = <String>[];
   late final AppLifecycleListener _lifecycle;
   StreamSubscription<bool>? _serviceState;
@@ -49,11 +54,13 @@ class _DebugPageState extends ConsumerState<DebugPage> {
 
   /// 存在字段里：一次运行可能比这个页面活得久，而页面销毁后就不能再用 `ref` 了。
   late final Automation _automation;
+  late final ModelSettingsStore _settingsStore;
 
   @override
   void initState() {
     super.initState();
     _automation = ref.read(automationProvider);
+    _settingsStore = ref.read(modelSettingsStoreProvider);
     _logFileReady = _openLogFile();
     _lifecycle = AppLifecycleListener(onResume: _refreshStatus);
     _serviceState = _automation.serviceState.listen((_) => _refreshStatus());
@@ -74,6 +81,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     _lifecycle.dispose();
     _serviceState?.cancel();
     _script.dispose();
+    _task.dispose();
     super.dispose();
   }
 
@@ -114,14 +122,15 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     });
   }
 
-  Future<void> _run() async {
+  /// 运行 [commands]；不传时运行脚本框里的内容。
+  Future<void> _run({List<ScriptCommand>? commands}) async {
     if (_runner != null) return;
-    final runner = ScriptRunner(_automation, _log);
+    final runner = ScriptRunner(_automation, _log, createAgent: _createAgent);
     setState(() => _runner = runner);
     try {
       await _logFileReady;
       _logFile?.writeAsStringSync('');
-      await runner.run(parseScript(_script.text));
+      await runner.run(commands ?? parseScript(_script.text));
     } on ScriptParseException catch (e) {
       _log('✖ 脚本有误: $e');
     } catch (e) {
@@ -131,6 +140,32 @@ class _DebugPageState extends ConsumerState<DebugPage> {
       if (mounted) setState(() => _runner = null);
     }
     if (mounted) await _refreshStatus();
+  }
+
+  Future<PhoneAgent> _createAgent() async {
+    final settings = await _settingsStore.load();
+    if (!settings.isComplete) {
+      throw StateError('先在"模型"里填好 Base URL、API Key 和模型 ID 并保存');
+    }
+    return PhoneAgent(
+      automation: _automation,
+      model: OpenAiCompatibleClient(
+        baseUrl: settings.baseUrl,
+        apiKey: settings.apiKey,
+        model: settings.model,
+      ),
+      log: _log,
+      manageSession: false,
+    );
+  }
+
+  void _runTask() {
+    final goal = _task.text.trim();
+    if (goal.isEmpty) return;
+    // 直接构造命令，不经过脚本解析：任务里可能有分号或换行。
+    _run(
+      commands: [ScriptCommand(CommandKind.agent, 'agent $goal', argument: goal)],
+    );
   }
 
   @override
@@ -148,6 +183,35 @@ class _DebugPageState extends ConsumerState<DebugPage> {
             onAction: (action) async {
               await action(_automation.host);
             },
+          ),
+          const SizedBox(height: 16),
+          ModelSettingsCard(store: _settingsStore),
+          const SizedBox(height: 16),
+          Text('任务', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _task,
+            enabled: !running,
+            decoration: const InputDecoration(
+              border: OutlineInputBorder(),
+              hintText: '例如：明天早上 7 点叫我起床',
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              FilledButton.icon(
+                onPressed: running ? null : _runTask,
+                icon: const Icon(Icons.smart_toy_outlined),
+                label: const Text('运行任务'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: running ? _runner!.cancel : null,
+                icon: const Icon(Icons.stop),
+                label: const Text('停止'),
+              ),
+            ],
           ),
           const SizedBox(height: 16),
           Text('脚本', style: Theme.of(context).textTheme.titleMedium),

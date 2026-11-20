@@ -66,16 +66,17 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 7. **悬浮窗**
    - [x] 用 `TYPE_ACCESSIBILITY_OVERLAY` 显示当前步骤和停止按钮，同时保持亮屏。点停止到结束 73 ms
 8. **模型调用**
-   - [ ] 最简 OpenAI 兼容客户端（非流式即可）+ 工具调用
-   - [ ] 调试页输入 base URL、API Key 和模型 ID；Key 存 secure storage
+   - [x] 最简 OpenAI 兼容客户端（非流式即可）+ 工具调用
+   - [x] 调试页输入 base URL、API Key 和模型 ID（可从 `/models` 拉取）；Key 存 secure storage
 9. **执行循环**
-   - [ ] 最简子 Agent 循环（无确认、无持久化），加上 `set_alarm`、`open_settings`、`create_calendar_event`
+   - [x] 最简子 Agent 循环（无确认、无持久化），加上 `set_alarm`、`open_settings`、`create_calendar_event`；调试脚本新增 `agent <任务>` 命令
+   - [x] 实测后补上：同一界面重复操作检测、锁屏时强制停下、提示词禁止越权（详见设计文档第 16 节）
 10. **视觉原型**
     - [ ] 截图 + 编号标注
     - [ ] 测试 DeepSeek V4.1 Flash 看图选编号、给坐标的准确度
 
 **验收**
-- [ ] T1、T2、T3 各跑 5 次，每个至少成功 4 次
+- [x] T1、T2、T3 各跑 5 次，每个至少成功 4 次（只用 UI 树，三项都是 5/5；过程中的问题见设计文档第 16 节）
 - [x] 后台连续运行 5 分钟不中断
 - [x] 点停止后 1 秒内生效（心跳测试实测 73 ms；等待界面稳定和 `wait` 期间也能立即打断，由单元测试覆盖）
 - [ ] 写一份 M1 结论（MagicOS 的坑、等待阈值、截图参数、模型表现），更新到设计文档。MagicOS 和等待阈值部分已写进设计文档第 5.5、12、15 节

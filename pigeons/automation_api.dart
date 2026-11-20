@@ -122,6 +122,7 @@ class Observation {
     required this.windows,
     required this.elements,
     required this.timestampMs,
+    required this.locked,
   });
 
   int observationId;
@@ -135,6 +136,9 @@ class Observation {
   List<WindowSummary> windows;
   List<UiElement> elements;
   int timestampMs;
+
+  /// 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。
+  bool locked;
 }
 
 enum ActionType {
@@ -234,6 +238,21 @@ abstract class AutomationHostApi {
   /// 通过 `adb shell am start ... --es script "..."` 传入的脚本（仅限 debug 包）。
   /// 没有时返回 null。
   String? takePendingDebugScript();
+
+  /// 用系统闹钟 Intent 设一个闹钟，不经过界面操作。没有应用能处理时返回 false。
+  bool setAlarm(int hour, int minute, String? label);
+
+  /// 打开一个系统设置页，[page] 的取值见设计文档 5.6。不认识或打不开时返回 false。
+  bool openSettings(String page);
+
+  /// 打开日历的新建日程页面并预填内容；保存还要在界面上点。打不开时返回 false。
+  bool insertCalendarEvent(
+    String title,
+    int beginMillis,
+    int endMillis,
+    String? location,
+    String? description,
+  );
 }
 
 @FlutterApi()

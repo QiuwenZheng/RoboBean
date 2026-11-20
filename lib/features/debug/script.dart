@@ -15,6 +15,7 @@ enum CommandKind {
   observe,
   apps,
   heartbeat,
+  agent,
 }
 
 class ScriptCommand {
@@ -50,6 +51,7 @@ sleep <毫秒>             固定等待
 observe                  打印当前屏幕
 apps                     列出可启动的应用
 heartbeat <秒>           每 5 秒读一次屏幕，测试后台存活
+agent <任务>             让模型执行一个任务（先在"模型"里配置好）
 # 开头的行是注释；命令也可以用 ; 分隔''';
 
 const _kinds = {
@@ -66,6 +68,7 @@ const _kinds = {
   'observe': CommandKind.observe,
   'apps': CommandKind.apps,
   'heartbeat': CommandKind.heartbeat,
+  'agent': CommandKind.agent,
 };
 
 const _needArgument = {
@@ -75,6 +78,7 @@ const _needArgument = {
   CommandKind.type,
   CommandKind.sleep,
   CommandKind.heartbeat,
+  CommandKind.agent,
 };
 
 const _needNumber = {CommandKind.wait, CommandKind.sleep, CommandKind.heartbeat};

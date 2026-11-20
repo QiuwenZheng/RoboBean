@@ -495,7 +495,9 @@ data class Observation (
   /** 最上层的窗口排在最前面。 */
   val windows: List<WindowSummary>,
   val elements: List<UiElement>,
-  val timestampMs: Long
+  val timestampMs: Long,
+  /** 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。 */
+  val locked: Boolean
 )
  {
   companion object {
@@ -507,7 +509,8 @@ data class Observation (
       val windows = pigeonVar_list[4] as List<WindowSummary>
       val elements = pigeonVar_list[5] as List<UiElement>
       val timestampMs = pigeonVar_list[6] as Long
-      return Observation(observationId, packageName, screenWidth, screenHeight, windows, elements, timestampMs)
+      val locked = pigeonVar_list[7] as Boolean
+      return Observation(observationId, packageName, screenWidth, screenHeight, windows, elements, timestampMs, locked)
     }
   }
   fun toList(): List<Any?> {
@@ -519,6 +522,7 @@ data class Observation (
       windows,
       elements,
       timestampMs,
+      locked,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -529,7 +533,7 @@ data class Observation (
       return true
     }
     val other = other as Observation
-    return AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.screenWidth, other.screenWidth) && AutomationApiPigeonUtils.deepEquals(this.screenHeight, other.screenHeight) && AutomationApiPigeonUtils.deepEquals(this.windows, other.windows) && AutomationApiPigeonUtils.deepEquals(this.elements, other.elements) && AutomationApiPigeonUtils.deepEquals(this.timestampMs, other.timestampMs)
+    return AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.screenWidth, other.screenWidth) && AutomationApiPigeonUtils.deepEquals(this.screenHeight, other.screenHeight) && AutomationApiPigeonUtils.deepEquals(this.windows, other.windows) && AutomationApiPigeonUtils.deepEquals(this.elements, other.elements) && AutomationApiPigeonUtils.deepEquals(this.timestampMs, other.timestampMs) && AutomationApiPigeonUtils.deepEquals(this.locked, other.locked)
   }
 
   override fun hashCode(): Int {
@@ -541,10 +545,11 @@ data class Observation (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.windows)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.elements)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.timestampMs)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.locked)
     return result
   }
   override fun toString(): String {
-    return "Observation(observationId=$observationId, packageName=$packageName, screenWidth=$screenWidth, screenHeight=$screenHeight, windows=$windows, elements=$elements, timestampMs=$timestampMs)"
+    return "Observation(observationId=$observationId, packageName=$packageName, screenWidth=$screenWidth, screenHeight=$screenHeight, windows=$windows, elements=$elements, timestampMs=$timestampMs, locked=$locked)"
   }
 }
 
@@ -829,6 +834,12 @@ interface AutomationHostApi {
    * 没有时返回 null。
    */
   fun takePendingDebugScript(): String?
+  /** 用系统闹钟 Intent 设一个闹钟，不经过界面操作。没有应用能处理时返回 false。 */
+  fun setAlarm(hour: Long, minute: Long, label: String?): Boolean
+  /** 打开一个系统设置页，[page] 的取值见设计文档 5.6。不认识或打不开时返回 false。 */
+  fun openSettings(page: String): Boolean
+  /** 打开日历的新建日程页面并预填内容；保存还要在界面上点。打不开时返回 false。 */
+  fun insertCalendarEvent(title: String, beginMillis: Long, endMillis: Long, location: String?, description: String?): Boolean
 
   companion object {
     /** The codec used by AutomationHostApi. */
@@ -1064,6 +1075,63 @@ interface AutomationHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               listOf(api.takePendingDebugScript())
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.setAlarm$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val hourArg = args[0] as Long
+            val minuteArg = args[1] as Long
+            val labelArg = args[2] as String?
+            val wrapped: List<Any?> = try {
+              listOf(api.setAlarm(hourArg, minuteArg, labelArg))
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.openSettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pageArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.openSettings(pageArg))
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.insertCalendarEvent$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val titleArg = args[0] as String
+            val beginMillisArg = args[1] as Long
+            val endMillisArg = args[2] as Long
+            val locationArg = args[3] as String?
+            val descriptionArg = args[4] as String?
+            val wrapped: List<Any?> = try {
+              listOf(api.insertCalendarEvent(titleArg, beginMillisArg, endMillisArg, locationArg, descriptionArg))
             } catch (exception: Throwable) {
               AutomationApiPigeonUtils.wrapError(exception)
             }

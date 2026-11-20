@@ -10,6 +10,7 @@ import io.github.qiuwenzheng.andrent.automation.AgentAccessibilityService
 import io.github.qiuwenzheng.andrent.service.AgentForegroundService
 import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
 import io.github.qiuwenzheng.andrent.system.AppLauncher
+import io.github.qiuwenzheng.andrent.system.SystemActions
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -54,8 +55,7 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
 
     override fun listLaunchableApps(): List<AppInfo> = AppLauncher.list(context)
 
-    override fun launchApp(packageName: String): Boolean =
-        AppLauncher.launch(AgentAccessibilityService.instance ?: context, packageName)
+    override fun launchApp(packageName: String): Boolean = AppLauncher.launch(launchContext(), packageName)
 
     override fun startForegroundRun(title: String) = AgentForegroundService.start(context, title)
 
@@ -69,6 +69,22 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
 
     override fun takePendingDebugScript(): String? =
         AutomationBridge.pendingDebugScript.also { AutomationBridge.pendingDebugScript = null }
+
+    override fun setAlarm(hour: Long, minute: Long, label: String?): Boolean =
+        SystemActions.setAlarm(launchContext(), hour.toInt(), minute.toInt(), label)
+
+    override fun openSettings(page: String): Boolean = SystemActions.openSettings(launchContext(), page)
+
+    override fun insertCalendarEvent(
+        title: String,
+        beginMillis: Long,
+        endMillis: Long,
+        location: String?,
+        description: String?,
+    ): Boolean = SystemActions.insertCalendarEvent(launchContext(), title, beginMillis, endMillis, location, description)
+
+    /** 无障碍服务连着时用它启动 Activity，这样 App 在后台也能打开别的页面。 */
+    private fun launchContext(): Context = AgentAccessibilityService.instance ?: context
 
     private fun packageUri(): Uri = Uri.fromParts("package", context.packageName, null)
 

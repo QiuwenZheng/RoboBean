@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../../core/agent/phone_agent.dart';
 import '../../core/agent/screen_formatter.dart';
 import '../../core/platform/automation.dart';
 import 'script.dart';
@@ -8,10 +9,14 @@ typedef LogSink = void Function(String message);
 
 /// 按 Agent 执行一步的方式运行调试脚本：执行动作，等待界面稳定，重新观察，并报告界面是否变化。
 class ScriptRunner {
-  ScriptRunner(this._automation, this._log);
+  ScriptRunner(this._automation, this._log, {this.createAgent});
 
   final Automation _automation;
   final LogSink _log;
+
+  /// `agent` 命令用它创建 Agent；创建出的 Agent 不自己管前台服务和悬浮条，由脚本统一负责。
+  final Future<PhoneAgent> Function()? createAgent;
+  PhoneAgent? _agent;
   Observation? _last;
   String? _lastText;
   var _stop = Completer<void>();
@@ -27,6 +32,7 @@ class ScriptRunner {
     if (_cancelled) return;
     _cancelledAt = _watch.elapsed;
     _stop.complete();
+    _agent?.cancel();
   }
 
   /// 运行脚本。不会抛出异常：出错和停止都只记日志。
@@ -120,6 +126,18 @@ class ScriptRunner {
         }
       case CommandKind.heartbeat:
         await _heartbeat(Duration(seconds: int.parse(argument!)));
+      case CommandKind.agent:
+        final create = createAgent;
+        if (create == null) throw StateError('没有配置模型，不能运行 agent 命令');
+        final agent = _agent = await create();
+        try {
+          if (!_cancelled) await agent.run(argument!);
+        } finally {
+          _agent = null;
+        }
+        // Agent 操作过屏幕，之前的观察已经过时。
+        _last = null;
+        _lastText = null;
     }
   }
 

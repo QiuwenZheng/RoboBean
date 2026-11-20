@@ -6,59 +6,7 @@ import 'package:andrent/features/debug/script_runner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// 不连手机的假原生层：默认一切成功，个别方法可以替换行为，并记录调用了哪些方法。
-class FakeHost extends AutomationHostApi {
-  Future<bool> Function()? onWaitForIdle;
-  Future<void> Function()? onStopForegroundRun;
-  final calls = <String>[];
-
-  @override
-  Future<ServiceStatus> getStatus() async => ServiceStatus(
-    enabled: true,
-    connected: true,
-    ignoringBatteryOptimizations: true,
-    notificationsAllowed: true,
-    autoRestoreGranted: false,
-    restoredThisLaunch: false,
-  );
-
-  @override
-  Future<void> startForegroundRun(String title) async =>
-      calls.add('startForegroundRun');
-
-  @override
-  Future<void> stopForegroundRun() async {
-    calls.add('stopForegroundRun');
-    await onStopForegroundRun?.call();
-  }
-
-  @override
-  Future<void> showOverlay(String text) async {}
-
-  @override
-  Future<void> hideOverlay() async => calls.add('hideOverlay');
-
-  @override
-  Future<bool> launchApp(String packageName) async => true;
-
-  @override
-  Future<bool> waitForIdle(int quietMs, int timeoutMs) =>
-      onWaitForIdle?.call() ?? Future.value(true);
-
-  @override
-  Future<Observation> observe() async {
-    calls.add('observe');
-    return Observation(
-      observationId: 1,
-      packageName: 'com.example',
-      screenWidth: 1080,
-      screenHeight: 2400,
-      windows: [],
-      elements: [],
-      timestampMs: 0,
-    );
-  }
-}
+import 'support/fake_host.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

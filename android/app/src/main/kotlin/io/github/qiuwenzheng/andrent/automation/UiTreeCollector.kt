@@ -1,6 +1,7 @@
 package io.github.qiuwenzheng.andrent.automation
 
 import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
 import android.graphics.Rect
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
@@ -70,6 +71,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
             windows = summaries,
             elements = builder.elements,
             timestampMs = System.currentTimeMillis(),
+            locked = service.getSystemService(KeyguardManager::class.java).isKeyguardLocked,
         )
     }
 

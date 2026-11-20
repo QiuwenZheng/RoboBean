@@ -18,6 +18,7 @@ const _maxIndent = 6;
 /// 把一次观察渲染成给模型阅读的精简文本（设计文档 5.2）。
 String formatObservation(Observation observation) {
   final out = StringBuffer('app: ${observation.packageName}\n');
+  if (observation.locked) out.writeln('（手机处于锁屏状态）');
   final windows = {for (final w in observation.windows) w.index: w};
   final multiWindow = observation.windows.length > 1;
   final depths = <int, int>{};
@@ -35,9 +36,13 @@ String formatObservation(Observation observation) {
         out.writeln('页面: $title');
       }
     }
-    final depth = element.parentId < 0 ? 0 : (depths[element.parentId] ?? -1) + 1;
+    final depth = element.parentId < 0
+        ? 0
+        : (depths[element.parentId] ?? -1) + 1;
     depths[element.id] = depth;
-    out.writeln('${'  ' * depth.clamp(0, _maxIndent)}${describeElement(element)}');
+    out.writeln(
+      '${'  ' * depth.clamp(0, _maxIndent)}${describeElement(element)}',
+    );
   }
 
   if (observation.elements.isEmpty) out.writeln('（没有读到任何元素）');
@@ -46,15 +51,21 @@ String formatObservation(Observation observation) {
 
 /// 生成一行元素描述，例如 `[3] 开关 "深色模式" 关`。
 String describeElement(UiElement element) {
-  final role = element.password ? '密码框' : _roleLabels[element.role] ?? element.role;
+  final role = element.password
+      ? '密码框'
+      : _roleLabels[element.role] ?? element.role;
   final parts = ['[${element.id}]', role];
   final label = _label(element);
   if (label != null) parts.add(label);
-  if (element.editable && element.hint != null && element.hint != element.text) {
+  if (element.editable &&
+      element.hint != null &&
+      element.hint != element.text) {
     parts.add('提示"${element.hint}"');
   }
   parts.addAll(_states(element));
-  if (label == null && element.viewId != null) parts.add('(id: ${element.viewId})');
+  if (label == null && element.viewId != null) {
+    parts.add('(id: ${element.viewId})');
+  }
   return parts.join(' ');
 }
 
@@ -95,5 +106,7 @@ String? _range(UiElement element) {
   if (min != null && max != null && max > min) {
     return '${((current - min) / (max - min) * 100).round()}%';
   }
-  return current % 1 == 0 ? current.toInt().toString() : current.toStringAsFixed(1);
+  return current % 1 == 0
+      ? current.toInt().toString()
+      : current.toStringAsFixed(1);
 }

@@ -53,7 +53,11 @@ UiElement element(
   );
 }
 
-Observation observation(List<WindowSummary> windows, List<UiElement> elements) {
+Observation observation(
+  List<WindowSummary> windows,
+  List<UiElement> elements, {
+  bool locked = false,
+}) {
   return Observation(
     observationId: 1,
     packageName: windows.first.packageName,
@@ -62,6 +66,7 @@ Observation observation(List<WindowSummary> windows, List<UiElement> elements) {
     windows: windows,
     elements: elements,
     timestampMs: 0,
+    locked: locked,
   );
 }
 
@@ -112,6 +117,17 @@ app: com.android.permissioncontroller
 [2] 密码框
 [3] 可点击项 "首页"（首页标签） 不可用
 ''');
+  });
+
+  test('锁屏时在开头标出来', () {
+    final text = formatObservation(
+      observation(
+        [WindowSummary(index: 0, packageName: 'com.android.systemui', active: true)],
+        [],
+        locked: true,
+      ),
+    );
+    expect(text, startsWith('app: com.android.systemui\n（手机处于锁屏状态）\n'));
   });
 
   test('says so when nothing was read', () {

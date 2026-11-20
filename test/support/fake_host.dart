@@ -1,0 +1,138 @@
+import 'dart:math';
+
+import 'package:andrent/core/platform/automation.dart';
+
+/// 不连手机的假原生层：默认一切成功，个别方法可以替换行为，并记录调用了哪些方法。
+class FakeHost extends AutomationHostApi {
+  Future<bool> Function()? onWaitForIdle;
+  Future<void> Function()? onStopForegroundRun;
+  final calls = <String>[];
+
+  /// observe() 依次返回的屏幕，用完后一直返回最后一个；为空时返回空屏幕。
+  final screens = <Observation>[];
+  var _observed = 0;
+
+  final performed = <ActionRequest>[];
+  final launched = <String>[];
+  final apps = <AppInfo>[];
+
+  /// 系统能力调用的简述，例如 `setAlarm 7:0`。
+  final systemCalls = <String>[];
+
+  @override
+  Future<ServiceStatus> getStatus() async => ServiceStatus(
+    enabled: true,
+    connected: true,
+    ignoringBatteryOptimizations: true,
+    notificationsAllowed: true,
+    autoRestoreGranted: false,
+    restoredThisLaunch: false,
+  );
+
+  @override
+  Future<void> startForegroundRun(String title) async =>
+      calls.add('startForegroundRun');
+
+  @override
+  Future<void> stopForegroundRun() async {
+    calls.add('stopForegroundRun');
+    await onStopForegroundRun?.call();
+  }
+
+  @override
+  Future<void> showOverlay(String text) async {}
+
+  @override
+  Future<void> hideOverlay() async => calls.add('hideOverlay');
+
+  @override
+  Future<bool> launchApp(String packageName) async {
+    launched.add(packageName);
+    return true;
+  }
+
+  @override
+  Future<List<AppInfo>> listLaunchableApps() async => apps;
+
+  @override
+  Future<bool> waitForIdle(int quietMs, int timeoutMs) =>
+      onWaitForIdle?.call() ?? Future.value(true);
+
+  @override
+  Future<Observation> observe() async {
+    calls.add('observe');
+    if (screens.isEmpty) return screen(1, []);
+    return screens[min(_observed++, screens.length - 1)];
+  }
+
+  @override
+  Future<ActionResult> perform(ActionRequest request) async {
+    calls.add('perform');
+    performed.add(request);
+    return ActionResult(success: true, method: 'node');
+  }
+
+  @override
+  Future<bool> setAlarm(int hour, int minute, String? label) async {
+    systemCalls.add('setAlarm $hour:$minute');
+    return true;
+  }
+
+  @override
+  Future<bool> openSettings(String page) async {
+    systemCalls.add('openSettings $page');
+    return true;
+  }
+
+  @override
+  Future<bool> insertCalendarEvent(
+    String title,
+    int beginMillis,
+    int endMillis,
+    String? location,
+    String? description,
+  ) async {
+    systemCalls.add('insertCalendarEvent $title $beginMillis $endMillis');
+    return true;
+  }
+}
+
+Observation screen(
+  int observationId,
+  List<UiElement> elements, {
+  String packageName = 'com.example',
+  bool locked = false,
+}) => Observation(
+  observationId: observationId,
+  packageName: packageName,
+  screenWidth: 1080,
+  screenHeight: 2400,
+  windows: [WindowSummary(index: 0, packageName: packageName, active: true)],
+  elements: elements,
+  timestampMs: 0,
+  locked: locked,
+);
+
+/// 一个可点击、带文字的元素。
+UiElement button(int id, String text) => UiElement(
+  id: id,
+  parentId: -1,
+  windowIndex: 0,
+  role: 'button',
+  text: text,
+  className: 'android.widget.Button',
+  clickable: true,
+  longClickable: false,
+  scrollable: false,
+  editable: false,
+  checkable: false,
+  checked: false,
+  enabled: true,
+  focused: false,
+  selected: false,
+  password: false,
+  left: 0,
+  top: 0,
+  right: 100,
+  bottom: 50,
+);
