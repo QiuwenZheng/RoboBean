@@ -1,6 +1,6 @@
 # Andrent 工程计划
 
-> 更新：2026-11-03 ｜ 配套：[设计文档](design.md)
+> 更新：2026-11-20 ｜ 当前进度：M0 完成，M1 只剩第 10 项视觉原型 ｜ 配套：[设计文档](design.md)
 
 节奏：业余时间，边学边做。每个里程碑结束时都有一个能演示的结果，做完一个再开下一个。规模只是相对大小（S < M < L），不对应具体天数。
 
@@ -21,23 +21,9 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 
 ---
 
-## M0 环境与仓库
+## M0 环境与仓库（已完成）
 
-- [x] 安装 Flutter stable、Android Studio（含最新 Android SDK 平台；JDK 用 Android Studio 自带的即可）
-- [x] 手机打开开发者选项和 USB 调试（设置 > 关于手机，连续点版本号），`flutter devices` 能看到手机
-- [x] 在项目目录执行 `flutter create --org io.github.<你的GitHub用户名> --project-name andrent --platforms android .`（包名随后统一改为全小写 `io.github.qiuwenzheng.andrent`）
-- [x] 记录手机的 MagicOS 和 Android 版本，写进设计文档第 2 节
-- [x] 安装 NDK 28.2.13676358（编译原生依赖需要）
-- [x] 加入基础依赖：`flutter_riverpod`、`go_router`、`drift`、`dio`、`flutter_secure_storage`，开发依赖 `pigeon`、`build_runner`、`drift_dev`
-- [x] 页面骨架：`lib/app`（入口、主题、路由）、`lib/features/chat`、`lib/features/debug`；其余目录随 M1 的代码一起建
-- [x] GitHub Actions 配置：`flutter analyze`、`flutter test`、构建 debug APK（推送到 GitHub 后才会运行）
-- [x] `git init`
-- [x] 首次提交并推送到 GitHub（仓库创建时带了 Apache-2.0 LICENSE，用 `git pull --allow-unrelated-histories` 合并后推送）
-- [x] 生成发布签名 keystore，`android/key.properties` 指向它；release APK 签名已用 apksigner 验证。配置 GitHub Secrets 留到 M4
-- [x] CI 首次运行通过
-
-**验收**：App 能在真机运行；push 后 CI 通过。
-**要学的**：Flutter 项目结构、Gradle 基础、git 与 GitHub 基础。
+开发环境（Flutter、Android Studio、NDK 28.2）、`flutter create` 建工程（包名 `io.github.qiuwenzheng.andrent`）、基础依赖、页面骨架、GitHub Actions（analyze、测试、构建 debug APK）、发布签名（`android/key.properties`，GitHub Secrets 留到 M4）。验收已通过：App 能在真机运行，CI 通过。
 
 ## M1 技术验证
 
@@ -55,7 +41,7 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
    - [x] Kotlin 侧采集并精简；Dart 侧格式化成文本
    - [x] 调试页用脚本查看序列化结果：设置、桌面、B 站、相册都看过，结论见设计文档 5.2。照片网格页留给第 10 项
 4. **动作执行**
-   - [x] 节点动作：点击、设置文本、滚动已实测；输入法回车已实现，未实测
+   - [x] 节点动作：点击、设置文本、滚动、输入法回车都已实测（回车在 B 站搜索里验证）
    - [x] 手势：点击、长按、滑动；返回、主页（长按未实测）
    - [x] 节点动作失败时自动降级为手势（滚动时已触发过）
 5. **等待与校验**
@@ -79,7 +65,7 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 - [x] T1、T2、T3 各跑 5 次，每个至少成功 4 次（只用 UI 树，三项都是 5/5；过程中的问题见设计文档第 16 节）
 - [x] 后台连续运行 5 分钟不中断
 - [x] 点停止后 1 秒内生效（心跳测试实测 73 ms；等待界面稳定和 `wait` 期间也能立即打断，由单元测试覆盖）
-- [ ] 写一份 M1 结论（MagicOS 的坑、等待阈值、截图参数、模型表现），更新到设计文档。MagicOS 和等待阈值部分已写进设计文档第 5.5、12、15 节
+- [ ] M1 结论写进设计文档：MagicOS（第 12 节）、等待阈值（5.5）、模型表现（第 16 节）已写，截图参数随第 10 项补上
 
 **要学的**：Kotlin 基础（类、空安全、协程）、Android 的 Service 与 Manifest、AccessibilityService、Pigeon。
 
@@ -157,6 +143,8 @@ Shizuku 通道、Anthropic 与 Gemini 原生协议、本地 embedding、语音�
 
 ## 目录结构
 
+目标结构，随里程碑陆续建齐；`ScreenCapturer`、`tools/`、`storage/`、`agent_run`、`settings` 目前还没有。
+
 ```
 andrent/
 ├─ android/app/src/main/kotlin/<包名>/
@@ -182,7 +170,7 @@ andrent/
 
 | 风险 | 影响 | 应对 |
 |---|---|---|
-| MagicOS 杀后台或自动关闭无障碍 | 任务中断 | M1 尽早验证；引导用户设置；启动时检测服务状态 |
+| MagicOS 杀后台或自动关闭无障碍 | 任务中断 | 已实测（设计文档第 12 节）。任务期间保持亮屏、原生层不崩、可选的自动恢复；M3 引导用户锁定和放开后台、启动时检测服务状态 |
 | DeepSeek V4.1 Flash 定位不准 | 视觉兜底效果差 | 以编号标注为主；换用其他视觉模型对比 |
 | 第三方 App 改版 | 操作手册失效 | 手册只写思路不写坐标；欢迎社区提 PR 更新 |
 | Dart 的 MCP SDK 不成熟 | M5 延期 | 自己实现最小客户端 |
@@ -190,6 +178,5 @@ andrent/
 
 ## 约定
 
-- `main` 分支始终能运行；新功能在分支上开发，完成后合并
-- 提交信息用 Conventional Commits 格式（`feat:`、`fix:`、`docs:`、`refactor:`）
-- 每个里程碑结束时：更新设计文档中有变化的部分，打 tag
+- 提交规则见 [CLAUDE.md](../CLAUDE.md)。
+- 每个里程碑结束时：更新设计文档中有变化的部分，更新两份文档头部的日期和进度，打 tag。

@@ -1,10 +1,10 @@
 # Andrent 设计文档
 
-> 状态：草案 v0.1 ｜ 更新：2026-11-03 ｜ 配套：[工程计划](plan.md)
+> 状态：草案 v0.2，已按 M1 真机实测修订 ｜ 更新：2026-11-20 ｜ 配套：[工程计划](plan.md)
 
 Andrent 是一个 Android 端的 AI Agent 客户端。用户在聊天界面里用自然语言下达任务，由大模型规划，再通过系统能力和无障碍服务自动操作手机。同时支持联网搜索、MCP、Skills 和知识库。
 
-文中的数字（步数上限、等待时间、图片尺寸等）都是初始值，在 M1 实测后调整。
+文中标了"实测"的数字是在真机上测过的，其余（步数上限、图片尺寸等）是初始值。
 
 ---
 
@@ -70,7 +70,7 @@ Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Act
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
 2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"正在执行：xxx"（带停止按钮），任务结束时停止。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
 3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；截图前确认悬浮窗不遮挡目标区域（必要时临时隐藏）。
-4. **停止**：悬浮窗、通知、App 内三处的停止按钮统一调用 Dart 侧的 `AgentRun.cancel()`。原生侧收到停止信号后，也立即取消正在执行的手势。
+4. **停止**：悬浮窗、通知、App 内三处的停止按钮发出同一个停止请求，Dart 侧的 `PhoneAgent`（或调试脚本）收到后立即停下：正在等的模型回复和界面稳定不再等，还没发出的动作不再发。已经发出的单个手势会执行完，通常不到 1 秒。实测从按下停止到结束 73 ms。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
 6. **进程被杀**：任务状态每一步都写入数据库。下次启动时，把未结束的任务标记为"已中断"。第一版不做自动续跑。
 
@@ -118,19 +118,26 @@ Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Act
 
 Kotlin 返回结构化的元素列表（编号、角色、文本、状态、边界、父编号），由 Dart 格式化成发给模型的文本：
 
-```
-app: com.android.settings（设置）
-页面标题: 显示和亮度
-可向下滚动
+真机上设置首页的实际输出（节选）：
 
-[1] 按钮 "返回"
-[2] 开关 "深色模式" 关
-[3] 列表项 "亮度"
-    [4] 滑块 45%
-[5] 列表项 "护眼模式" 关
+```
+app: com.android.settings
+页面: 设置
+[1] 按钮 "搜索"
+[2] 输入框 "搜索查询" 提示"搜索设置项"
+[3] 按钮 "语音搜索"
+[4] 文本 "设置"
+[5] 滚动区域 (id: dashboard_container)
+  [6] 可点击项 "WLAN i-HDU"
+  [7] 可点击项 "蓝牙 已开启"
+  [8] 可点击项 "显示和亮度"
 ```
 
-**编号的有效期**：编号只在本次观察内有效，每次观察都有一个 `observationId`，动作必须带上它。Kotlin 侧保存"编号 → 节点"的映射，只保留最新一帧。执行前先刷新节点：节点已经不在或移出了屏幕，就返回"界面已变化"，由下一轮重新观察。绝不在旧坐标上盲点，因为那里可能已经换成了别的控件（比如弹窗里的"删除"）。手势兜底用的是刷新后的位置。刷新成功还不够：列表行被复用时节点还在，内容却换成了别的条目，所以还要按读屏时的同一套规则重新算出标签，和观察时展示给模型的标签比对，不一致同样返回"界面已变化"（输入框的文字本来就会变，不比对）。
+**编号的有效期**：编号只在本次观察内有效，每次观察都有一个 `observationId`，动作必须带上它。Kotlin 侧保存"编号 → 节点"的映射，只保留最新一帧。执行前要确认目标还是观察时那个元素，否则返回"界面已变化"，由下一轮重新观察。绝不在旧坐标上盲点，那里可能已经换成了别的控件（比如弹窗里的"删除"）。
+
+- 节点刷新失败（已经不在了）或移出了屏幕 → 拒绝。
+- 刷新成功也不够：列表行被复用时节点还在，内容却换成了别的条目。所以要按读屏时的同一套规则重新算出标签，和观察时的比对，不一致也拒绝。输入框的文字本来就会变，不比对。
+- 手势兜底用刷新后的位置。
 
 **判定 UI 树质量不足**（满足任一条就附截图）：
 
@@ -145,11 +152,11 @@ app: com.android.settings（设置）
 **实测（M1，只读，不点击）**：
 - **设置、桌面**：结构清楚，绝大多数可点击项都有标签。
 - **B 站**（打开后停在上次看的视频的评论区）：评论、回复、"更多"都有文字；点赞、点踩被识别成带计数的复选框（如 `复选框 "点赞，12" 未勾选`），时间地点显示为"不可用"的可点击项；头像和昵称会各列一次，同一个名字出现两遍；视频播放区域没有任何节点，要看画面只能靠截图。
-- **相册**（停在"相册"标签页）：相册列表带名称和数量（如 `可点击项 "相机 2,141"`），但"回忆"的封面图没有标签，只有旁边的标题。照片网格页没有查看（需要点进"照片"标签），预计缩略图大多没有标签，留给第 10 项的截图兜底。
+- **相册**（停在"相册"标签页）：相册列表带名称和数量（如 `可点击项 "相机 2,141"`），但"回忆"的封面图没有标签，只有旁边的标题。照片网格页没有查看（需要点进"照片"标签），预计缩略图大多没有标签，留给M1 第 10 项的截图兜底。
 
 ### 5.3 截图与编号标注
 
-- 用 `AccessibilityService.takeScreenshot()`（API 30+）截图，不需要 MediaProjection 授权。系统对调用间隔有下限，具体数值在 M1 实测。
+- 用 `AccessibilityService.takeScreenshot()`（API 30+）截图，不需要 MediaProjection 授权。系统对调用间隔有下限，具体数值在M1 第 10 项实测。
 - 在截图上给 UI 树里的可交互元素画框，标上与 UI 树相同的编号（Set-of-Mark）。这样模型看图后同样回答"点第几个"。
 - 按模型配置的长边上限缩放，压成 JPEG，用 base64 发送。
 - 坐标兜底时，统一用 0–1000 归一化坐标（原点在左上角，先 x 后 y）。若模型原生用的是别的格式，由模型适配层转换。
@@ -159,23 +166,21 @@ app: com.android.settings（设置）
 
 每个动作是一个独立的工具，都带一个 `purpose` 参数（一句话说明目的，用于悬浮窗显示、日志和风险判定），还可以带一个 `note` 参数（模型想记住的信息，会保留在历史里）。
 
-| 工具 | 参数 | 执行顺序 |
-|---|---|---|
-| `open_app` | `app`（名称或包名） | 启动 Intent |
-| `tap` | `element` 或 `point` | `ACTION_CLICK`（节点本身不可点击时向上找可点击的祖先）→ 中心点手势 |
-| `long_press` | `element` 或 `point` | `ACTION_LONG_CLICK` → 长按手势 |
-| `type` | `text`，可选 `element`、`submit` | `ACTION_SET_TEXT`，目标是指定的输入框或当前有焦点的输入框，都没有就失败；`submit` 时向同一个输入框发 `ACTION_IME_ENTER` |
-| `scroll` | `direction`，可选 `element` | `ACTION_SCROLL_FORWARD/BACKWARD` → 滑动手势 |
-| `swipe` | `from`、`to` | 坐标手势 |
-| `back` / `home` | — | `performGlobalAction` |
-| `wait` | `seconds` | 等待后重新观察 |
-| `look_at_screen` | — | 下一次观察强制附截图 |
-| `ask_user` | `question` | 暂停；用户回答，或手动操作后点"继续" |
-| `finish` | `success`、`summary` | 结束任务 |
+| 工具 | 参数 | 执行顺序 | 状态 |
+|---|---|---|---|
+| `open_app` | `app`（名称或包名） | 启动 Intent | ✓ |
+| `tap` | `element` | `ACTION_CLICK`（节点本身不可点击时向上找可点击的祖先）→ 中心点手势 | ✓；坐标参数 `point` 随M1 第 10 项 |
+| `long_press` | `element` | `ACTION_LONG_CLICK` → 长按手势 | ✓ |
+| `type_text` | `text`，可选 `element`、`submit` | `ACTION_SET_TEXT`。目标只能是指定的元素（或它内部的输入框）或当前有焦点的输入框，都不是就失败，不去猜；密码框一律拒绝。`submit` 时向同一个输入框发 `ACTION_IME_ENTER` | ✓ |
+| `scroll` | `direction`，可选 `element` | 指定了元素就只滚它所在的区域，否则滚最大的可滚动区域：方向动作 → `ACTION_SCROLL_FORWARD/BACKWARD` → 滑动手势 | ✓ |
+| `back` / `home` | — | `performGlobalAction` | ✓ |
+| `wait` | `seconds` | 等待后重新观察 | ✓ |
+| `ask_user` | `question` | 暂停；用户回答，或手动操作后点"继续" | M1 直接结束任务、把问题交给用户；暂停后继续留到 M3 |
+| `finish` | `success`、`summary` | 结束任务 | ✓ |
+| `swipe` | `from`、`to` | 坐标手势 | 原生已支持，还没给模型 |
+| `look_at_screen` | — | 下一次观察强制附截图 | 随M1 第 10 项 |
 
-每轮只执行一个手机动作。模型一次返回多个时只执行第一个，其余作废，并在下一轮告诉模型。
-
-`type` 和 `enter` 指定了元素时，只作用于这个元素本身或它内部的输入框；它不是输入框就报错，不会改用当前焦点或屏幕上别的输入框，免得把字输错地方。没指定元素时才用焦点输入框。
+每轮只执行一个手机动作。模型一次返回多个时只执行第一个，其余作废，并在下一轮告诉模型。锁屏时原生层拒绝执行任何动作（见 6.3）。
 
 ### 5.5 执行后的等待与校验
 
@@ -186,19 +191,19 @@ app: com.android.settings（设置）
 
 ### 5.6 系统能力工具（第一版）
 
-| 工具 | 实现 | 风险级别 |
-|---|---|---|
-| `list_apps` | PackageManager 列出可启动的应用（在 `<queries>` 里声明启动器 Intent，不需要 `QUERY_ALL_PACKAGES`） | L0 |
-| `set_alarm` | `AlarmClock.ACTION_SET_ALARM` | L1 |
-| `create_calendar_event` | `CalendarContract` 的 `ACTION_INSERT`，打开预填好的编辑页，再由界面操作保存 | L1 |
-| `search_contacts` | `ContactsContract` 查询（需要 `READ_CONTACTS`） | L0 |
-| `compose_sms` | `ACTION_SENDTO smsto:` 预填内容，不直接发送 | L1 |
-| `open_settings` | `Settings.ACTION_*` 跳转到指定设置页 | L1 |
-| `get_device_status` | `BatteryManager`、`ConnectivityManager` 等直接读取电量、是否充电、网络、时间 | L0 |
+| 工具 | 实现 | 风险级别 | 状态 |
+|---|---|---|---|
+| `set_alarm` | `AlarmClock.ACTION_SET_ALARM` | L1 | ✓ |
+| `open_settings` | `Settings.ACTION_*` 跳转到指定设置页 | L1 | ✓ |
+| `create_calendar_event` | `CalendarContract` 的 `ACTION_INSERT`，打开预填好的编辑页，再由界面操作保存 | L1 | ✓ |
+| `list_apps` | PackageManager 列出可启动的应用（在 `<queries>` 里声明启动器 Intent，不需要 `QUERY_ALL_PACKAGES`） | L0 | 原生已有，`open_app` 内部在用；单独给模型留到 M3 |
+| `search_contacts` | `ContactsContract` 查询（需要 `READ_CONTACTS`） | L0 | M3 |
+| `compose_sms` | `ACTION_SENDTO smsto:` 预填内容，不直接发送 | L1 | M3 |
+| `get_device_status` | `BatteryManager`、`ConnectivityManager` 等直接读取电量、是否充电、网络、时间 | L0 | 未排期 |
 
 电量这类信息不从状态栏读：读屏时会跳过状态栏和导航栏，因为时钟每分钟变化，会干扰"界面是否稳定"的判断，而且读 UI 不如直接调系统接口准确。
 
-荣耀自带的时钟、日历对这些 Intent 的支持程度（比如是否跳过确认界面）要在 M1 实测。
+实测（荣耀）：`set_alarm` 和 `create_calendar_event` 都会先弹出"选择用哪个应用打开"，模型能自己点"时钟""日历"。之后闹钟直接保存，日程要在编辑页点保存。
 
 ## 6. Agent 运行时
 
@@ -232,7 +237,7 @@ user     当前观察：最新 UI 树 +（可选）截图   ← 只保留最新�
 - 达到最大步数（默认 30）
 - 同一动作连续 3 次且界面都没变化 → 暂停并询问用户
 - 在同一个界面上做同一个操作：第 3 次时在提示里提醒模型换个做法，第 5 次时暂停并询问用户（M1 实测模型会在列表和详情页之间来回点，界面每次都变，上一条抓不到）
-- 手机处于锁屏状态 → 立即停下交给用户，由代码判断（`Observation.locked`），不交给模型，绝不尝试解锁。原生层的 `perform` 在锁屏时也一律拒绝执行，所有调用方都拦得住（实测调试脚本发出的返回、滚动都被拒绝）
+- 手机处于锁屏状态 → 立即停下交给用户，绝不尝试解锁。由代码判断（`Observation.locked`），不交给模型；原生层的 `perform` 在锁屏时也一律拒绝，所有调用方都拦得住
 - 总时长超过上限（默认 10 分钟）
 - 模型连续 3 次出错（返回格式不对、请求失败）
 - 用户点了停止
@@ -261,6 +266,8 @@ abstract class Tool {
 - `ToolResult` 支持文本和图片。
 - 所有调用都经过同一个执行器：风险判定 → 确认 → 执行 → 记录。
 
+M1 还没有 `ToolRegistry`：手机子 Agent 的工具直接定义在 `lib/core/agent/phone_tools.dart`，在 `PhoneAgent` 里执行。M3 接入主 Agent 时再抽出来。
+
 ## 8. 模型层
 
 ### 8.1 统一接口
@@ -274,6 +281,8 @@ abstract class LlmProvider {
 
 - `LlmEvent`：`TextDelta`、`ReasoningDelta`、`ToolCall`、`Usage`、`Done`、`Error`
 - 消息：角色 + 内容片段（文本、图片）+ 工具调用 + 工具结果
+
+这是 M2 要做的流式接口。M1 用的是非流式的 `ChatModel`（`lib/core/llm/chat_types.dart`）和它的实现 `OpenAiCompatibleClient`。
 
 ### 8.2 模型能力配置
 
@@ -316,7 +325,7 @@ abstract class LlmProvider {
 最终级别取"工具自带级别"和"规则判定级别"中较高的那个。规则只能升级，不能降级。
 
 - 目标元素的文本或描述、以及 `purpose` 命中关键词：发送、发布、删除、卸载、清空 → L2；付款、支付、购买、转账、提交订单 → L3
-- 目标是密码输入框（`isPassword`）→ L3。M1 已在原生层强制：`setText` 遇到密码框直接拒绝；没指定输入框时的兜底也会跳过密码框
+- 目标是密码输入框（`isPassword`）→ L3。M1 已在原生层强制：`setText` 遇到密码框直接拒绝
 - 前台 App 在敏感名单里（银行、支付、证券类，按包名配置）→ 该 App 内所有动作 L3
 - `compose_sms` 本身只是预填（L1）；真正点"发送"时被第一条规则拦下
 
@@ -385,11 +394,14 @@ drift 表：
 
 - **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置。用 adb 安装的 debug 包没有遇到这个问题；从浏览器下载安装的情况还没验证。
 - **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化，并在任务管理器里把 Andrent 锁定。
-- **清理后台 = 强行停止**：实测（`adb shell dumpsys activity exit-info <包名>`）在任务管理器里上滑关掉 Andrent，系统记录的退出原因是 `USER REQUESTED / FORCE STOP`（`iAwareF[SystemManagerSwipeUp]`），和"强行停止"完全一样，所以无障碍会被关掉。系统的后台管理（`iAwareF[SystemManager]`）也会在用户没操作时强行停止 Andrent，同样会关掉无障碍；10 天内记录到 4 次。App 里改变不了这一点，只能：引导用户锁定和放开后台限制；启动时检测服务状态，并用 `ActivityManager.getHistoricalProcessExitReasons()`（API 30）告诉用户上次是被系统强行停止的；提供可选的自动恢复（见下一条）。
-- **无障碍被系统关闭**：App 启动时检测服务状态，未开启就在聊天界面顶部提示。实测覆盖安装（应用更新）后服务保持开启并自动重连，但要等几秒到几十秒；`am force-stop`、在应用信息里"强行停止"、**进程崩溃**都会让服务被移出已开启列表，需要用户重新手动开启。所以原生层的稳定性要求比一般 App 高：服务回调里不能抛出未捕获的异常；前台服务的停止命令用 `startService` 发送，和启动请求一起在 `onStartCommand` 里按顺序处理（启动后、调用 `startForeground` 之前就 `stopService` 会直接崩溃）。
-- **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 每次打开时（`MainActivity.onCreate`）如果发现服务被关了，就把它写回已开启列表。为了不违背用户意愿，只恢复"被强行停止或崩溃带关"的情况：服务连上时记下"想要开着"，正常收到 `onUnbind`（用户在设置里主动关掉）时改成"不想要"，被强行停止时进程直接被杀，收不到回调，记录保持"想要"。实测：上滑清理后重新打开，服务自动恢复并重新连上；在设置里主动关掉后再上滑清理、重新打开，服务保持关闭。授权在应用更新后依然有效。实现见 `system/AccessibilityRestorer.kt`。
+- **哪些情况会关掉无障碍**（实测）：
+  - 会关：强行停止（应用信息里的"强行停止"、`am force-stop`）、进程崩溃、在任务管理器里上滑清理、系统后台管理自动清理。后两种在 MagicOS 上其实也是强行停止，`adb shell dumpsys activity exit-info <包名>` 记录为 `USER REQUESTED / FORCE STOP`（来源 `iAwareF[SystemManagerSwipeUp]`、`iAwareF[SystemManager]`）；自动清理 10 天内发生了 4 次。
+  - 不会关：覆盖安装（应用更新），服务几秒到几十秒后自动重连。
+  - 所以原生层绝不能崩：服务回调不抛未捕获的异常，系统能力失败只返回 false，前台服务的启停顺序见第 4 节。
+- **应对**：引导用户锁定任务卡片、放开后台限制；App 启动时检测服务状态，未开启就在聊天界面顶部提示（可以用 `ActivityManager.getHistoricalProcessExitReasons()` 告诉用户上次是被系统强行停止的）；再加上可选的自动恢复。
+- **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 打开时把被清理掉的服务写回已开启列表。只恢复被强行停止或崩溃带关的情况，用户在设置里主动关掉的不恢复，怎么区分见 `system/AccessibilityRestorer.kt` 开头的注释。实测两种情况都符合预期，授权在应用更新后仍然有效。
 - **日志**：全局日志级别是 E（`persist.log.tag=E`），App 的普通日志进不了 logcat。调试页把日志另写一份到 App 私有目录（见第 15 节）；也可以用 `adb shell setprop log.tag.flutter V` 临时放开 flutter 标签，手机重启后失效。
-- **系统包名**：设置 `com.android.settings`，桌面 `com.hihonor.android.launcher`。时钟、日历、图库在 M1 第二部分用 `apps` 命令确认。
+- **系统包名**：设置 `com.android.settings`、桌面 `com.hihonor.android.launcher`、时钟 `com.hihonor.deskclock`、图库 `com.hihonor.photos`。
 - **打开应用会停在上次的页面**：`open_app` 把应用原样调到前台，比如设置还停在上次的搜索结果页。Agent 每次打开应用后都要先观察，不能假设在首页。
 
 ## 13. 第一版任务集
@@ -408,11 +420,11 @@ T1–T5 还要在"强制视觉模式"（每一步都附截图）下各跑一遍�
 
 ## 14. 开放问题
 
-- 截图缩放参数、等待稳定的阈值：M1 实测后确定
+- 截图缩放参数、截图调用间隔：M1 第 10 项实测后确定
 - Markdown 渲染库：M2 评估（官方 `flutter_markdown` 已停止维护）
 - 向量库：M7 评估
 - 是否加入语音输入：未定
-- 开关和单选框的标签常在兄弟节点上（如"自动切换"旁边的开关只显示成 `开关 开 (id: switch_widget)`）：M1 第二部分看模型是否会搞混，再决定要不要在采集时把相邻文字补成标签
+- 开关和单选框的标签常在兄弟节点上（如"自动切换"旁边的开关只显示成 `开关 开 (id: switch_widget)`）：T2 实测模型都能对上，暂不在采集时补标签
 
 ## 15. 调试脚本
 
