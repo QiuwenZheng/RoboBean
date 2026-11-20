@@ -3,4 +3,14 @@
          才能设置断点、热重载等。
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+
+    <application>
+        <!-- adb 下发调试脚本的入口（设计文档第 15 节），只存在于 debug 包。
+             要求 DUMP 权限：adb 的 shell 身份有，普通 App 拿不到，所以别的 App 没法借它驱动手机。 -->
+        <activity-alias
+            android:name=".DebugScriptEntry"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:targetActivity=".MainActivity" />
+    </application>
 </manifest>

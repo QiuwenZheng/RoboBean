@@ -3,7 +3,6 @@ package io.github.qiuwenzheng.andrent
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -43,14 +42,14 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
-     * 处理 debug 包收到的 `adb shell am start --activity-single-top -n <pkg>/.MainActivity --es script "open ...;observe"`。
+     * 处理 `adb shell am start --activity-single-top -n <pkg>/.DebugScriptEntry --es script "open ...;observe"`。
+     * 只认经过 DebugScriptEntry 来的 intent：这个入口只在 debug 包里有，而且要求只有 adb 才有的权限。
      * 返回是否保存了脚本。
      */
     private fun captureDebugScript(intent: Intent?): Boolean {
-        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
         val script = intent?.getStringExtra("script") ?: return false
         intent.removeExtra("script")
-        if (!debuggable) return false
+        if (intent.component?.className != "$packageName.DebugScriptEntry") return false
         AutomationBridge.pendingDebugScript = script
         return true
     }

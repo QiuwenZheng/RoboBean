@@ -33,7 +33,7 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
     super.dispose();
   }
 
-  /// 取出通过 `adb shell am start --activity-single-top ... --es script "..."` 发来的脚本，
+  /// 取出通过 `adb shell am start --activity-single-top -n <包名>/.DebugScriptEntry --es script "..."` 发来的脚本，
   /// 交给调试页运行。
   Future<void> _takeDebugScript() async {
     if (!kDebugMode) return;

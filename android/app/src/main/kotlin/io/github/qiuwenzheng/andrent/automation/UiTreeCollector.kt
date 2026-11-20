@@ -10,15 +10,17 @@ import io.github.qiuwenzheng.andrent.bridge.Observation
 import io.github.qiuwenzheng.andrent.bridge.UiElement
 import io.github.qiuwenzheng.andrent.bridge.WindowSummary
 
+private const val MAX_TEXT = 80
+private const val MAX_ABSORBED_PARTS = 6
+private const val MAX_ABSORBED_DEPTH = 4
+private val WHITESPACE = Regex("\\s+")
+
 /** 把可见窗口读成精简后的扁平元素列表（设计文档 5.2）。 */
 class UiTreeCollector(private val service: AccessibilityService) {
     companion object {
         private const val SYSTEM_UI = "com.android.systemui"
         private const val MAX_DEPTH = 60
         private const val MAX_ELEMENTS = 400
-        private const val MAX_TEXT = 80
-        private const val MAX_ABSORBED_PARTS = 6
-        private const val MAX_ABSORBED_DEPTH = 4
 
         private val IGNORED_WINDOW_TYPES = setOf(
             AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY,
@@ -32,6 +34,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
         val observationId: Long,
         val nodes: Map<Long, AccessibilityNodeInfo>,
         val bounds: Map<Long, Rect>,
+        /** 观察时展示给模型的标签，执行前用来核对元素有没有被换成别的内容；输入框为 null，不核对。 */
+        val labels: Map<Long, String?>,
     )
 
     @Volatile
@@ -41,6 +45,22 @@ class UiTreeCollector(private val service: AccessibilityService) {
     private var nextObservationId = 1L
 
     fun screenBounds(): Rect = service.getSystemService(WindowManager::class.java).currentWindowMetrics.bounds
+
+    /**
+     * 按读屏时的同一套规则，算出节点现在的标签（见 [Builder.emit]）。
+     * 列表行被复用后节点还在、refresh() 也成功，但内容已经换成别的条目，只能靠比对标签发现。
+     * 输入框返回 null：它的文字本来就会变。
+     */
+    fun labelOf(node: AccessibilityNodeInfo): String? {
+        if (node.isEditable) return null
+        val description = clean(node.contentDescription)
+        val absorbed = if (textOf(node) == null && description == null && (node.isClickable || node.isLongClickable)) {
+            descendantContent(node).text
+        } else {
+            null
+        }
+        return textOf(node) ?: absorbed ?: description
+    }
 
     fun collect(): Observation {
         val screen = screenBounds()
@@ -62,7 +82,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
         }
 
         val observationId = nextObservationId++
-        latest = Snapshot(observationId, builder.nodes, builder.bounds)
+        latest = Snapshot(observationId, builder.nodes, builder.bounds, builder.labels)
         return Observation(
             observationId = observationId,
             packageName = activePackage ?: summaries.firstOrNull()?.packageName.orEmpty(),
@@ -79,6 +99,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
         val elements = mutableListOf<UiElement>()
         val nodes = HashMap<Long, AccessibilityNodeInfo>()
         val bounds = HashMap<Long, Rect>()
+        val labels = HashMap<Long, String?>()
 
         /**
          * 输出可交互的节点和带文字的节点。自身没有标签的可点击节点，在子节点文字不多时会把它们吸收为
@@ -131,13 +152,15 @@ class UiTreeCollector(private val service: AccessibilityService) {
         ): Long {
             val id = elements.size + 1L
             val range = node.rangeInfo
+            val text = textOf(node) ?: absorbedText
+            val description = clean(node.contentDescription)
             elements += UiElement(
                 id = id,
                 parentId = parentId,
                 windowIndex = windowIndex,
                 role = roleOf(node),
-                text = textOf(node) ?: absorbedText,
-                description = clean(node.contentDescription),
+                text = text,
+                description = description,
                 hint = clean(node.hintText),
                 viewId = node.viewIdResourceName?.substringAfter(":id/"),
                 className = node.className?.toString().orEmpty(),
@@ -161,52 +184,9 @@ class UiTreeCollector(private val service: AccessibilityService) {
             )
             nodes[id] = node
             bounds[id] = Rect(rect)
+            // 和 labelOf() 的规则一致：模型看到的是 text，没有时才是 description。
+            labels[id] = if (node.isEditable) null else text ?: description
             return id
-        }
-
-        private class Content(
-            /** 完整收集到的文字；没有文字，或者文字多到收不全时为 null。 */
-            val text: String?,
-            val hasText: Boolean,
-            val hasInteractive: Boolean,
-        )
-
-        /**
-         * 收集不可交互后代节点的文字，作为该节点的标签。可交互的后代保留自己的文字，
-         * 因为它们会作为独立元素列出。文字超过 [MAX_ABSORBED_PARTS] 段、[MAX_TEXT] 字或者藏得太深时
-         * 不做吸收，子节点照常单独列出：宁可多几行，也不能把信息丢掉。
-         */
-        private fun descendantContent(node: AccessibilityNodeInfo): Content {
-            val parts = mutableListOf<String>()
-            var hasInteractive = false
-            var complete = true
-            fun visit(current: AccessibilityNodeInfo, depth: Int) {
-                for (i in 0 until current.childCount) {
-                    if (!complete) return
-                    val child = current.getChild(i) ?: continue
-                    if (!child.isVisibleToUser) continue
-                    if (child.isClickable || child.isLongClickable || child.isEditable || child.isCheckable) {
-                        hasInteractive = true
-                        continue
-                    }
-                    (textOf(child) ?: clean(child.contentDescription))?.let(parts::add)
-                    when {
-                        parts.size > MAX_ABSORBED_PARTS -> complete = false
-                        child.childCount == 0 -> Unit
-                        depth >= MAX_ABSORBED_DEPTH -> complete = false
-                        else -> visit(child, depth + 1)
-                    }
-                }
-            }
-            visit(node, 1)
-            // 单段文字超过 MAX_TEXT 时已被 clean() 截断，拼起来必然也超长，同样算收不全。
-            val joined = parts.distinct().joinToString(" ")
-            if (joined.length > MAX_TEXT) complete = false
-            return Content(
-                text = joined.takeIf { complete && it.isNotEmpty() },
-                hasText = parts.isNotEmpty(),
-                hasInteractive = hasInteractive,
-            )
         }
 
         private fun roleOf(node: AccessibilityNodeInfo): String {
@@ -226,19 +206,60 @@ class UiTreeCollector(private val service: AccessibilityService) {
                 else -> "text"
             }
         }
-
-        /** 节点的文字；如果显示的只是提示文字（hint），返回 null。 */
-        private fun textOf(node: AccessibilityNodeInfo): String? =
-            if (node.isShowingHintText) null else clean(node.text)
-
-        private fun clean(value: CharSequence?): String? =
-            value?.toString()?.replace(WHITESPACE, " ")?.trim()?.takeIf { it.isNotEmpty() }?.let(::truncate)
-
-        private fun truncate(value: String): String =
-            if (value.length > MAX_TEXT) value.take(MAX_TEXT) + "…" else value
-
-        companion object {
-            private val WHITESPACE = Regex("\\s+")
-        }
     }
 }
+
+private class Content(
+    /** 完整收集到的文字；没有文字，或者文字多到收不全时为 null。 */
+    val text: String?,
+    val hasText: Boolean,
+    val hasInteractive: Boolean,
+)
+
+/**
+ * 收集不可交互后代节点的文字，作为该节点的标签。可交互的后代保留自己的文字，
+ * 因为它们会作为独立元素列出。文字超过 [MAX_ABSORBED_PARTS] 段、[MAX_TEXT] 字或者藏得太深时
+ * 不做吸收，子节点照常单独列出：宁可多几行，也不能把信息丢掉。
+ */
+private fun descendantContent(node: AccessibilityNodeInfo): Content {
+    val parts = mutableListOf<String>()
+    var hasInteractive = false
+    var complete = true
+    fun visit(current: AccessibilityNodeInfo, depth: Int) {
+        for (i in 0 until current.childCount) {
+            if (!complete) return
+            val child = current.getChild(i) ?: continue
+            if (!child.isVisibleToUser) continue
+            if (child.isClickable || child.isLongClickable || child.isEditable || child.isCheckable) {
+                hasInteractive = true
+                continue
+            }
+            (textOf(child) ?: clean(child.contentDescription))?.let(parts::add)
+            when {
+                parts.size > MAX_ABSORBED_PARTS -> complete = false
+                child.childCount == 0 -> Unit
+                depth >= MAX_ABSORBED_DEPTH -> complete = false
+                else -> visit(child, depth + 1)
+            }
+        }
+    }
+    visit(node, 1)
+    // 单段文字超过 MAX_TEXT 时已被 clean() 截断，拼起来必然也超长，同样算收不全。
+    val joined = parts.distinct().joinToString(" ")
+    if (joined.length > MAX_TEXT) complete = false
+    return Content(
+        text = joined.takeIf { complete && it.isNotEmpty() },
+        hasText = parts.isNotEmpty(),
+        hasInteractive = hasInteractive,
+    )
+}
+
+/** 节点的文字；如果显示的只是提示文字（hint），返回 null。 */
+private fun textOf(node: AccessibilityNodeInfo): String? =
+    if (node.isShowingHintText) null else clean(node.text)
+
+private fun clean(value: CharSequence?): String? =
+    value?.toString()?.replace(WHITESPACE, " ")?.trim()?.takeIf { it.isNotEmpty() }?.let(::truncate)
+
+private fun truncate(value: String): String =
+    if (value.length > MAX_TEXT) value.take(MAX_TEXT) + "…" else value

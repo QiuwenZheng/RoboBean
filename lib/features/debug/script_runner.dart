@@ -40,8 +40,9 @@ class ScriptRunner {
     _stop = Completer<void>();
     _cancelledAt = null;
     final stopRequests = _automation.stopRequests.listen((_) {
-      _log('收到停止请求');
+      // 先停再记日志：写日志失败也不能让停止失效。
       cancel();
+      _log('收到停止请求');
     });
     _watch
       ..reset()
@@ -57,6 +58,7 @@ class ScriptRunner {
         final step = '${i + 1}/${commands.length}  ${command.source}';
         _log('▶ $step');
         await _showOverlay(step);
+        if (_cancelled) break;
         await _execute(command);
       }
       final cancelledAt = _cancelledAt;

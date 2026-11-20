@@ -182,6 +182,50 @@ void main() {
     expect(model.prompts[1], contains('没有调用工具'));
   });
 
+  test('输入后按回车，回车发给同一个输入框', () async {
+    host.screens.add(screen(1, [button(1, '搜索框')]));
+    final model = FakeModel([
+      call('type_text', {
+        'element': 1,
+        'text': 'Flutter 教程',
+        'submit': true,
+        'purpose': '搜索',
+      }),
+      finish(),
+    ]);
+
+    await agent(model).run('搜索 Flutter 教程');
+
+    expect(host.performed.map((r) => r.type), [
+      ActionType.setText,
+      ActionType.imeEnter,
+    ]);
+    final enter = host.performed.last;
+    expect(enter.elementId, 1);
+    expect(enter.observationId, 1);
+  });
+
+  test('输入时按了停止，后面的回车不再发出', () async {
+    host
+      ..screens.add(screen(1, [button(1, '搜索框')]))
+      ..onPerform = (request) {
+        if (request.type == ActionType.setText) automation.onStopRequested();
+      };
+    final model = FakeModel([
+      call('type_text', {
+        'element': 1,
+        'text': '你好',
+        'submit': true,
+        'purpose': '发送',
+      }),
+    ]);
+
+    final result = await agent(model).run('发一句你好');
+
+    expect(result.outcome, AgentOutcome.cancelled);
+    expect(host.performed.map((r) => r.type), [ActionType.setText]);
+  });
+
   test('按名称打开应用', () async {
     host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
     final model = FakeModel([

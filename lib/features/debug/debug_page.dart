@@ -13,6 +13,7 @@ import '../../core/llm/openai_compatible_client.dart';
 import '../../core/platform/automation.dart';
 import 'model_settings_card.dart';
 import 'pending_script.dart';
+import 'running_script.dart';
 import 'script.dart';
 import 'script_runner.dart';
 
@@ -45,7 +46,6 @@ class _DebugPageState extends ConsumerState<DebugPage> {
   StreamSubscription<bool>? _serviceState;
   ServiceStatus? _status;
   String? _statusError;
-  ScriptRunner? _runner;
 
   /// 日志的副本，供 adb 读取，因为有些 ROM（如 MagicOS）会丢弃 error 级别以下的 App 日志：
   /// `adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
@@ -55,12 +55,14 @@ class _DebugPageState extends ConsumerState<DebugPage> {
   /// 存在字段里：一次运行可能比这个页面活得久，而页面销毁后就不能再用 `ref` 了。
   late final Automation _automation;
   late final ModelSettingsStore _settingsStore;
+  late final RunningScript _running;
 
   @override
   void initState() {
     super.initState();
     _automation = ref.read(automationProvider);
     _settingsStore = ref.read(modelSettingsStoreProvider);
+    _running = ref.read(runningScriptProvider.notifier);
     _logFileReady = _openLogFile();
     _lifecycle = AppLifecycleListener(onResume: _refreshStatus);
     _serviceState = _automation.serviceState.listen((_) => _refreshStatus());
@@ -124,9 +126,12 @@ class _DebugPageState extends ConsumerState<DebugPage> {
 
   /// 运行 [commands]；不传时运行脚本框里的内容。
   Future<void> _run({List<ScriptCommand>? commands}) async {
-    if (_runner != null) return;
+    if (ref.read(runningScriptProvider) != null) {
+      _log('已有任务在运行，先停止它再开始新的');
+      return;
+    }
     final runner = ScriptRunner(_automation, _log, createAgent: _createAgent);
-    setState(() => _runner = runner);
+    _running.set(runner);
     try {
       await _logFileReady;
       _logFile?.writeAsStringSync('');
@@ -136,8 +141,8 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     } catch (e) {
       _log('✖ 运行出错: $e');
     } finally {
-      // 不管怎么结束都要复位，否则"运行"按钮会一直是禁用状态。
-      if (mounted) setState(() => _runner = null);
+      // 不管怎么结束都要复位，否则"运行"按钮会一直是禁用状态。页面可能已经关了，所以用保存好的 notifier。
+      _running.set(null);
     }
     if (mounted) await _refreshStatus();
   }
@@ -170,7 +175,8 @@ class _DebugPageState extends ConsumerState<DebugPage> {
 
   @override
   Widget build(BuildContext context) {
-    final running = _runner != null;
+    final runner = ref.watch(runningScriptProvider);
+    final running = runner != null;
     return Scaffold(
       appBar: AppBar(title: const Text('调试')),
       body: ListView(
@@ -207,7 +213,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
               ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
-                onPressed: running ? _runner!.cancel : null,
+                onPressed: runner?.cancel,
                 icon: const Icon(Icons.stop),
                 label: const Text('停止'),
               ),
@@ -234,7 +240,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
               ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
-                onPressed: running ? _runner!.cancel : null,
+                onPressed: runner?.cancel,
                 icon: const Icon(Icons.stop),
                 label: const Text('停止'),
               ),

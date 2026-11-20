@@ -230,6 +230,8 @@ class PhoneAgent {
     final visitKey = '${_screen.hashCode} $signature';
     _log('▶ 步骤 $step：$description${purpose == null ? '' : '（$purpose）'}');
     await _showOverlay('步骤 $step：${purpose ?? description}');
+    // 等悬浮条更新期间用户可能按了停止。
+    if (_cancelled) return null;
 
     final String result;
     switch (name) {
@@ -322,16 +324,24 @@ class PhoneAgent {
     if (id != null && !_hasElement(id)) {
       return '失败：当前屏幕没有编号为 $id 的元素';
     }
+    final observationId = id == null ? null : _observation!.observationId;
     var result = await _perform(
       ActionRequest(
         type: ActionType.setText,
         text: text,
-        observationId: id == null ? null : _observation!.observationId,
+        observationId: observationId,
         elementId: id,
       ),
     );
     if (args['submit'] == true && result.startsWith('成功')) {
-      final enter = await _perform(ActionRequest(type: ActionType.imeEnter));
+      // 回车发给刚输入的那个输入框：SET_TEXT 不会移动焦点，不指定的话会落到当前有焦点的别的输入框上。
+      final enter = await _perform(
+        ActionRequest(
+          type: ActionType.imeEnter,
+          observationId: observationId,
+          elementId: id,
+        ),
+      );
       result = '$result；回车$enter';
     }
     return result;
@@ -416,6 +426,8 @@ class PhoneAgent {
   }
 
   Future<String> _perform(ActionRequest request) async {
+    // 一个工具可能连发两个动作（输入后回车），停止后后面那个不能再发。
+    if (_cancelled) return '已停止，没有执行';
     final result = await _host.perform(request);
     return result.success
         ? '成功（${_methodLabels[result.method] ?? result.method}）'
@@ -524,7 +536,6 @@ const andrentPackage = 'io.github.qiuwenzheng.andrent';
 const _methodLabels = {
   'node': '控件动作',
   'gesture': '手势',
-  'paste': '粘贴',
   'global': '系统按键',
 };
 

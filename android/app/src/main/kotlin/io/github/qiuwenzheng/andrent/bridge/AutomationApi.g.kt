@@ -630,7 +630,7 @@ data class ActionRequest (
 /** Generated class from Pigeon that represents data sent in messages. */
 data class ActionResult (
   val success: Boolean,
-  /** 实际执行方式：node、gesture、paste、global 或 none。 */
+  /** 实际执行方式：node、gesture、global 或 none。 */
   val method: String,
   val error: String? = null
 )

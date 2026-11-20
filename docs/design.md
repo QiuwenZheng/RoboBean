@@ -130,7 +130,7 @@ app: com.android.settings（设置）
 [5] 列表项 "护眼模式" 关
 ```
 
-**编号的有效期**：编号只在本次观察内有效，每次观察都有一个 `observationId`，动作必须带上它。Kotlin 侧保存"编号 → 节点"的映射，只保留最新一帧。执行前先刷新节点：节点已经不在或移出了屏幕，就返回"界面已变化"，由下一轮重新观察。绝不在旧坐标上盲点，因为那里可能已经换成了别的控件（比如弹窗里的"删除"）。手势兜底用的是刷新后的位置。
+**编号的有效期**：编号只在本次观察内有效，每次观察都有一个 `observationId`，动作必须带上它。Kotlin 侧保存"编号 → 节点"的映射，只保留最新一帧。执行前先刷新节点：节点已经不在或移出了屏幕，就返回"界面已变化"，由下一轮重新观察。绝不在旧坐标上盲点，因为那里可能已经换成了别的控件（比如弹窗里的"删除"）。手势兜底用的是刷新后的位置。刷新成功还不够：列表行被复用时节点还在，内容却换成了别的条目，所以还要按读屏时的同一套规则重新算出标签，和观察时展示给模型的标签比对，不一致同样返回"界面已变化"（输入框的文字本来就会变，不比对）。
 
 **判定 UI 树质量不足**（满足任一条就附截图）：
 
@@ -164,7 +164,7 @@ app: com.android.settings（设置）
 | `open_app` | `app`（名称或包名） | 启动 Intent |
 | `tap` | `element` 或 `point` | `ACTION_CLICK`（节点本身不可点击时向上找可点击的祖先）→ 中心点手势 |
 | `long_press` | `element` 或 `point` | `ACTION_LONG_CLICK` → 长按手势 |
-| `type` | `text`，可选 `element`、`submit` | `ACTION_SET_TEXT` → 剪贴板粘贴；`submit` 时发 `ACTION_IME_ENTER` |
+| `type` | `text`，可选 `element`、`submit` | `ACTION_SET_TEXT`，目标是指定的输入框或当前有焦点的输入框，都没有就失败；`submit` 时向同一个输入框发 `ACTION_IME_ENTER` |
 | `scroll` | `direction`，可选 `element` | `ACTION_SCROLL_FORWARD/BACKWARD` → 滑动手势 |
 | `swipe` | `from`、`to` | 坐标手势 |
 | `back` / `home` | — | `performGlobalAction` |
@@ -232,7 +232,7 @@ user     当前观察：最新 UI 树 +（可选）截图   ← 只保留最新�
 - 达到最大步数（默认 30）
 - 同一动作连续 3 次且界面都没变化 → 暂停并询问用户
 - 在同一个界面上做同一个操作：第 3 次时在提示里提醒模型换个做法，第 5 次时暂停并询问用户（M1 实测模型会在列表和详情页之间来回点，界面每次都变，上一条抓不到）
-- 手机处于锁屏状态 → 立即停下交给用户，由代码判断（`Observation.locked`），不交给模型，绝不尝试解锁
+- 手机处于锁屏状态 → 立即停下交给用户，由代码判断（`Observation.locked`），不交给模型，绝不尝试解锁。原生层的 `perform` 在锁屏时也一律拒绝执行，所有调用方都拦得住（实测调试脚本发出的返回、滚动都被拒绝）
 - 总时长超过上限（默认 10 分钟）
 - 模型连续 3 次出错（返回格式不对、请求失败）
 - 用户点了停止
@@ -316,7 +316,7 @@ abstract class LlmProvider {
 最终级别取"工具自带级别"和"规则判定级别"中较高的那个。规则只能升级，不能降级。
 
 - 目标元素的文本或描述、以及 `purpose` 命中关键词：发送、发布、删除、卸载、清空 → L2；付款、支付、购买、转账、提交订单 → L3
-- 目标是密码输入框（`isPassword`）→ L3
+- 目标是密码输入框（`isPassword`）→ L3。M1 已在原生层强制：`setText` 遇到密码框直接拒绝；没指定输入框时的兜底也会跳过密码框
 - 前台 App 在敏感名单里（银行、支付、证券类，按包名配置）→ 该 App 内所有动作 L3
 - `compose_sms` 本身只是预填（L1）；真正点"发送"时被第一条规则拦下
 
@@ -332,6 +332,7 @@ abstract class LlmProvider {
 - 敏感名单里的 App 不截图，也不上传 UI 树。
 - API Key 存在 `flutter_secure_storage`（Android Keystore 加密）。
 - 不内置任何统计或遥测。日志只存在本机，可以一键清除。
+- 关闭 Android 自动备份（`allowBackup="false"`）：日志里有读屏内容，不能随备份离开手机；Keystore 里的密钥也恢复不到新设备，备份过去的加密配置反正读不出来。
 
 ## 10. 数据存储
 
@@ -420,12 +421,12 @@ T1–T5 还要在"强制视觉模式"（每一步都附截图）下各跑一遍�
 debug 包可以用 adb 直接下发脚本，命令之间用 `;` 分隔：
 
 ```bash
-adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.MainActivity --es script 'open com.android.settings;observe;home'"
+adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.DebugScriptEntry --es script 'open com.android.settings;observe;home'"
 ```
 
 - 必须带 `--activity-single-top`。不带的话，App 已经在运行时，新的 intent 不会交给 Activity。
 - 日志同时写进 App 私有目录，任何 ROM 上都能读：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
-- release 包会忽略这个参数。
+- 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动 Andrent 操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 - `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。模型配置在调试页的"模型"卡片里填写，API Key 存在手机的加密存储里。
 - 下发前先确认手机已解锁（`adb shell dumpsys window | grep isKeyguardShowing`），锁屏时 Agent 会直接停下。

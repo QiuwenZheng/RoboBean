@@ -2,8 +2,7 @@ package io.github.qiuwenzheng.andrent.automation
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
-import android.content.ClipData
-import android.content.ClipboardManager
+import android.app.KeyguardManager
 import android.graphics.Path
 import android.graphics.Rect
 import android.os.Bundle
@@ -13,8 +12,6 @@ import io.github.qiuwenzheng.andrent.bridge.ActionRequest
 import io.github.qiuwenzheng.andrent.bridge.ActionResult
 import io.github.qiuwenzheng.andrent.bridge.ActionType
 import io.github.qiuwenzheng.andrent.bridge.ScrollDirection
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /**
  * 执行单个动作。针对元素的动作先尝试无障碍节点动作，失败后退回到在元素边界上做手势（设计文档 5.4）。
@@ -25,6 +22,11 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     private class ActionError(message: String) : Exception(message)
 
     suspend fun perform(request: ActionRequest): ActionResult = try {
+        // 锁屏时什么都不做：所有调用方（Agent、调试脚本、以后的其他入口）都在这里统一拦下，
+        // 免得点到密码键盘上。解锁只能由用户自己来。
+        if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            throw ActionError("手机处于锁屏状态，不执行任何操作，请用户先解锁")
+        }
         when (request.type) {
             ActionType.TAP -> tap(request, longPress = false)
             ActionType.LONG_PRESS -> tap(request, longPress = true)
@@ -53,25 +55,19 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         return gesture(tapGesture(x.toFloat(), y.toFloat(), longPress))
     }
 
-    private suspend fun setText(request: ActionRequest): ActionResult {
+    /** 输入目标只能是指定的输入框或当前有焦点的输入框；确定不了就失败，不去猜。 */
+    private fun setText(request: ActionRequest): ActionResult {
         val text = request.text ?: throw ActionError("输入需要 text")
         val node = target(request)?.let(::requireEditable)
             ?: service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
-            ?: firstEditable()
-            ?: throw ActionError("找不到输入框")
+            ?: throw ActionError("没有指定输入框，也没有获得焦点的输入框")
+        // 密码一律不代输（设计文档 9.1 的 L3）。
+        if (node.isPassword) throw ActionError("这是密码输入框，Andrent 不会代为输入，请交给用户")
 
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return ok("node")
-
-        // 有些自定义输入框不响应 SET_TEXT，改用剪贴板粘贴。
-        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
-        withContext(Dispatchers.Main) {
-            service.getSystemService(ClipboardManager::class.java)
-                .setPrimaryClip(ClipData.newPlainText("andrent", text))
-        }
-        return if (node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) ok("paste") else fail("输入框不接受文本")
+        return if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) ok("node") else fail("输入框不接受文本")
     }
 
     private fun imeEnter(request: ActionRequest): ActionResult {
@@ -84,7 +80,8 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     private suspend fun scroll(request: ActionRequest): ActionResult {
         val direction = request.direction ?: ScrollDirection.DOWN
         val target = target(request)
-        val node = target?.let { ancestorOrSelf(it.node) { n -> n.isScrollable } } ?: largestScrollable()
+        // 指定了元素就只滚它所在的区域；只有没指定时才找屏幕上最大的可滚动区域。
+        val node = if (target != null) ancestorOrSelf(target.node) { it.isScrollable } else largestScrollable()
 
         if (node != null) {
             val directional = when (direction) {
@@ -133,6 +130,14 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         val node = snapshot.nodes[id] ?: throw ActionError("没有编号为 $id 的元素")
         // 视图已消失说明观察之后界面变了，旧坐标上可能已经换成别的控件（比如弹窗里的"删除"），绝不能盲点。
         if (!node.refresh()) throw ActionError("元素 [$id] 已经不在了，界面已变化，请重新观察")
+        // 列表行被复用时节点还在、refresh() 也成功，但内容已经换成了别的条目，点下去就点错了。
+        val expected = snapshot.labels[id]
+        if (expected != null) {
+            val current = service.collector.labelOf(node)
+            if (current != expected) {
+                throw ActionError("元素 [$id] 的内容变了（观察时是「$expected」，现在是「${current ?: "无"}」），请重新观察")
+            }
+        }
         // 用刷新后的位置做手势：元素可能已经移动，比如列表滚动了一点。
         val rect = Rect().also(node::getBoundsInScreen)
         if (!rect.intersect(service.collector.screenBounds()) || rect.isEmpty) {
@@ -166,12 +171,6 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         }
         return null
     }
-
-    private fun firstEditable(): AccessibilityNodeInfo? =
-        service.collector.latest?.nodes?.entries
-            ?.sortedBy { it.key }
-            ?.firstOrNull { it.value.refresh() && it.value.isEditable }
-            ?.value
 
     private fun largestScrollable(): AccessibilityNodeInfo? {
         val snapshot = service.collector.latest ?: return null

@@ -6,6 +6,7 @@ import 'package:andrent/core/platform/automation.dart';
 class FakeHost extends AutomationHostApi {
   Future<bool> Function()? onWaitForIdle;
   Future<void> Function()? onStopForegroundRun;
+  void Function(ActionRequest request)? onPerform;
   final calls = <String>[];
 
   /// observe() 依次返回的屏幕，用完后一直返回最后一个；为空时返回空屏幕。
@@ -69,6 +70,7 @@ class FakeHost extends AutomationHostApi {
   Future<ActionResult> perform(ActionRequest request) async {
     calls.add('perform');
     performed.add(request);
+    onPerform?.call(request);
     return ActionResult(success: true, method: 'node');
   }
 

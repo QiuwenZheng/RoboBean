@@ -663,7 +663,7 @@ class ActionResult {
 
   bool success;
 
-  /// 实际执行方式：node、gesture、paste、global 或 none。
+  /// 实际执行方式：node、gesture、global 或 none。
   String method;
 
   String? error;
