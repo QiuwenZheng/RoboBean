@@ -16,6 +16,7 @@ enum CommandKind {
   screenshot,
   apps,
   heartbeat,
+  ask,
   agent,
 }
 
@@ -54,7 +55,8 @@ screenshot [最长边]      等界面稳定后读屏、截图并标编号，默�
                          存到 app_flutter/screenshot-<序号>.jpg
 apps                     列出可启动的应用
 heartbeat <秒>           每 5 秒读一次屏幕，测试后台存活
-agent <任务>             让模型执行一个任务（先在"模型"里配置好）
+ask <问题>               截图后只把图片和问题发给模型（不带 UI 树），测试看图能力
+agent <任务>             让模型执行一个任务（ask 和 agent 都要先在"模型"里配置好）
 # 开头的行是注释；命令也可以用 ; 分隔''';
 
 const _kinds = {
@@ -72,6 +74,7 @@ const _kinds = {
   'screenshot': CommandKind.screenshot,
   'apps': CommandKind.apps,
   'heartbeat': CommandKind.heartbeat,
+  'ask': CommandKind.ask,
   'agent': CommandKind.agent,
 };
 
@@ -82,6 +85,7 @@ const _needArgument = {
   CommandKind.type,
   CommandKind.sleep,
   CommandKind.heartbeat,
+  CommandKind.ask,
   CommandKind.agent,
 };
 

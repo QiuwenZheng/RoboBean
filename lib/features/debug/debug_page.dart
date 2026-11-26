@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../core/agent/phone_agent.dart';
+import '../../core/llm/chat_types.dart';
 import '../../core/llm/model_settings.dart';
 import '../../core/llm/openai_compatible_client.dart';
 import '../../core/platform/automation.dart';
@@ -130,7 +130,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
       _log('已有任务在运行，先停止它再开始新的');
       return;
     }
-    final runner = ScriptRunner(_automation, _log, createAgent: _createAgent);
+    final runner = ScriptRunner(_automation, _log, createModel: _createModel);
     _running.set(runner);
     try {
       await _logFileReady;
@@ -147,20 +147,15 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     if (mounted) await _refreshStatus();
   }
 
-  Future<PhoneAgent> _createAgent() async {
+  Future<ChatModel> _createModel() async {
     final settings = await _settingsStore.load();
     if (!settings.isComplete) {
       throw StateError('先在"模型"里填好 Base URL、API Key 和模型 ID 并保存');
     }
-    return PhoneAgent(
-      automation: _automation,
-      model: OpenAiCompatibleClient(
-        baseUrl: settings.baseUrl,
-        apiKey: settings.apiKey,
-        model: settings.model,
-      ),
-      log: _log,
-      manageSession: false,
+    return OpenAiCompatibleClient(
+      baseUrl: settings.baseUrl,
+      apiKey: settings.apiKey,
+      model: settings.model,
     );
   }
 

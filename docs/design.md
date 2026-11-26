@@ -161,6 +161,7 @@ app: com.android.settings
 - 按模型配置的长边上限缩放，压成 JPEG，用 base64 发送。框和编号在 Kotlin 侧画好：元素位置本来就在原生侧的观察快照里，跨通道只传一张 JPEG。
 - 截图时临时隐藏悬浮窗（见第 4 节），等 50 ms 让画面更新后再截。
 - 实测（设置首页，长边 1280、JPEG 质量 80）：585×1280，每张 74–80 KB，连同隐藏悬浮窗每张约 0.16 秒。框和列表行对得很准；搜索栏这种几个元素挤在一起的地方，编号会叠在一起（搜索栏 `[1]` 里套着 `[2]`、`[3]`），留到测模型时看会不会被搞混。
+- 实测看图（DeepSeek V4.1 Flash，只给截图、不给 UI 树）：在设置首页问"要打开显示和亮度应该点几号"，答对 15 号。一张 585×1280 的截图加一句问题，输入共 510 tokens，模型用时 2.7 秒。作为对照，Agent 一步的完整请求（系统提示词、工具定义、任务和历史步骤、UI 树）约 2,400–2,600 tokens（第 16 节），两者上下文不同，不能直接比；同样上下文下截图和 UI 树各占多少，留到测模型时再比。
 - 坐标兜底时，统一用 0–1000 归一化坐标（原点在左上角，先 x 后 y）。若模型原生用的是别的格式，由模型适配层转换。
 - 加了 `FLAG_SECURE` 的页面截图预计是黑屏：识别为"受保护页面"，提示用户手动操作。（还没实测）
 
@@ -304,7 +305,7 @@ abstract class LlmProvider {
 - 内置一份常见模型的默认配置，用户可以修改。
 - `vision=false` 时，手机子 Agent 只用 UI 树。
 - `reasoningReplay` 表示多轮工具调用时思考内容是否要回传。各家规则不同，按服务商文档填写。
-- DeepSeek：据目前查到的资料，只有 V4.1 Flash 支持图片输入，Pro 只支持文本。不同来源给出的模型 ID 不一致，以 `/models` 接口返回的为准。
+- DeepSeek：据目前查到的资料，只有 V4.1 Flash 支持图片输入，Pro 只支持文本。不同来源给出的模型 ID 不一致，以 `/models` 接口返回的为准。实测 V4.1 Flash 走 OpenAI 兼容接口能看图：图片放在用户消息的多段内容里，`image_url` 填 base64 的 data URL。
 
 ### 8.3 Provider 支持顺序
 
@@ -441,6 +442,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Debu
 - 必须带 `--activity-single-top`。不带的话，App 已经在运行时，新的 intent 不会交给 Activity。
 - 日志同时写进 App 私有目录，任何 ROM 上都能读：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
 - `screenshot` 命令把带编号的截图存进同一个目录，二进制文件要用 `exec-out` 取：`adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.jpg > shot.jpg`
+- `ask <问题>` 只把截图和问题发给模型（不带 UI 树），用来单独测模型看图的能力，会花模型额度。
 - 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动 Andrent 操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 - `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。模型配置在调试页的"模型"卡片里填写，API Key 存在手机的加密存储里。

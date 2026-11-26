@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../core/agent/phone_agent.dart';
 import '../../core/agent/screen_formatter.dart';
+import '../../core/llm/chat_types.dart';
 import '../../core/platform/automation.dart';
 import 'script.dart';
 
@@ -13,13 +14,13 @@ typedef LogSink = void Function(String message);
 
 /// 按 Agent 执行一步的方式运行调试脚本：执行动作，等待界面稳定，重新观察，并报告界面是否变化。
 class ScriptRunner {
-  ScriptRunner(this._automation, this._log, {this.createAgent});
+  ScriptRunner(this._automation, this._log, {this.createModel});
 
   final Automation _automation;
   final LogSink _log;
 
-  /// `agent` 命令用它创建 Agent；创建出的 Agent 不自己管前台服务和悬浮条，由脚本统一负责。
-  final Future<PhoneAgent> Function()? createAgent;
+  /// `agent` 和 `ask` 命令用它创建模型客户端。
+  final Future<ChatModel> Function()? createModel;
   PhoneAgent? _agent;
   Observation? _last;
   String? _lastText;
@@ -135,10 +136,16 @@ class ScriptRunner {
         }
       case CommandKind.heartbeat:
         await _heartbeat(Duration(seconds: int.parse(argument!)));
+      case CommandKind.ask:
+        await _ask(argument!);
       case CommandKind.agent:
-        final create = createAgent;
-        if (create == null) throw StateError('没有配置模型，不能运行 agent 命令');
-        final agent = _agent = await create();
+        // 前台服务和悬浮条由脚本统一负责，Agent 不自己管。
+        final agent = _agent = PhoneAgent(
+          automation: _automation,
+          model: await _model(),
+          log: _log,
+          manageSession: false,
+        );
         try {
           if (!_cancelled) await agent.run(argument!);
         } finally {
@@ -178,11 +185,11 @@ class ScriptRunner {
 
   /// 截图存进 App 私有目录，用 adb 取出来看：
   /// `adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.jpg > shot.jpg`
-  Future<void> _screenshot(int maxEdge) async {
+  Future<Screenshot?> _screenshot(int maxEdge) async {
     // 先等界面稳定再读屏：原生层按最近一次观察画框，那次观察可能早已过时（比如上一轮脚本最后停在桌面），
     // 而 adb 刚把 App 调到前台时开屏动画还没放完（实测）。
     await _settleAndObserve();
-    if (_cancelled) return;
+    if (_cancelled) return null;
     final watch = Stopwatch()..start();
     final Screenshot shot;
     try {
@@ -190,7 +197,7 @@ class ScriptRunner {
     } on PlatformException catch (e) {
       // 只记日志不中断脚本，方便连着截几张测系统的最短截图间隔。
       _log('  ✖ ${e.message}');
-      return;
+      return null;
     }
     final milliseconds = watch.elapsedMilliseconds;
     final name = 'screenshot-${++_screenshots}.jpg';
@@ -203,6 +210,34 @@ class ScriptRunner {
       '  截图 ${shot.width}×${shot.height} · ${shot.jpeg.length ~/ 1024} KB'
       ' · $milliseconds ms · $marks → app_flutter/$name',
     );
+    return shot;
+  }
+
+  /// 只把截图和问题发给模型，不带 UI 树，看它能不能看懂截图、认出编号。
+  Future<void> _ask(String question) async {
+    final model = await _model();
+    final shot = await _screenshot(1280);
+    // 截图期间可能按了停止：截图本身没法打断，但不能再去请求模型。
+    if (shot == null || _cancelled) return;
+    final watch = Stopwatch()..start();
+    final response = await _unlessCancelled(
+      model.chat([
+        UserMessage(question, images: [shot.jpeg]),
+      ], cancel: _stop.future),
+    );
+    if (response == null) return;
+    final usage = response.usage;
+    _log(
+      '  模型 ${watch.elapsedMilliseconds} ms · 输入 ${usage.promptTokens} tokens'
+      ' · 输出 ${usage.completionTokens}',
+    );
+    _log('  模型说：${response.message.content?.trim()}');
+  }
+
+  Future<ChatModel> _model() {
+    final create = createModel;
+    if (create == null) throw StateError('没有配置模型，不能运行 agent 和 ask 命令');
+    return create();
   }
 
   Future<Observation> _observe() async {

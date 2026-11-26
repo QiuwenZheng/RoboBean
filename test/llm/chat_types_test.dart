@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -38,6 +40,23 @@ void main() {
     );
     expect(withoutTools.containsKey('tools'), isFalse);
     expect(withoutTools.containsKey('tool_choice'), isFalse);
+  });
+
+  test('带图片的用户消息拆成文字和 base64 图片两段；没有图片时仍是纯文本', () {
+    final withImage = UserMessage(
+      '看图',
+      images: [
+        Uint8List.fromList([1, 2, 3]),
+      ],
+    ).toJson();
+    expect(withImage['content'], [
+      {'type': 'text', 'text': '看图'},
+      {
+        'type': 'image_url',
+        'image_url': {'url': 'data:image/jpeg;base64,AQID'},
+      },
+    ]);
+    expect(const UserMessage('u').toJson(), {'role': 'user', 'content': 'u'});
   });
 
   test('解析工具调用、思考内容和 DeepSeek 的缓存命中字段', () {

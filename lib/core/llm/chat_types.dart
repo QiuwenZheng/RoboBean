@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 /// OpenAI 兼容协议（`/chat/completions`）里的一条消息。
 sealed class ChatMessage {
@@ -17,12 +18,30 @@ class SystemMessage extends ChatMessage {
 }
 
 class UserMessage extends ChatMessage {
-  const UserMessage(this.content);
+  const UserMessage(this.content, {this.images = const []});
 
   final String content;
 
+  /// JPEG 图片（截图），按 OpenAI 的多段内容格式和文字一起发送，模型要支持图片输入。
+  final List<Uint8List> images;
+
   @override
-  Map<String, dynamic> toJson() => {'role': 'user', 'content': content};
+  Map<String, dynamic> toJson() => {
+    'role': 'user',
+    // 没有图片时仍发纯文本：不支持多段内容的服务也能用。
+    'content': images.isEmpty
+        ? content
+        : [
+            {'type': 'text', 'text': content},
+            for (final image in images)
+              {
+                'type': 'image_url',
+                'image_url': {
+                  'url': 'data:image/jpeg;base64,${base64Encode(image)}',
+                },
+              },
+          ],
+  };
 }
 
 class AssistantMessage extends ChatMessage {
