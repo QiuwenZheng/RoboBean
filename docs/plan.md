@@ -178,5 +178,5 @@ andrent/
 
 ## 约定
 
-- 提交规则见 [CLAUDE.md](../CLAUDE.md)。
+- 提交信息用 Conventional Commits（`feat:`、`fix:`、`docs:`）；`main` 始终保持能运行。
 - 每个里程碑结束时：更新设计文档中有变化的部分，更新两份文档头部的日期和进度，打 tag。
