@@ -40,6 +40,11 @@ class OverlayController(private val service: AccessibilityService) {
         params = null
     }
 
+    /** 截图期间临时隐藏：悬浮条会被截进去，挡住下面的内容（实测）。 */
+    fun setHidden(hidden: Boolean) {
+        root?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+    }
+
     /** 注入的手势执行期间让触摸穿透悬浮条，以防手势正好落在悬浮条下面。 */
     fun setPassThrough(passThrough: Boolean) {
         val view = root ?: return

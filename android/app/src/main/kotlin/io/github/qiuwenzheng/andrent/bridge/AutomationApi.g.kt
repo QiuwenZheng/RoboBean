@@ -713,6 +713,61 @@ data class AppInfo (
     return "AppInfo(packageName=$packageName, label=$label)"
   }
 }
+
+/**
+ * 一张截图，可交互元素上画了框和编号（设计文档 5.3）。
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class Screenshot (
+  val jpeg: ByteArray,
+  /** 缩放后的图片尺寸，单位是像素。 */
+  val width: Long,
+  val height: Long,
+  /** 编号来自哪一次观察；还没读过屏幕、没有标注时为 null。 */
+  val observationId: Long? = null
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): Screenshot {
+      val jpeg = pigeonVar_list[0] as ByteArray
+      val width = pigeonVar_list[1] as Long
+      val height = pigeonVar_list[2] as Long
+      val observationId = pigeonVar_list[3] as Long?
+      return Screenshot(jpeg, width, height, observationId)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      jpeg,
+      width,
+      height,
+      observationId,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as Screenshot
+    return AutomationApiPigeonUtils.deepEquals(this.jpeg, other.jpeg) && AutomationApiPigeonUtils.deepEquals(this.width, other.width) && AutomationApiPigeonUtils.deepEquals(this.height, other.height) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.jpeg)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.width)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.height)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.observationId)
+    return result
+  }
+  override fun toString(): String {
+    return "Screenshot(jpeg=${jpeg.contentToString()}, width=$width, height=$height, observationId=$observationId)"
+  }
+}
 private open class AutomationApiPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -761,6 +816,11 @@ private open class AutomationApiPigeonCodec : StandardMessageCodec() {
           AppInfo.fromList(it)
         }
       }
+      138.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          Screenshot.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -802,6 +862,10 @@ private open class AutomationApiPigeonCodec : StandardMessageCodec() {
         stream.write(137)
         writeValue(stream, value.toList())
       }
+      is Screenshot -> {
+        stream.write(138)
+        writeValue(stream, value.toList())
+      }
       else -> super.writeValue(stream, value)
     }
   }
@@ -822,6 +886,8 @@ interface AutomationHostApi {
    * 如果先超过了 [timeoutMs]，返回 false。
    */
   suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean
+  /** 截图，按最近一次观察给可交互元素画框、标编号，长边缩到 [maxEdge] 以内。 */
+  suspend fun screenshot(maxEdge: Long): Screenshot
   fun listLaunchableApps(): List<AppInfo>
   fun launchApp(packageName: String): Boolean
   fun startForegroundRun(title: String)
@@ -959,6 +1025,25 @@ interface AutomationHostApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.waitForIdle(quietMsArg, timeoutMsArg))
+              } catch (exception: Throwable) {
+                AutomationApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.screenshot$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val maxEdgeArg = args[0] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.screenshot(maxEdgeArg))
               } catch (exception: Throwable) {
                 AutomationApiPigeonUtils.wrapError(exception)
               }

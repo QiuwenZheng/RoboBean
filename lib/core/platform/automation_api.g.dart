@@ -755,6 +755,68 @@ class AppInfo {
   }
 }
 
+/// 一张截图，可交互元素上画了框和编号（设计文档 5.3）。
+class Screenshot {
+  Screenshot({
+    required this.jpeg,
+    required this.width,
+    required this.height,
+    this.observationId,
+  });
+
+  Uint8List jpeg;
+
+  /// 缩放后的图片尺寸，单位是像素。
+  int width;
+
+  int height;
+
+  /// 编号来自哪一次观察；还没读过屏幕、没有标注时为 null。
+  int? observationId;
+
+  List<Object?> _toList() {
+    return <Object?>[jpeg, width, height, observationId];
+  }
+
+  Object encode() {
+    return _toList();
+  }
+
+  static Screenshot decode(Object result) {
+    result as List<Object?>;
+    return Screenshot(
+      jpeg: result[0]! as Uint8List,
+      width: result[1]! as int,
+      height: result[2]! as int,
+      observationId: result[3] as int?,
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! Screenshot || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(jpeg, other.jpeg) &&
+        _deepEquals(width, other.width) &&
+        _deepEquals(height, other.height) &&
+        _deepEquals(observationId, other.observationId);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'Screenshot(jpeg: $jpeg, width: $width, height: $height, observationId: $observationId)';
+  }
+}
+
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
   @override
@@ -789,6 +851,9 @@ class _PigeonCodec extends StandardMessageCodec {
     } else if (value is AppInfo) {
       buffer.putUint8(137);
       writeValue(buffer, value.encode());
+    } else if (value is Screenshot) {
+      buffer.putUint8(138);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -817,6 +882,8 @@ class _PigeonCodec extends StandardMessageCodec {
         return ActionResult.decode(readValue(buffer)!);
       case 137:
         return AppInfo.decode(readValue(buffer)!);
+      case 138:
+        return Screenshot.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -975,6 +1042,28 @@ class AutomationHostApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as bool;
+  }
+
+  /// 截图，按最近一次观察给可交互元素画框、标编号，长边缩到 [maxEdge] 以内。
+  Future<Screenshot> screenshot(int maxEdge) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.screenshot$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[maxEdge],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as Screenshot;
   }
 
   Future<List<AppInfo>> listLaunchableApps() async {

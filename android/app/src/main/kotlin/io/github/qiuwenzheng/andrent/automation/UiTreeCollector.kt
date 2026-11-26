@@ -36,6 +36,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
         val bounds: Map<Long, Rect>,
         /** 观察时展示给模型的标签，执行前用来核对元素有没有被换成别的内容；输入框为 null，不核对。 */
         val labels: Map<Long, String?>,
+        /** 这次观察输出的元素，截图时按它们画框标号。 */
+        val elements: List<UiElement>,
     )
 
     @Volatile
@@ -82,7 +84,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
         }
 
         val observationId = nextObservationId++
-        latest = Snapshot(observationId, builder.nodes, builder.bounds, builder.labels)
+        latest = Snapshot(observationId, builder.nodes, builder.bounds, builder.labels, builder.elements)
         return Observation(
             observationId = observationId,
             packageName = activePackage ?: summaries.firstOrNull()?.packageName.orEmpty(),

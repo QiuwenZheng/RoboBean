@@ -53,6 +53,11 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
     override suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean =
         service().waitForIdle(quietMs, timeoutMs)
 
+    override suspend fun screenshot(maxEdge: Long): Screenshot {
+        val service = service()
+        return withContext(worker) { service.capturer.capture(maxEdge.toInt()) }
+    }
+
     override fun listLaunchableApps(): List<AppInfo> = AppLauncher.list(context)
 
     override fun launchApp(packageName: String): Boolean = AppLauncher.launch(launchContext(), packageName)

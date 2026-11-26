@@ -200,6 +200,25 @@ class AppInfo {
   String label;
 }
 
+/// 一张截图，可交互元素上画了框和编号（设计文档 5.3）。
+class Screenshot {
+  Screenshot({
+    required this.jpeg,
+    required this.width,
+    required this.height,
+    this.observationId,
+  });
+
+  Uint8List jpeg;
+
+  /// 缩放后的图片尺寸，单位是像素。
+  int width;
+  int height;
+
+  /// 编号来自哪一次观察；还没读过屏幕、没有标注时为 null。
+  int? observationId;
+}
+
 @HostApi()
 abstract class AutomationHostApi {
   ServiceStatus getStatus();
@@ -221,6 +240,10 @@ abstract class AutomationHostApi {
   /// 如果先超过了 [timeoutMs]，返回 false。
   @async
   bool waitForIdle(int quietMs, int timeoutMs);
+
+  /// 截图，按最近一次观察给可交互元素画框、标编号，长边缩到 [maxEdge] 以内。
+  @async
+  Screenshot screenshot(int maxEdge);
 
   List<AppInfo> listLaunchableApps();
 

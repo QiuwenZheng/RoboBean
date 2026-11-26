@@ -69,7 +69,7 @@ Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Act
 
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
 2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"正在执行：xxx"（带停止按钮），任务结束时停止。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
-3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；截图前确认悬浮窗不遮挡目标区域（必要时临时隐藏）。
+3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；悬浮窗会被截进截图里（实测），所以截图时临时隐藏它。
 4. **停止**：悬浮窗、通知、App 内三处的停止按钮发出同一个停止请求，Dart 侧的 `PhoneAgent`（或调试脚本）收到后立即停下：正在等的模型回复和界面稳定不再等，还没发出的动作不再发。已经发出的单个手势会执行完，通常不到 1 秒。实测从按下停止到结束 73 ms。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
 6. **进程被杀**：任务状态每一步都写入数据库。下次启动时，把未结束的任务标记为"已中断"。第一版不做自动续跑。
@@ -156,11 +156,13 @@ app: com.android.settings
 
 ### 5.3 截图与编号标注
 
-- 用 `AccessibilityService.takeScreenshot()`（API 30+）截图，不需要 MediaProjection 授权。系统对调用间隔有下限，具体数值在M1 第 10 项实测。
-- 在截图上给 UI 树里的可交互元素画框，标上与 UI 树相同的编号（Set-of-Mark）。这样模型看图后同样回答"点第几个"。
-- 按模型配置的长边上限缩放，压成 JPEG，用 base64 发送。
+- 用 `AccessibilityService.takeScreenshot()`（API 30+）截图，不需要 MediaProjection 授权。系统对两次截图的间隔有下限：实测紧接着截第二张（两次调用相隔约 0.16 秒）会被拒绝，报"间隔太短"；中间再等 200 ms（相隔约 0.4 秒）就成功。Agent 每步至少隔一秒多，碰不到这个限制。
+- 在截图上给 UI 树里的可交互元素（可点击、长按、编辑、勾选）画框，左上角标上与 UI 树相同的编号（Set-of-Mark），相邻的框用不同颜色。这样模型看图后同样回答"点第几个"。滚动区域不画框：它们常常占满大半个屏幕，框上去只会挡住内容。
+- 按模型配置的长边上限缩放，压成 JPEG，用 base64 发送。框和编号在 Kotlin 侧画好：元素位置本来就在原生侧的观察快照里，跨通道只传一张 JPEG。
+- 截图时临时隐藏悬浮窗（见第 4 节），等 50 ms 让画面更新后再截。
+- 实测（设置首页，长边 1280、JPEG 质量 80）：585×1280，每张 74–80 KB，连同隐藏悬浮窗每张约 0.16 秒。框和列表行对得很准；搜索栏这种几个元素挤在一起的地方，编号会叠在一起（搜索栏 `[1]` 里套着 `[2]`、`[3]`），留到测模型时看会不会被搞混。
 - 坐标兜底时，统一用 0–1000 归一化坐标（原点在左上角，先 x 后 y）。若模型原生用的是别的格式，由模型适配层转换。
-- 加了 `FLAG_SECURE` 的页面截图是黑屏：识别为"受保护页面"，提示用户手动操作。
+- 加了 `FLAG_SECURE` 的页面截图预计是黑屏：识别为"受保护页面"，提示用户手动操作。（还没实测）
 
 ### 5.4 动作空间
 
@@ -420,7 +422,7 @@ T1–T5 还要在"强制视觉模式"（每一步都附截图）下各跑一遍�
 
 ## 14. 开放问题
 
-- 截图缩放参数、截图调用间隔：M1 第 10 项实测后确定
+- 截图缩放参数（目前长边 1280、JPEG 质量 80）够不够模型看清：M1 第 10 项测模型时确定
 - Markdown 渲染库：M2 评估（官方 `flutter_markdown` 已停止维护）
 - 向量库：M7 评估
 - 是否加入语音输入：未定
@@ -438,6 +440,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Debu
 
 - 必须带 `--activity-single-top`。不带的话，App 已经在运行时，新的 intent 不会交给 Activity。
 - 日志同时写进 App 私有目录，任何 ROM 上都能读：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
+- `screenshot` 命令把带编号的截图存进同一个目录，二进制文件要用 `exec-out` 取：`adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.jpg > shot.jpg`
 - 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动 Andrent 操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 - `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。模型配置在调试页的"模型"卡片里填写，API Key 存在手机的加密存储里。

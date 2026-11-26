@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../core/agent/phone_agent.dart';
 import '../../core/agent/screen_formatter.dart';
@@ -23,6 +27,7 @@ class ScriptRunner {
   final _watch = Stopwatch();
   Duration? _cancelledAt;
   bool _overlayFailed = false;
+  int _screenshots = 0;
 
   AutomationHostApi get _host => _automation.host;
 
@@ -122,6 +127,8 @@ class ScriptRunner {
         await _pause(Duration(milliseconds: int.parse(argument!)));
       case CommandKind.observe:
         _log(formatObservation(await _observe()));
+      case CommandKind.screenshot:
+        await _screenshot(int.tryParse(argument ?? '') ?? 1280);
       case CommandKind.apps:
         for (final app in await _host.listLaunchableApps()) {
           _log('  ${app.label}  ${app.packageName}');
@@ -166,6 +173,31 @@ class ScriptRunner {
       '  ${settled ? '界面稳定' : '等待超时'} ${watch.elapsedMilliseconds} ms'
       ' · 前台 ${observation.packageName}'
       ' · ${observation.elements.length} 个元素$change',
+    );
+  }
+
+  /// 截图存进 App 私有目录，用 adb 取出来看：
+  /// `adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.jpg > shot.jpg`
+  Future<void> _screenshot(int maxEdge) async {
+    final watch = Stopwatch()..start();
+    final Screenshot shot;
+    try {
+      shot = await _host.screenshot(maxEdge);
+    } on PlatformException catch (e) {
+      // 只记日志不中断脚本，方便连着截几张测系统的最短截图间隔。
+      _log('  ✖ ${e.message}');
+      return;
+    }
+    final milliseconds = watch.elapsedMilliseconds;
+    final name = 'screenshot-${++_screenshots}.jpg';
+    final directory = await getApplicationDocumentsDirectory();
+    await File('${directory.path}/$name').writeAsBytes(shot.jpeg);
+    final marks = shot.observationId == null
+        ? '没有标注'
+        : '编号来自观察 #${shot.observationId}';
+    _log(
+      '  截图 ${shot.width}×${shot.height} · ${shot.jpeg.length ~/ 1024} KB'
+      ' · $milliseconds ms · $marks → app_flutter/$name',
     );
   }
 

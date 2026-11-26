@@ -13,6 +13,7 @@ enum CommandKind {
   wait,
   sleep,
   observe,
+  screenshot,
   apps,
   heartbeat,
   agent,
@@ -49,6 +50,8 @@ back / home              返回 / 回到桌面
 wait [毫秒]              等待界面稳定，默认最多 5000
 sleep <毫秒>             固定等待
 observe                  打印当前屏幕
+screenshot [最长边]      截图并按最近一次观察标编号，默认最长边 1280，
+                         存到 app_flutter/screenshot-<序号>.jpg
 apps                     列出可启动的应用
 heartbeat <秒>           每 5 秒读一次屏幕，测试后台存活
 agent <任务>             让模型执行一个任务（先在"模型"里配置好）
@@ -66,6 +69,7 @@ const _kinds = {
   'wait': CommandKind.wait,
   'sleep': CommandKind.sleep,
   'observe': CommandKind.observe,
+  'screenshot': CommandKind.screenshot,
   'apps': CommandKind.apps,
   'heartbeat': CommandKind.heartbeat,
   'agent': CommandKind.agent,
@@ -81,7 +85,12 @@ const _needArgument = {
   CommandKind.agent,
 };
 
-const _needNumber = {CommandKind.wait, CommandKind.sleep, CommandKind.heartbeat};
+const _needNumber = {
+  CommandKind.wait,
+  CommandKind.sleep,
+  CommandKind.screenshot,
+  CommandKind.heartbeat,
+};
 
 List<ScriptCommand> parseScript(String script) {
   final commands = <ScriptCommand>[];

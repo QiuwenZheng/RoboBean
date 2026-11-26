@@ -58,7 +58,7 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
    - [x] 最简子 Agent 循环（无确认、无持久化），加上 `set_alarm`、`open_settings`、`create_calendar_event`；调试脚本新增 `agent <任务>` 命令
    - [x] 实测后补上：同一界面重复操作检测、锁屏时强制停下、提示词禁止越权（详见设计文档第 16 节）
 10. **视觉原型**
-    - [ ] 截图 + 编号标注
+    - [x] 截图 + 编号标注：原生层截图、画框标号，调试脚本 `screenshot` 命令查看效果（实测见设计文档 5.3）；还没交给模型
     - [ ] 测试 DeepSeek V4.1 Flash 看图选编号、给坐标的准确度
 
 **验收**
@@ -143,7 +143,7 @@ Shizuku 通道、Anthropic 与 Gemini 原生协议、本地 embedding、语音�
 
 ## 目录结构
 
-目标结构，随里程碑陆续建齐；`ScreenCapturer`、`tools/`、`storage/`、`agent_run`、`settings` 目前还没有。
+目标结构，随里程碑陆续建齐；`tools/`、`storage/`、`agent_run`、`settings` 目前还没有。
 
 ```
 andrent/

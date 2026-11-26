@@ -37,12 +37,15 @@ class AgentAccessibilityService : AccessibilityService() {
         private set
     lateinit var executor: ActionExecutor
         private set
+    lateinit var capturer: ScreenCapturer
+        private set
     lateinit var overlay: OverlayController
         private set
 
     override fun onServiceConnected() {
         collector = UiTreeCollector(this)
         executor = ActionExecutor(this)
+        capturer = ScreenCapturer(this)
         overlay = OverlayController(this)
         instance = this
         AccessibilityRestorer.setWanted(this, true)
