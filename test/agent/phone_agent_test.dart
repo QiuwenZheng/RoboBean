@@ -5,16 +5,18 @@ import 'dart:math';
 import 'package:andrent/core/agent/phone_agent.dart';
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:andrent/core/platform/automation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_host.dart';
 
-/// 按顺序给出预先写好的回复，用完后一直重复最后一个，并记下每次收到的提示词。
+/// 按顺序给出预先写好的回复，用完后一直重复最后一个，并记下每次收到的提示词和图片张数。
 class FakeModel implements ChatModel {
   FakeModel(this.replies);
 
   final List<ChatResponse> replies;
   final prompts = <String>[];
+  final imageCounts = <int>[];
   Future<ChatResponse> Function()? onChat;
   var _next = 0;
 
@@ -25,7 +27,9 @@ class FakeModel implements ChatModel {
     bool requireTool = false,
     Future<void>? cancel,
   }) async {
-    prompts.add((messages.last as UserMessage).content);
+    final last = messages.last as UserMessage;
+    prompts.add(last.content);
+    imageCounts.add(last.images.length);
     final onChat = this.onChat;
     if (onChat != null) return onChat();
     return replies[min(_next++, replies.length - 1)];
@@ -54,10 +58,14 @@ void main() {
     logs.clear();
   });
 
-  PhoneAgent agent(FakeModel model) => PhoneAgent(
+  PhoneAgent agent(
+    FakeModel model, {
+    ScreenshotMode screenshots = ScreenshotMode.auto,
+  }) => PhoneAgent(
     automation: automation,
     model: model,
     log: logs.add,
+    screenshots: screenshots,
     clock: () => DateTime(2026, 11, 19, 21, 30),
   );
 
@@ -270,6 +278,168 @@ void main() {
       host.calls,
       containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
     );
+  });
+
+  test('调用 look_at_screen 后，下一步附上截图', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '确定')]),
+      screen(2, [button(1, '取消')]),
+    ]);
+    final model = FakeModel([
+      call('look_at_screen', {'purpose': '看看画面'}),
+      finish(),
+    ]);
+
+    await agent(model).run('看看屏幕');
+
+    expect(model.imageCounts, [0, 1]);
+    expect(model.prompts[1], contains('附图是这一屏的截图'));
+  });
+
+  test('上一步之后界面没变化，下一步自动附截图', () async {
+    host.screens.add(screen(1, [button(1, '确定')]));
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '点确定'}),
+      finish(),
+    ]);
+
+    await agent(model).run('点确定');
+
+    expect(model.imageCounts, [0, 1]);
+  });
+
+  test('强制视觉模式每步都附截图，可以按截图坐标点击', () async {
+    final model = FakeModel([
+      call('tap', {
+        'point': [500, 250],
+        'purpose': '点图标',
+      }),
+      finish(),
+    ]);
+
+    await agent(model, screenshots: ScreenshotMode.always).run('点图标');
+
+    expect(model.imageCounts, [1, 1]);
+    final tap = host.performed.single;
+    // 假屏幕是 1080×2400。
+    expect((tap.x, tap.y, tap.elementId), (540.0, 600.0, null));
+  });
+
+  test('这一步没有截图时，不按坐标点击', () async {
+    final model = FakeModel([
+      call('tap', {
+        'point': [500, 250],
+        'purpose': '点图标',
+      }),
+      finish(),
+    ]);
+
+    await agent(model).run('点图标');
+
+    expect(host.performed, isEmpty);
+    expect(model.prompts[1], contains('先调用 look_at_screen'));
+  });
+
+  test('截图期间按停止，不再请求模型', () async {
+    host.onScreenshot = () => Completer<Screenshot>().future;
+    final model = FakeModel([finish()]);
+
+    final run = agent(model, screenshots: ScreenshotMode.always).run('打开设置');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    automation.onStopRequested();
+    final result = await run.timeout(const Duration(seconds: 1));
+
+    expect(result.outcome, AgentOutcome.cancelled);
+    expect(model.prompts, isEmpty);
+  });
+
+  test('模型回复期间点击位置弹出了新控件，不按旧坐标点击', () async {
+    host.screens.addAll([
+      screen(1, []),
+      // 模型看截图时那里什么都没有，回复后弹出了"删除"按钮（0,0–100,50）。
+      screen(2, [button(1, '删除')]),
+    ]);
+    final model = FakeModel([
+      call('tap', {
+        'point': [50, 10],
+        'purpose': '点左上角',
+      }),
+      finish(),
+    ]);
+
+    await agent(model, screenshots: ScreenshotMode.always).run('点左上角');
+
+    expect(host.performed, isEmpty);
+    expect(model.prompts[1], contains('这个位置的内容变了'));
+  });
+
+  test('坐标按屏幕内的像素核对：x=1000 落在右边缘，那里新出现的控件也算', () async {
+    host.screens.addAll([
+      screen(1, []),
+      screen(2, [
+        button(1, '删除')
+          ..left = 1000
+          ..right = 1080,
+      ]),
+    ]);
+    final model = FakeModel([
+      call('tap', {
+        'point': [1000, 10],
+        'purpose': '点右上角',
+      }),
+      finish(),
+    ]);
+
+    await agent(model, screenshots: ScreenshotMode.always).run('点右上角');
+
+    expect(host.performed, isEmpty);
+  });
+
+  test('模型回复期间转了屏，不按旧坐标点击', () async {
+    host.screens.addAll([
+      screen(1, []),
+      screen(2, [])
+        ..screenWidth = 2400
+        ..screenHeight = 1080,
+    ]);
+    final model = FakeModel([
+      call('tap', {
+        'point': [500, 250],
+        'purpose': '点画面',
+      }),
+      finish(),
+    ]);
+
+    await agent(model, screenshots: ScreenshotMode.always).run('点画面');
+
+    expect(host.performed, isEmpty);
+  });
+
+  test('截图失败时这一步只用文字描述，任务照常进行', () async {
+    host.onScreenshot = () =>
+        Future.error(PlatformException(code: 'screenshot_failed', message: '截图失败'));
+    final model = FakeModel([finish()]);
+
+    final result = await agent(
+      model,
+      screenshots: ScreenshotMode.always,
+    ).run('打开设置');
+
+    expect(result.outcome, AgentOutcome.succeeded);
+    expect(model.imageCounts, [0]);
+  });
+
+  test('关闭截图时从不附图，look_at_screen 也拿不到截图', () async {
+    host.screens.add(screen(1, [button(1, '确定')]));
+    final model = FakeModel([
+      call('look_at_screen', {'purpose': '看看画面'}),
+      finish(),
+    ]);
+
+    await agent(model, screenshots: ScreenshotMode.never).run('看看屏幕');
+
+    expect(model.imageCounts, [0, 0]);
+    expect(model.prompts[1], contains('这次任务不附截图'));
   });
 
   test('matchApp 依次按包名、完整名称、开头、包含查找', () {

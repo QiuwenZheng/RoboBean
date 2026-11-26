@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
+
 import '../llm/chat_types.dart';
 import '../platform/automation.dart';
 import 'phone_tools.dart';
@@ -20,6 +22,18 @@ enum AgentOutcome {
   const AgentOutcome(this.label);
 
   final String label;
+}
+
+/// 什么时候给模型附截图（设计文档 5.2）。
+enum ScreenshotMode {
+  /// 从不附图，只用 UI 树：模型不支持图片，或者做只用 UI 树的对照。
+  never,
+
+  /// 模型调用 look_at_screen，或者上一步之后界面没变化时附图。
+  auto,
+
+  /// 每一步都附图（强制视觉模式，设计文档第 13 节）。
+  always,
 }
 
 class AgentResult {
@@ -49,6 +63,7 @@ class PhoneAgent {
     this.maxSteps = 30,
     this.maxDuration = const Duration(minutes: 10),
     this.maxModelErrors = 3,
+    this.screenshots = ScreenshotMode.auto,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -65,6 +80,8 @@ class PhoneAgent {
   /// 模型连续这么多次请求失败或没给出可用的工具调用，就放弃。
   final int maxModelErrors;
 
+  final ScreenshotMode screenshots;
+
   final _stop = Completer<void>();
   final _history = <String>[];
   Observation? _observation;
@@ -76,6 +93,12 @@ class PhoneAgent {
   int _repeats = 0;
   final _visits = <String, int>{};
   bool _overlayFailed = false;
+
+  /// 下一步要附截图：模型调用了 look_at_screen，或者上一步之后界面没变化。
+  bool _wantScreenshot = false;
+
+  /// 这一步发给模型的请求里附了截图。只有这时才允许按坐标点击。
+  bool _screenshotShown = false;
 
   AutomationHostApi get _host => _automation.host;
 
@@ -144,9 +167,19 @@ class PhoneAgent {
           ' · ${observation.elements.length} 个元素',
         );
         _log(_screen);
+        final attach = switch (screenshots) {
+          ScreenshotMode.never => false,
+          ScreenshotMode.auto => _wantScreenshot,
+          ScreenshotMode.always => true,
+        };
+        final image = attach ? await _screenshot() : null;
+        // 截图期间可能按了停止，这时不能再去请求模型。
+        if (_cancelled) continue;
+        _wantScreenshot = false;
+        _screenshotShown = image != null;
         final messages = [
           const SystemMessage(phoneAgentSystemPrompt),
-          UserMessage(_buildPrompt(goal)),
+          UserMessage(_buildPrompt(goal), images: [?image]),
         ];
         _feedback = null;
 
@@ -245,7 +278,7 @@ class PhoneAgent {
       case 'ask_user':
         return (AgentOutcome.needsUser, _string(args['question']) ?? '需要用户处理');
       case 'tap':
-        result = await _elementAction(ActionType.tap, args);
+        result = await _tap(args);
       case 'long_press':
         result = await _elementAction(ActionType.longPress, args);
       case 'type_text':
@@ -262,6 +295,11 @@ class PhoneAgent {
         final seconds = (_int(args['seconds']) ?? 2).clamp(1, 10);
         await _pause(Duration(seconds: seconds));
         result = '等了 $seconds 秒';
+      case 'look_at_screen':
+        _wantScreenshot = true;
+        result = screenshots == ScreenshotMode.never
+            ? '失败：这次任务不附截图，只能根据文字描述操作'
+            : '下一步会附上截图';
       case 'set_alarm':
         result = await _setAlarm(args);
       case 'open_settings':
@@ -276,6 +314,8 @@ class PhoneAgent {
     final before = _screen;
     await _settleAndObserve();
     final changed = _screen != before;
+    // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。
+    if (!changed) _wantScreenshot = true;
     final note = _string(args['note']);
     _history.add(
       '步骤 $step｜$description → $result，${changed ? '界面已变化' : '界面无变化'}'
@@ -301,6 +341,51 @@ class PhoneAgent {
           '说明这条路走不通，或者结果早就确认过了。换一种做法，或者直接调用 finish。';
     }
     return null;
+  }
+
+  /// 优先按元素编号点；没有编号时按截图上的 0–1000 归一化坐标点（设计文档 5.3）。
+  Future<String> _tap(Map<String, dynamic> args) async {
+    if (args['element'] != null) return _elementAction(ActionType.tap, args);
+    final point = args['point'];
+    final x = point is List && point.length == 2 ? _int(point[0]) : null;
+    final y = point is List && point.length == 2 ? _int(point[1]) : null;
+    if (x == null || y == null || x < 0 || x > 1000 || y < 0 || y > 1000) {
+      return '失败：需要 element，或者 0–1000 之间的 point 坐标 [x, y]';
+    }
+    // 坐标只能来自这一步的截图，否则就是在旧画面上盲点。
+    if (!_screenshotShown) {
+      return '失败：这一步没有截图，不能按坐标点击，先调用 look_at_screen';
+    }
+    final seen = _observation!;
+    // 和原生层一样限制在屏幕内：x=1000 换算出的 1080 在屏幕外，原生层会点在 1079。
+    // 核对的点和实际点下去的点必须是同一个。
+    final px = (x * seen.screenWidth / 1000).clamp(0, seen.screenWidth - 1).toDouble();
+    final py = (y * seen.screenHeight / 1000).clamp(0, seen.screenHeight - 1).toDouble();
+    // 坐标手势没有节点可核对（元素编号由原生层核对，见设计文档 5.2）。模型看完截图要想几秒，
+    // 这期间可能切了应用、转了屏、弹了窗，所以重新读屏：前台应用、屏幕尺寸或点击位置上的元素变了就不点。
+    // 不比整屏：视频进度这类一直在变的内容会让坐标点击永远点不下去。
+    await _observe();
+    final now = _observation!;
+    if (now.packageName != seen.packageName ||
+        now.screenWidth != seen.screenWidth ||
+        now.screenHeight != seen.screenHeight ||
+        _targetAt(now, px, py) != _targetAt(seen, px, py)) {
+      return '失败：截图之后屏幕方向或这个位置的内容变了，没有点击，请看新的屏幕再决定';
+    }
+    return _perform(ActionRequest(type: ActionType.tap, x: px, y: py));
+  }
+
+  /// 点在 ([x], [y]) 时会落到的元素的简述：最上层窗口里最深的那个；没有元素时为 null。
+  /// 元素按窗口从上到下排列，同一窗口里越靠后越深。
+  String? _targetAt(Observation observation, double x, double y) {
+    UiElement? hit;
+    for (final e in observation.elements) {
+      if (hit != null && e.windowIndex != hit.windowIndex) break;
+      if (x >= e.left && x < e.right && y >= e.top && y < e.bottom) hit = e;
+    }
+    if (hit == null) return null;
+    return '${hit.role} ${hit.text} ${hit.description} '
+        '${hit.left},${hit.top},${hit.right},${hit.bottom}';
   }
 
   Future<String> _elementAction(ActionType type, Map<String, dynamic> args) {
@@ -457,6 +542,9 @@ class PhoneAgent {
     if (_observation!.packageName == andrentPackage) {
       prompt.writeln('（这是 Andrent 自己的界面，不要在这里操作）');
     }
+    if (_screenshotShown) {
+      prompt.writeln('（附图是这一屏的截图，可交互元素画了框，框上的编号和下面一致）');
+    }
     prompt.write(_screen);
     return prompt.toString();
   }
@@ -497,6 +585,21 @@ class PhoneAgent {
     _screen = formatObservation(observation);
   }
 
+  /// 按当前这次观察截一张带编号的图；任务被停止或截图失败时返回 null。
+  /// 截图只是补充信息：失败时这一步照常只用文字描述，不让本来能做的任务出错结束。
+  Future<Uint8List?> _screenshot() async {
+    try {
+      final shot = await _unlessCancelled(_host.screenshot(_screenshotMaxEdge));
+      if (shot != null) {
+        _log('  附截图 ${shot.width}×${shot.height} · ${shot.jpeg.length ~/ 1024} KB');
+      }
+      return shot?.jpeg;
+    } on PlatformException catch (e) {
+      _log('  ✖ ${e.message}，这一步只用文字描述');
+      return null;
+    }
+  }
+
   Future<void> _settleAndObserve() async {
     final settled = await _unlessCancelled(_host.waitForIdle(400, 5000));
     if (settled == null) return;
@@ -532,6 +635,9 @@ class PhoneAgent {
 
 /// Andrent 自己的包名：Agent 不应该操作它自己的界面。
 const andrentPackage = 'io.github.qiuwenzheng.andrent';
+
+/// 截图长边的像素上限。M2 改成按模型能力配置（设计文档 8.2 的 maxImageEdge）。
+const _screenshotMaxEdge = 1280;
 
 const _methodLabels = {
   'node': '控件动作',

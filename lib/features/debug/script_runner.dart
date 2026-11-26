@@ -30,6 +30,9 @@ class ScriptRunner {
   bool _overlayFailed = false;
   int _screenshots = 0;
 
+  /// `vision` 命令设置，之后创建的 Agent 按它附截图。
+  ScreenshotMode _screenshotMode = ScreenshotMode.auto;
+
   AutomationHostApi get _host => _automation.host;
 
   bool get _cancelled => _stop.isCompleted;
@@ -138,6 +141,12 @@ class ScriptRunner {
         await _heartbeat(Duration(seconds: int.parse(argument!)));
       case CommandKind.ask:
         await _ask(argument!);
+      case CommandKind.vision:
+        _screenshotMode = switch (argument) {
+          'on' => ScreenshotMode.always,
+          'off' => ScreenshotMode.never,
+          _ => ScreenshotMode.auto,
+        };
       case CommandKind.agent:
         // 前台服务和悬浮条由脚本统一负责，Agent 不自己管。
         final agent = _agent = PhoneAgent(
@@ -145,6 +154,7 @@ class ScriptRunner {
           model: await _model(),
           log: _log,
           manageSession: false,
+          screenshots: _screenshotMode,
         );
         try {
           if (!_cancelled) await agent.run(argument!);

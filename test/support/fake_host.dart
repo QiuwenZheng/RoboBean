@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:andrent/core/platform/automation.dart';
 
@@ -7,6 +8,7 @@ class FakeHost extends AutomationHostApi {
   Future<bool> Function()? onWaitForIdle;
   Future<void> Function()? onStopForegroundRun;
   void Function(ActionRequest request)? onPerform;
+  Future<Screenshot> Function()? onScreenshot;
   final calls = <String>[];
 
   /// observe() 依次返回的屏幕，用完后一直返回最后一个；为空时返回空屏幕。
@@ -64,6 +66,15 @@ class FakeHost extends AutomationHostApi {
     calls.add('observe');
     if (screens.isEmpty) return screen(1, []);
     return screens[min(_observed++, screens.length - 1)];
+  }
+
+  @override
+  Future<Screenshot> screenshot(int maxEdge) {
+    calls.add('screenshot');
+    return onScreenshot?.call() ??
+        Future.value(
+          Screenshot(jpeg: Uint8List(1), width: 540, height: 1200, observationId: 1),
+        );
   }
 
   @override

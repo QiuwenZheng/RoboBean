@@ -17,6 +17,7 @@ enum CommandKind {
   apps,
   heartbeat,
   ask,
+  vision,
   agent,
 }
 
@@ -56,6 +57,8 @@ screenshot [最长边]      等界面稳定后读屏、截图并标编号，默�
 apps                     列出可启动的应用
 heartbeat <秒>           每 5 秒读一次屏幕，测试后台存活
 ask <问题>               截图后只把图片和问题发给模型（不带 UI 树），测试看图能力
+vision on|off|auto       之后的 agent：on 每步附截图（强制视觉模式），off 从不附图、
+                         只用 UI 树，auto 按需附图（默认）
 agent <任务>             让模型执行一个任务（ask 和 agent 都要先在"模型"里配置好）
 # 开头的行是注释；命令也可以用 ; 分隔''';
 
@@ -75,6 +78,7 @@ const _kinds = {
   'apps': CommandKind.apps,
   'heartbeat': CommandKind.heartbeat,
   'ask': CommandKind.ask,
+  'vision': CommandKind.vision,
   'agent': CommandKind.agent,
 };
 
@@ -86,6 +90,7 @@ const _needArgument = {
   CommandKind.sleep,
   CommandKind.heartbeat,
   CommandKind.ask,
+  CommandKind.vision,
   CommandKind.agent,
 };
 
@@ -112,6 +117,9 @@ List<ScriptCommand> parseScript(String script) {
     }
     if (_needNumber.contains(kind) && argument != null && int.tryParse(argument) == null) {
       throw ScriptParseException(line, '参数必须是整数');
+    }
+    if (kind == CommandKind.vision && !const {'on', 'off', 'auto'}.contains(argument)) {
+      throw ScriptParseException(line, '参数只能是 on、off 或 auto');
     }
     commands.add(ScriptCommand(kind, line, argument: argument));
   }

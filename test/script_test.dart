@@ -29,5 +29,7 @@ observe''');
     expect(() => parseScript('click 3'), throwsA(isA<ScriptParseException>()));
     expect(() => parseScript('tap'), throwsA(isA<ScriptParseException>()));
     expect(() => parseScript('sleep soon'), throwsA(isA<ScriptParseException>()));
+    expect(() => parseScript('vision maybe'), throwsA(isA<ScriptParseException>()));
+    expect(parseScript('vision auto').single.kind, CommandKind.vision);
   });
 }
