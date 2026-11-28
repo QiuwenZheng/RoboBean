@@ -40,9 +40,13 @@ class OverlayController(private val service: AccessibilityService) {
         params = null
     }
 
-    /** 截图期间临时隐藏：悬浮条会被截进去，挡住下面的内容（实测）。 */
+    /**
+     * 截图期间临时隐藏：悬浮条会被截进去，挡住下面的内容（实测）。
+     * 用透明度而不是 INVISIBLE：实测 INVISIBLE 后等 50 ms，截图里有时还是有悬浮条，推测是它要经过
+     * 窗口管理器隐藏整个窗口，耗时不固定；改透明度只要重画一帧。
+     */
     fun setHidden(hidden: Boolean) {
-        root?.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        root?.alpha = if (hidden) 0f else 1f
     }
 
     /** 注入的手势执行期间让触摸穿透悬浮条，以防手势正好落在悬浮条下面。 */
