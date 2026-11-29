@@ -1,9 +1,12 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import 'chat_types.dart';
 
 /// OpenAI 兼容协议的客户端（设计文档 8.3）。DeepSeek、通义、智谱、OpenRouter、
-/// 局域网里的 Ollama 等都能用它。M1 只做非流式请求。
+/// 局域网里的 Ollama 等都能用它。
 class OpenAiCompatibleClient implements ChatModel {
   OpenAiCompatibleClient({
     required String baseUrl,
@@ -95,6 +98,67 @@ class OpenAiCompatibleClient implements ChatModel {
     }
   }
 
+  /// 不直接写成 async*：async* 的流被取消时，要等函数走到下一个 yield 才结束。
+  /// 还在等响应头、或者服务端排队时只发 keep-alive，请求就会一直挂着，服务端也接着生成。
+  /// 这里取消订阅（用户点停止）时立刻中断请求。
+  @override
+  Stream<ChatDelta> stream(List<ChatMessage> messages) {
+    final cancelToken = CancelToken();
+    final controller = StreamController<ChatDelta>();
+    // 不用 addStream：addStream 进行中被取消时，要等源流结束才调 onCancel，
+    // 而源流正等着请求被取消，就卡住了。
+    late StreamSubscription<ChatDelta> source;
+    controller
+      ..onListen = () {
+        source = _stream(messages, cancelToken).listen(
+          controller.add,
+          onError: controller.addError,
+          onDone: controller.close,
+        );
+      }
+      ..onCancel = () {
+        cancelToken.cancel();
+        return source.cancel();
+      };
+    return controller.stream;
+  }
+
+  Stream<ChatDelta> _stream(
+    List<ChatMessage> messages,
+    CancelToken cancelToken,
+  ) async* {
+    try {
+      final response = await _dio.post<ResponseBody>(
+        '$_baseUrl/chat/completions',
+        data: {
+          ...buildChatRequest(model: model, messages: messages),
+          'stream': true,
+          'stream_options': {'include_usage': true},
+        },
+        options: Options(responseType: ResponseType.stream),
+        cancelToken: cancelToken,
+      );
+      // 用 await for 而不是 yield*：这样流里的 DioException 也会被下面的 catch 接住。
+      await for (final delta in parseChatStream(response.data!.stream)) {
+        yield delta;
+      }
+    } on DioException catch (e) {
+      // 用户点了停止，没人再听了。
+      if (CancelToken.isCancel(e)) return;
+      final body = e.response?.data;
+      if (body is! ResponseBody) throw _toLlmException(e);
+      // 流式请求出错时，错误响应体也是流，要先读出来。
+      final text = await utf8.decodeStream(body.stream);
+      Object? json;
+      try {
+        json = jsonDecode(text);
+      } on FormatException {
+        json = text; // 网关返回的 HTML 错误页之类
+      }
+      throw _toLlmException(e, json);
+    }
+  }
+
   static Dio _createDio(String apiKey) => Dio(
     BaseOptions(
       connectTimeout: const Duration(seconds: 15),
@@ -107,9 +171,9 @@ class OpenAiCompatibleClient implements ChatModel {
   static String _normalize(String baseUrl) =>
       baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
 
-  static LlmException _toLlmException(DioException e) {
+  static LlmException _toLlmException(DioException e, [Object? body]) {
     final status = e.response?.statusCode;
-    final body = e.response?.data;
+    body ??= e.response?.data;
     // 兼容服务一般返回 {"error": {"message": "..."}}。
     final message = body is Map
         ? ((body['error'] is Map ? body['error']['message'] : body['error']) ??

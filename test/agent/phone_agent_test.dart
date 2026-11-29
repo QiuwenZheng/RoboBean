@@ -34,6 +34,10 @@ class FakeModel implements ChatModel {
     if (onChat != null) return onChat();
     return replies[min(_next++, replies.length - 1)];
   }
+
+  @override
+  Stream<ChatDelta> stream(List<ChatMessage> messages) =>
+      throw UnimplementedError();
 }
 
 ChatResponse call(String name, Map<String, dynamic> args) => ChatResponse(

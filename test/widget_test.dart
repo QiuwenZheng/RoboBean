@@ -2,22 +2,36 @@ import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 
 import 'package:andrent/app/app.dart';
 import 'package:andrent/app/router.dart';
+import 'package:andrent/core/llm/chat_types.dart';
+import 'package:andrent/core/llm/model_catalog.dart';
 import 'package:andrent/core/storage/database.dart';
+import 'package:andrent/features/chat/chat_page.dart';
 import 'package:andrent/features/debug/debug_page.dart';
 import 'package:andrent/features/settings/settings_page.dart';
 
-Future<void> pumpApp(WidgetTester tester) async {
-  final database = AppDatabase(NativeDatabase.memory());
+import 'support/fake_chat.dart';
+
+Future<void> pumpApp(
+  WidgetTester tester, {
+  AppDatabase? database,
+  ChatModel? model,
+}) async {
+  // 组件测试里没有 path_provider，换成内存数据库。
+  database ??= AppDatabase(NativeDatabase.memory());
   addTearDown(database.close);
   // appRouter 是全局的，上一个测试停在哪页，下一个测试就从哪页开始。
   appRouter.go('/');
   await tester.pumpWidget(
     ProviderScope(
-      // 组件测试里没有 path_provider，换成内存数据库。
-      overrides: [databaseProvider.overrideWithValue(database)],
+      overrides: [
+        databaseProvider.overrideWithValue(database),
+        if (model != null)
+          modelCatalogProvider.overrideWithValue(FakeCatalog(database, model)),
+      ],
       child: const AndrentApp(),
     ),
   );
@@ -53,6 +67,49 @@ void main() {
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.text('先添加服务商和模型'), findsOneWidget);
     expect(find.text('添加服务商'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('聊天：流式显示思考和回复，生成完能重新生成', (tester) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    await tester.runAsync(() => addDefaultModel(database));
+    final model = StreamModel();
+    await pumpApp(tester, database: database, model: model);
+    await tester.pump();
+    expect(find.text('flash'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '你好');
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('你好'), findsOneWidget);
+    expect(find.byTooltip('停止'), findsOneWidget);
+
+    model.reply.add(const ChatDelta(reasoning: '想一想'));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('思考中…'), findsOneWidget);
+
+    model.reply.add(const ChatDelta(content: '这是**粗体**'));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('已思考'), findsOneWidget);
+    expect(find.textContaining('粗体', findRichText: true), findsWidgets);
+
+    await model.reply.close();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byTooltip('重新生成'), findsOneWidget);
+    expect(find.byTooltip('发送'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('深色模式下 Markdown 用的 material_ui 主题也是深色', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    await pumpApp(tester);
+    await tester.pump();
+
+    final context = tester.element(find.byType(ChatPage));
+    expect(mui.Theme.of(context).colorScheme.brightness, Brightness.dark);
     await unmountApp(tester);
   });
 }

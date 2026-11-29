@@ -26,17 +26,20 @@ class ModelCatalog {
     await _storage.delete(key: _keyName(providerId));
   }
 
+  Future<ChatModel> chatModel(ResolvedModel resolved) async =>
+      OpenAiCompatibleClient(
+        baseUrl: resolved.provider.baseUrl,
+        apiKey: await apiKey(resolved.provider.id),
+        model: resolved.model.modelId,
+      );
+
   /// 默认模型的客户端。
   Future<ChatModel> defaultChatModel() async {
     final resolved = await _db.defaultModel();
     if (resolved == null) {
       throw StateError('还没有默认模型，先到设置里添加服务商和模型');
     }
-    return OpenAiCompatibleClient(
-      baseUrl: resolved.provider.baseUrl,
-      apiKey: await apiKey(resolved.provider.id),
-      model: resolved.model.modelId,
-    );
+    return chatModel(resolved);
   }
 
   static String _keyName(int providerId) => 'provider.$providerId.apiKey';

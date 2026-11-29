@@ -41,6 +41,44 @@ class AppSettings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+/// 聊天会话。M2 第三部分加会话列表。
+class Conversations extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// 默认取第一条消息的开头。
+  TextColumn get title => text()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
+enum MessageRole { user, assistant }
+
+enum MessageStatus {
+  /// 正在生成。生成中的内容只在内存里（ChatController），结束时才写进数据库。
+  streaming,
+  done,
+
+  /// 用户点了停止，保留已经生成的部分。
+  stopped,
+  error,
+}
+
+class Messages extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get conversationId =>
+      integer().references(Conversations, #id, onDelete: KeyAction.cascade)();
+  TextColumn get role => textEnum<MessageRole>()();
+  TextColumn get content => text().withDefault(const Constant(''))();
+
+  /// 思考内容，只显示，不回传给模型。
+  TextColumn get reasoning => text().withDefault(const Constant(''))();
+  TextColumn get status => textEnum<MessageStatus>()();
+  TextColumn get error => text().nullable()();
+
+  /// 生成这条回复的模型 ID，用户消息为空。
+  TextColumn get model => text().nullable()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+}
+
 /// 一个能直接用的模型：模型本身加上它所属的服务商。
 class ResolvedModel {
   const ResolvedModel(this.provider, this.model);
@@ -51,18 +89,38 @@ class ResolvedModel {
 
 const _defaultModelKey = 'defaultModelId';
 
-@DriftDatabase(tables: [ModelProviders, ProviderModels, AppSettings])
+@DriftDatabase(
+  tables: [
+    ModelProviders,
+    ProviderModels,
+    AppSettings,
+    Conversations,
+    Messages,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'andrent'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    // SQLite 默认不执行外键约束，不打开的话删服务商时不会连带删掉它的模型。
-    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(conversations);
+        await m.createTable(messages);
+      }
+    },
+    beforeOpen: (_) async {
+      // SQLite 默认不执行外键约束，不打开的话删服务商时不会连带删掉它的模型。
+      await customStatement('PRAGMA foreign_keys = ON');
+      // 上次生成到一半时进程被杀，那条回复就停在 streaming 了。
+      await (update(messages)
+            ..where((t) => t.status.equalsValue(MessageStatus.streaming)))
+          .write(const MessagesCompanion(status: Value(MessageStatus.stopped)));
+    },
   );
 
   Stream<List<ModelProvider>> watchProviders() => (select(
@@ -99,7 +157,7 @@ class AppDatabase extends _$AppDatabase {
   /// 所有服务商的所有模型，选默认模型时用。
   Stream<List<ResolvedModel>> watchAllModels() => _resolved().watch();
 
-  /// 添加模型，已经有的跳过。还没有默认模型时，把第一个设为默认。
+  /// 添加模型，已经有的跳过。还没有默认模型（或原来的默认模型已被删掉）时，把第一个设为默认。
   Future<void> addModels(int providerId, List<String> modelIds) =>
       transaction(() async {
         await batch((b) {
@@ -111,7 +169,7 @@ class AppDatabase extends _$AppDatabase {
               ),
           ], mode: InsertMode.insertOrIgnore);
         });
-        if (await _defaultModelId() != null || modelIds.isEmpty) return;
+        if (await defaultModel() != null || modelIds.isEmpty) return;
         final first =
             await (select(providerModels)..where(
                   (t) =>
@@ -136,36 +194,65 @@ class AppDatabase extends _$AppDatabase {
       );
 
   /// 默认模型；没选过，或者选的模型已经被删掉时为 null。
-  Stream<ResolvedModel?> watchDefaultModel() => watchSetting(_defaultModelKey)
-      .asyncMap(
-        (value) => value == null
-            ? null
-            : _resolved(int.tryParse(value)).getSingleOrNull(),
-      );
+  Stream<ResolvedModel?> watchDefaultModel() =>
+      _resolved(defaultOnly: true).watchSingleOrNull();
 
-  Future<ResolvedModel?> defaultModel() => watchDefaultModel().first;
+  Future<ResolvedModel?> defaultModel() =>
+      _resolved(defaultOnly: true).getSingleOrNull();
 
-  Stream<String?> watchSetting(String key) =>
-      (select(appSettings)..where((t) => t.key.equals(key)))
-          .map((row) => row.value)
-          .watchSingleOrNull();
+  Future<int> createConversation(String title) =>
+      into(conversations).insert(ConversationsCompanion.insert(title: title));
 
-  Future<int?> _defaultModelId() async =>
-      int.tryParse(await watchSetting(_defaultModelKey).first ?? '');
+  /// 最后一条消息所在的会话。按消息 id 而不是时间排：时间只精确到秒。
+  Future<int?> latestConversationId() =>
+      (selectOnly(messages)
+            ..addColumns([messages.conversationId])
+            ..orderBy([OrderingTerm.desc(messages.id)])
+            ..limit(1))
+          .map((row) => row.read(messages.conversationId))
+          .getSingleOrNull();
 
-  /// 模型连同服务商；给了 [modelId] 就只查那一个。
-  Selectable<ResolvedModel> _resolved([int? modelId]) {
+  Stream<List<Message>> watchMessages(int conversationId) =>
+      _messages(conversationId).watch();
+
+  Future<List<Message>> messagesOf(int conversationId) =>
+      _messages(conversationId).get();
+
+  Future<Message> addMessage(MessagesCompanion message) =>
+      into(messages).insertReturning(message);
+
+  Future<void> saveMessage(Message message) =>
+      update(messages).replace(message);
+
+  Future<void> deleteMessage(int id) =>
+      (delete(messages)..where((t) => t.id.equals(id))).go();
+
+  SimpleSelectStatement<$MessagesTable, Message> _messages(
+    int conversationId,
+  ) => select(messages)
+    ..where((t) => t.conversationId.equals(conversationId))
+    ..orderBy([(t) => OrderingTerm(expression: t.id)]);
+
+  /// 模型连同服务商；[defaultOnly] 时只查默认模型。
+  Selectable<ResolvedModel> _resolved({bool defaultOnly = false}) {
     final query =
         select(providerModels).join([
           innerJoin(
             modelProviders,
             modelProviders.id.equalsExp(providerModels.providerId),
           ),
+          // 默认模型的 id 在设置表里。要用连接而不是先读设置再查模型：drift 只在
+          // 查询涉及的表变化时重新查询，这样改默认模型、删模型、删服务商都会触发。
+          if (defaultOnly)
+            innerJoin(
+              appSettings,
+              appSettings.key.equals(_defaultModelKey) &
+                  appSettings.value.equalsExp(providerModels.id.cast<String>()),
+            ),
         ])..orderBy([
           OrderingTerm(expression: modelProviders.id),
           OrderingTerm(expression: providerModels.modelId),
         ]);
-    if (modelId != null) query.where(providerModels.id.equals(modelId));
     return query.map(
       (row) => ResolvedModel(
         row.readTable(modelProviders),

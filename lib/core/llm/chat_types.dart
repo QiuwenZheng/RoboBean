@@ -136,6 +136,17 @@ class ChatUsage {
   );
 }
 
+/// 流式响应里的一小段增量。
+class ChatDelta {
+  const ChatDelta({this.content = '', this.reasoning = '', this.usage});
+
+  final String content;
+  final String reasoning;
+
+  /// 只在最后一段里有（请求时带了 `stream_options.include_usage`）。
+  final ChatUsage? usage;
+}
+
 class ChatResponse {
   const ChatResponse({
     required this.message,
@@ -160,8 +171,9 @@ class LlmException implements Exception {
       statusCode == null ? message : 'HTTP $statusCode：$message';
 }
 
-/// 能进行一次对话补全的模型。Agent 只依赖这个接口，测试里可以换成假的实现。
+/// 能进行对话补全的模型。Agent 和聊天只依赖这个接口，测试里可以换成假的实现。
 abstract interface class ChatModel {
+  /// 一次性返回完整回复，Agent 用。
   /// [requireTool] 为 true 时要求模型必须调用一个工具。
   /// [cancel] 完成时放弃这次请求。
   Future<ChatResponse> chat(
@@ -170,6 +182,9 @@ abstract interface class ChatModel {
     bool requireTool = false,
     Future<void>? cancel,
   });
+
+  /// 流式返回回复，聊天用。取消订阅就会中断请求。
+  Stream<ChatDelta> stream(List<ChatMessage> messages);
 }
 
 /// 组装 `/chat/completions` 的请求体。
@@ -211,17 +226,48 @@ ChatResponse parseChatResponse(Map<String, dynamic> json) {
       toolCalls: toolCalls,
     ),
     finishReason: choice['finish_reason'] as String?,
-    usage: ChatUsage(
-      promptTokens: (usage?['prompt_tokens'] as num?)?.toInt() ?? 0,
-      completionTokens: (usage?['completion_tokens'] as num?)?.toInt() ?? 0,
-      // DeepSeek 用 prompt_cache_hit_tokens，OpenAI 用 prompt_tokens_details.cached_tokens。
-      cachedPromptTokens:
-          ((usage?['prompt_cache_hit_tokens'] ??
-                      (usage?['prompt_tokens_details']
-                          as Map?)?['cached_tokens'])
-                  as num?)
-              ?.toInt() ??
-          0,
-    ),
+    usage: usage == null ? const ChatUsage() : _parseUsage(usage),
   );
 }
+
+/// 解析流式响应（SSE）：每个事件是一行 `data: {json}`，最后一行是 `data: [DONE]`。
+/// 空行、`: keep-alive` 这样的注释行跳过。没读到 `[DONE]` 连接就关了（网络断开、
+/// 代理超时），说明回复不完整，抛出 [LlmException]。
+Stream<ChatDelta> parseChatStream(Stream<List<int>> bytes) async* {
+  // 用 bind 而不是 transform：dio 给的是 Stream<Uint8List>，transform 在运行时会类型不匹配。
+  final lines = const LineSplitter().bind(utf8.decoder.bind(bytes));
+  await for (final line in lines) {
+    if (!line.startsWith('data:')) continue;
+    final data = line.substring(5).trim();
+    if (data == '[DONE]') return;
+    final json = jsonDecode(data) as Map<String, dynamic>;
+    // 有的服务在流中途出错时发一个 error 事件。
+    final error = json['error'];
+    if (error != null) {
+      throw LlmException('${error is Map ? error['message'] : error}');
+    }
+    final choices = json['choices'] as List? ?? const [];
+    final delta = choices.isEmpty
+        ? null
+        : (choices.first as Map<String, dynamic>)['delta'] as Map?;
+    final usage = json['usage'] as Map<String, dynamic>?;
+    yield ChatDelta(
+      content: delta?['content'] as String? ?? '',
+      reasoning: delta?['reasoning_content'] as String? ?? '',
+      usage: usage == null ? null : _parseUsage(usage),
+    );
+  }
+  throw const LlmException('连接中断，回复不完整');
+}
+
+ChatUsage _parseUsage(Map<String, dynamic> usage) => ChatUsage(
+  promptTokens: (usage['prompt_tokens'] as num?)?.toInt() ?? 0,
+  completionTokens: (usage['completion_tokens'] as num?)?.toInt() ?? 0,
+  // DeepSeek 用 prompt_cache_hit_tokens，OpenAI 用 prompt_tokens_details.cached_tokens。
+  cachedPromptTokens:
+      ((usage['prompt_cache_hit_tokens'] ??
+                  (usage['prompt_tokens_details'] as Map?)?['cached_tokens'])
+              as num?)
+          ?.toInt() ??
+      0,
+);

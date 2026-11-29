@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart' as mui;
 
 import '../core/platform/automation.dart';
 import '../features/debug/pending_script.dart';
@@ -56,14 +57,28 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
       routerConfig: appRouter,
+      // gpt_markdown 用的是从 Flutter 里拆出去的 material_ui 包，它的 Theme 和
+      // flutter/material 的不是同一个类，读不到上面的主题，会退回浅色默认主题，
+      // 深色模式下公式成了黑字。这里给它一份同样配色的主题。
+      builder: (context, child) => mui.Theme(
+        data: mui.ThemeData(
+          colorScheme: mui.ColorScheme.fromSeed(
+            seedColor: _seedColor,
+            brightness: Theme.of(context).brightness,
+          ),
+        ),
+        child: child!,
+      ),
     );
   }
 }
 
+const _seedColor = Colors.teal;
+
 ThemeData _buildTheme(Brightness brightness) {
   return ThemeData(
     colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.teal,
+      seedColor: _seedColor,
       brightness: brightness,
     ),
   );

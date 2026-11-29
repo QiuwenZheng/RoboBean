@@ -1,6 +1,6 @@
 # Andrent 设计文档
 
-> 状态：草案 v0.2，已按 M1 真机实测修订 ｜ 更新：2026-11-28 ｜ 配套：[工程计划](plan.md)
+> 状态：草案 v0.2，已按 M1 真机实测修订 ｜ 更新：2026-11-29 ｜ 配套：[工程计划](plan.md)
 
 Andrent 是一个 Android 端的 AI Agent 客户端。用户在聊天界面里用自然语言下达任务，由大模型规划，再通过系统能力和无障碍服务自动操作手机。同时支持联网搜索、MCP、Skills 和知识库。
 
@@ -279,16 +279,19 @@ M1 还没有 `ToolRegistry`：手机子 Agent 的工具直接定义在 `lib/core
 ### 8.1 统一接口
 
 ```dart
-abstract class LlmProvider {
-  Stream<LlmEvent> chat(LlmRequest request, {CancelToken? cancel});
-  Future<List<RemoteModel>> listModels();
+abstract interface class ChatModel {
+  Future<ChatResponse> chat(List<ChatMessage> messages,
+      {List<ToolSpec> tools, bool requireTool, Future<void>? cancel});
+  Stream<ChatDelta> stream(List<ChatMessage> messages);
 }
 ```
 
-- `LlmEvent`：`TextDelta`、`ReasoningDelta`、`ToolCall`、`Usage`、`Done`、`Error`
-- 消息：角色 + 内容片段（文本、图片）+ 工具调用 + 工具结果
+定义在 `lib/core/llm/chat_types.dart`，目前的实现只有 `OpenAiCompatibleClient`，Anthropic、Gemini 原生协议以后实现同一个接口。
 
-这是 M2 要做的流式接口。M1 用的是非流式的 `ChatModel`（`lib/core/llm/chat_types.dart`）和它的实现 `OpenAiCompatibleClient`。
+- `chat` 一次返回完整回复（包括工具调用），手机子 Agent 用。
+- `stream` 按 SSE 流式返回 `ChatDelta`（正文、思考、用量），聊天用。请求带 `stream_options.include_usage`，最后一段里有用量。取消订阅就立刻中断 HTTP 请求（没用 `async*`：它要等走到下一个 `yield` 才结束，等响应头时会一直挂着）。没读到 `[DONE]` 连接就关了，按出错处理，已收到的内容保留。流式请求出错时，错误响应体也是流，要先读出来才能拿到服务商的错误信息（例如余额不足）。
+- 流式还不支持工具调用，M3 主 Agent 用到时再加。
+- 消息：角色 + 内容片段（文本、图片）+ 工具调用 + 工具结果
 
 ### 8.2 模型能力配置
 
@@ -314,6 +317,14 @@ abstract class LlmProvider {
 
 1. OpenAI 兼容：DeepSeek，以及通义、智谱、Kimi、OpenRouter、局域网里的 Ollama 等任何兼容服务
 2. 后期：Anthropic Messages、Gemini 原生协议
+
+### 8.4 聊天
+
+- 回复生成时先插一条状态为 `streaming` 的空消息；生成中的内容只放在内存里（`ChatController`），每 50 毫秒刷新一次界面，结束（完成、停止、出错）时才写进数据库。进程在生成中被杀，下次打开数据库时这条消息改为 `stopped`。
+- 发给模型的历史：用户消息，加上有内容的回复。停止的回复带上已生成的部分，出错的回复不带，思考内容不回传。
+- 重新生成：删掉最后一条回复，用当前的默认模型重新请求。同一时间只生成一条。
+- 新会话在发第一条消息时才建，标题取第一行的前 30 个字。启动时打开最近的会话。
+- Markdown 用 `gpt_markdown`：代码高亮、表格、LaTeX 都内置，打开了 `useDollarSignsForLatex`（模型常用 `$...$` 写公式）。它用的是从 Flutter 里拆出去的 `material_ui` 包，这个包的 `Theme` 和 `flutter/material` 的不是同一个类，读不到 App 的主题，会退回浅色默认主题。实测深色模式下公式成了黑字，所以 App 在 `MaterialApp.builder` 里给它一份同样配色的 `material_ui` 主题。
 
 ## 9. 安全
 
@@ -351,15 +362,15 @@ abstract class LlmProvider {
 
 ## 10. 数据存储
 
-drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，以后加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。
+drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 2 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表（真机上从第 1 版升级实测正常）。
 
 | 表 | 主要字段 | 状态 |
 |---|---|---|
 | `model_providers` | id、name、type（目前只有 `openai`）、baseUrl | M2 已建。API Key 不进数据库，存在加密存储里，键名 `provider.<id>.apiKey` |
 | `provider_models` | id、providerId、modelId、vision | M2 已建。同一服务商下 modelId 不重复；删除服务商时连带删除（要打开 SQLite 的外键约束） |
-| `app_settings` | key、value | M2 已建。目前只存默认模型 `defaultModelId`；第一个加进来的模型自动成为默认 |
-| `conversations` | id、title、modelId、createdAt、updatedAt | M2 第二部分 |
-| `messages` | id、conversationId、role、content、reasoning、status、createdAt | M2 第二部分 |
+| `app_settings` | key、value | M2 已建。目前只存默认模型 `defaultModelId`；还没有默认模型（或原来的已被删掉）时，加进来的第一个模型自动成为默认。界面监听默认模型时连同设置表、模型表、服务商表一起查，删模型、删服务商后会立刻变成"未选择" |
+| `conversations` | id、title、createdAt | M2 已建。没有 updatedAt：会话的先后按最后一条消息的 id 排，drift 默认把时间存到秒，同一秒里的先后分不出来。会话不绑定模型，一律用默认模型 |
+| `messages` | id、conversationId、role（user/assistant）、content、reasoning、status（streaming/done/stopped/error）、error、model、createdAt | M2 已建。model 记下生成这条回复的模型 ID；删除会话时连带删除 |
 | `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary | M3 |
 | `agent_steps` | id、runId、index、action(JSON)、risk、result、screenChanged、uiTreePath、screenshotPath、modelOutput、durationMs | M3 |
 
@@ -430,7 +441,7 @@ T1–T5 还要在"强制视觉模式"（每一步都附截图）下各跑一遍�
 ## 14. 开放问题
 
 - 没有节点的区域（照片网格、视频画面）怎么点：不让模型估坐标（5.3），候选是网格编号或直接读系统数据，等真有任务需要时再做
-- Markdown 渲染库：M2 评估（官方 `flutter_markdown` 已停止维护）
+- Flutter 的 Material 库正在拆成独立的 `material_ui` 包。App 目前还用 `flutter/material`，只给 `gpt_markdown` 补了一份 `material_ui` 主题（8.4）；等 go_router 等依赖也迁过去后再整体迁移
 - 向量库：M7 评估
 - 是否加入语音输入：未定
 - 开关和单选框的标签常在兄弟节点上（如"自动切换"旁边的开关只显示成 `开关 开 (id: switch_widget)`）：T2 实测模型都能对上，暂不在采集时补标签
@@ -454,6 +465,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Debu
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 - `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。模型配置在调试页的"模型"卡片里填写，API Key 存在手机的加密存储里。
 - 下发前先确认手机已解锁（`adb shell dumpsys window | grep isKeyguardShowing`），锁屏时 Agent 会直接停下。
+- 不要用 `adb shell input` 点界面、打字来做验证：测试机同时是日常用机，前台随时会变，实测点击落到了聊天软件的输入框里；而且 `input text` 的英文会被中文输入法当成拼音，打出来是乱码。界面上的验证交给用户。
 
 ## 16. M1 模型实测
 

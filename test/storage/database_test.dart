@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:andrent/core/storage/database.dart';
+import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,9 +37,15 @@ void main() {
       baseUrl: 'https://api.deepseek.com',
     );
     await database.addModels(id, ['deepseek-flash']);
+    // 界面上监听着的默认模型也要跟着变成空，不能还显示已删掉的模型。
+    final watched = expectLater(
+      database.watchDefaultModel().map((m) => m?.model.modelId),
+      emitsInOrder(['deepseek-flash', null]),
+    );
 
     await database.deleteProvider(id);
 
+    await watched;
     expect(await database.watchAllModels().first, isEmpty);
     expect(await database.defaultModel(), isNull);
   });
@@ -79,4 +88,45 @@ void main() {
     expect(providers.single.name, 'DeepSeek 官方');
     expect(providers.single.baseUrl, 'https://api.deepseek.com/v1');
   });
+
+  test('最近的会话是最后一条消息所在的会话', () async {
+    expect(await database.latestConversationId(), isNull);
+    final first = await database.createConversation('一');
+    final second = await database.createConversation('二');
+    await database.addMessage(userMessage(second, '你好'));
+    await database.addMessage(userMessage(first, '在吗'));
+
+    expect(await database.latestConversationId(), first);
+  });
+
+  test('重新打开数据库时，生成到一半的回复改为已停止', () async {
+    // setUp 里的内存数据库还开着，这里再开两个是有意的。
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final file = File(
+      '${(await Directory.systemTemp.createTemp('andrent')).path}/db.sqlite',
+    );
+    final before = AppDatabase(NativeDatabase(file));
+    final conversation = await before.createConversation('t');
+    await before.addMessage(
+      MessagesCompanion.insert(
+        conversationId: conversation,
+        role: MessageRole.assistant,
+        status: MessageStatus.streaming,
+      ),
+    );
+    await before.close();
+
+    final after = AppDatabase(NativeDatabase(file));
+    addTearDown(after.close);
+    final messages = await after.messagesOf(conversation);
+    expect(messages.single.status, MessageStatus.stopped);
+  });
 }
+
+MessagesCompanion userMessage(int conversationId, String content) =>
+    MessagesCompanion.insert(
+      conversationId: conversationId,
+      role: MessageRole.user,
+      content: Value(content),
+      status: MessageStatus.done,
+    );
