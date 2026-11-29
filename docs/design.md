@@ -351,16 +351,19 @@ abstract class LlmProvider {
 
 ## 10. 数据存储
 
-drift 表：
+drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，以后加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。
 
-| 表 | 主要字段 |
-|---|---|
-| `providers` | id、type、name、baseUrl、enabled（Key 不进数据库，只存引用） |
-| `models` | id、providerId、modelId、displayName、capabilities(JSON) |
-| `conversations` | id、title、modelId、systemPrompt、createdAt、updatedAt |
-| `messages` | id、conversationId、role、parts(JSON)、toolCalls(JSON)、status、createdAt |
-| `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary |
-| `agent_steps` | id、runId、index、action(JSON)、risk、result、screenChanged、uiTreePath、screenshotPath、modelOutput、durationMs |
+| 表 | 主要字段 | 状态 |
+|---|---|---|
+| `model_providers` | id、name、type（目前只有 `openai`）、baseUrl | M2 已建。API Key 不进数据库，存在加密存储里，键名 `provider.<id>.apiKey` |
+| `provider_models` | id、providerId、modelId、vision | M2 已建。同一服务商下 modelId 不重复；删除服务商时连带删除（要打开 SQLite 的外键约束） |
+| `app_settings` | key、value | M2 已建。目前只存默认模型 `defaultModelId`；第一个加进来的模型自动成为默认 |
+| `conversations` | id、title、modelId、createdAt、updatedAt | M2 第二部分 |
+| `messages` | id、conversationId、role、content、reasoning、status、createdAt | M2 第二部分 |
+| `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary | M3 |
+| `agent_steps` | id、runId、index、action(JSON)、risk、result、screenChanged、uiTreePath、screenshotPath、modelOutput、durationMs | M3 |
+
+模型能力目前只存 `vision` 一项（8.2 的其他字段用到时再加）。
 
 截图和 UI 树存成文件：`files/runs/<runId>/step_<n>.jpg|json`。默认保留最近 50 次任务或 7 天，可在设置里调整。
 

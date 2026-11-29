@@ -7,11 +7,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
-import '../../core/llm/chat_types.dart';
-import '../../core/llm/model_settings.dart';
-import '../../core/llm/openai_compatible_client.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/llm/model_catalog.dart';
 import '../../core/platform/automation.dart';
-import 'model_settings_card.dart';
+import '../../core/storage/database.dart';
 import 'pending_script.dart';
 import 'running_script.dart';
 import 'script.dart';
@@ -54,14 +54,14 @@ class _DebugPageState extends ConsumerState<DebugPage> {
 
   /// 存在字段里：一次运行可能比这个页面活得久，而页面销毁后就不能再用 `ref` 了。
   late final Automation _automation;
-  late final ModelSettingsStore _settingsStore;
+  late final ModelCatalog _catalog;
   late final RunningScript _running;
 
   @override
   void initState() {
     super.initState();
     _automation = ref.read(automationProvider);
-    _settingsStore = ref.read(modelSettingsStoreProvider);
+    _catalog = ref.read(modelCatalogProvider);
     _running = ref.read(runningScriptProvider.notifier);
     _logFileReady = _openLogFile();
     _lifecycle = AppLifecycleListener(onResume: _refreshStatus);
@@ -130,7 +130,11 @@ class _DebugPageState extends ConsumerState<DebugPage> {
       _log('已有任务在运行，先停止它再开始新的');
       return;
     }
-    final runner = ScriptRunner(_automation, _log, createModel: _createModel);
+    final runner = ScriptRunner(
+      _automation,
+      _log,
+      createModel: _catalog.defaultChatModel,
+    );
     _running.set(runner);
     try {
       await _logFileReady;
@@ -145,18 +149,6 @@ class _DebugPageState extends ConsumerState<DebugPage> {
       _running.set(null);
     }
     if (mounted) await _refreshStatus();
-  }
-
-  Future<ChatModel> _createModel() async {
-    final settings = await _settingsStore.load();
-    if (!settings.isComplete) {
-      throw StateError('先在"模型"里填好 Base URL、API Key 和模型 ID 并保存');
-    }
-    return OpenAiCompatibleClient(
-      baseUrl: settings.baseUrl,
-      apiKey: settings.apiKey,
-      model: settings.model,
-    );
   }
 
   void _runTask() {
@@ -186,7 +178,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
             },
           ),
           const SizedBox(height: 16),
-          ModelSettingsCard(store: _settingsStore),
+          _ModelTile(ref.watch(defaultModelProvider).value),
           const SizedBox(height: 16),
           Text('任务', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
@@ -380,6 +372,29 @@ class _StatusCard extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// agent 和 ask 命令用的模型，就是设置里的默认模型。
+class _ModelTile extends StatelessWidget {
+  const _ModelTile(this.model);
+
+  final ResolvedModel? model;
+
+  @override
+  Widget build(BuildContext context) {
+    final model = this.model;
+    return Card(
+      child: ListTile(
+        leading: const Icon(Icons.smart_toy_outlined),
+        title: Text('模型：${model?.model.modelId ?? '未选择'}'),
+        subtitle: Text(model?.provider.name ?? '到设置里添加服务商和模型'),
+        trailing: TextButton(
+          onPressed: () => context.push('/settings'),
+          child: const Text('设置'),
         ),
       ),
     );

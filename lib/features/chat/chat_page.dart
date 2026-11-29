@@ -16,6 +16,11 @@ class ChatPage extends StatelessWidget {
             icon: const Icon(Icons.bug_report_outlined),
             onPressed: () => context.push('/debug'),
           ),
+          IconButton(
+            tooltip: '设置',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: () => context.push('/settings'),
+          ),
         ],
       ),
       body: const Center(child: Text('聊天界面将在 M2 实现')),

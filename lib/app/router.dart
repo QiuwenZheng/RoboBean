@@ -2,6 +2,8 @@ import 'package:go_router/go_router.dart';
 
 import '../features/chat/chat_page.dart';
 import '../features/debug/debug_page.dart';
+import '../features/settings/provider_page.dart';
+import '../features/settings/settings_page.dart';
 
 final appRouter = GoRouter(
   routes: [
@@ -10,6 +12,19 @@ final appRouter = GoRouter(
       builder: (context, state) => const ChatPage(),
       routes: [
         GoRoute(path: 'debug', builder: (context, state) => const DebugPage()),
+        GoRoute(
+          path: 'settings',
+          builder: (context, state) => const SettingsPage(),
+          routes: [
+            // id 为 new 时新建。
+            GoRoute(
+              path: 'provider/:id',
+              builder: (context, state) => ProviderPage(
+                providerId: int.tryParse(state.pathParameters['id']!),
+              ),
+            ),
+          ],
+        ),
       ],
     ),
   ],
