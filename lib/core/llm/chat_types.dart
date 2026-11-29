@@ -22,7 +22,7 @@ class UserMessage extends ChatMessage {
 
   final String content;
 
-  /// JPEG 图片（截图），按 OpenAI 的多段内容格式和文字一起发送，模型要支持图片输入。
+  /// PNG 图片（截图），按 OpenAI 的多段内容格式和文字一起发送，模型要支持图片输入。
   final List<Uint8List> images;
 
   @override
@@ -37,7 +37,7 @@ class UserMessage extends ChatMessage {
               {
                 'type': 'image_url',
                 'image_url': {
-                  'url': 'data:image/jpeg;base64,${base64Encode(image)}',
+                  'url': 'data:image/png;base64,${base64Encode(image)}',
                 },
               },
           ],

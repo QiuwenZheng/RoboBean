@@ -132,7 +132,7 @@ class ScriptRunner {
       case CommandKind.observe:
         _log(formatObservation(await _observe()));
       case CommandKind.screenshot:
-        await _screenshot(int.tryParse(argument ?? '') ?? 1280);
+        await _screenshot();
       case CommandKind.apps:
         for (final app in await _host.listLaunchableApps()) {
           _log('  ${app.label}  ${app.packageName}');
@@ -194,8 +194,8 @@ class ScriptRunner {
   }
 
   /// 截图存进 App 私有目录，用 adb 取出来看：
-  /// `adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.jpg > shot.jpg`
-  Future<Screenshot?> _screenshot(int maxEdge) async {
+  /// `adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.png > shot.png`
+  Future<Screenshot?> _screenshot() async {
     // 先等界面稳定再读屏：原生层按最近一次观察画框，那次观察可能早已过时（比如上一轮脚本最后停在桌面），
     // 而 adb 刚把 App 调到前台时开屏动画还没放完（实测）。
     await _settleAndObserve();
@@ -203,21 +203,21 @@ class ScriptRunner {
     final watch = Stopwatch()..start();
     final Screenshot shot;
     try {
-      shot = await _host.screenshot(maxEdge);
+      shot = await _host.screenshot();
     } on PlatformException catch (e) {
       // 只记日志不中断脚本，方便连着截几张测系统的最短截图间隔。
       _log('  ✖ ${e.message}');
       return null;
     }
     final milliseconds = watch.elapsedMilliseconds;
-    final name = 'screenshot-${++_screenshots}.jpg';
+    final name = 'screenshot-${++_screenshots}.png';
     final directory = await getApplicationDocumentsDirectory();
-    await File('${directory.path}/$name').writeAsBytes(shot.jpeg);
+    await File('${directory.path}/$name').writeAsBytes(shot.png);
     final marks = shot.observationId == null
         ? '没有标注'
         : '编号来自观察 #${shot.observationId}';
     _log(
-      '  截图 ${shot.width}×${shot.height} · ${shot.jpeg.length ~/ 1024} KB'
+      '  截图 ${shot.width}×${shot.height} · ${shot.png.length ~/ 1024} KB'
       ' · $milliseconds ms · $marks → app_flutter/$name',
     );
     return shot;
@@ -226,13 +226,13 @@ class ScriptRunner {
   /// 只把截图和问题发给模型，不带 UI 树，看它能不能看懂截图、认出编号。
   Future<void> _ask(String question) async {
     final model = await _model();
-    final shot = await _screenshot(1280);
+    final shot = await _screenshot();
     // 截图期间可能按了停止：截图本身没法打断，但不能再去请求模型。
     if (shot == null || _cancelled) return;
     final watch = Stopwatch()..start();
     final response = await _unlessCancelled(
       model.chat([
-        UserMessage(question, images: [shot.jpeg]),
+        UserMessage(question, images: [shot.png]),
       ], cancel: _stop.future),
     );
     if (response == null) return;

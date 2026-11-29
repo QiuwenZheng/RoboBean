@@ -720,8 +720,12 @@ data class AppInfo (
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class Screenshot (
-  val jpeg: ByteArray,
-  /** 缩放后的图片尺寸，单位是像素。 */
+  /**
+   * 原尺寸 PNG（无损）。客户端不缩放也不有损压缩：服务商会按模型自己的规则处理图片，
+   * 客户端再缩一遍等于缩两次，JPEG 还会让小字和编号变糊。
+   */
+  val png: ByteArray,
+  /** 图片尺寸，就是屏幕分辨率，单位是像素。 */
   val width: Long,
   val height: Long,
   /** 编号来自哪一次观察；还没读过屏幕、没有标注时为 null。 */
@@ -730,16 +734,16 @@ data class Screenshot (
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): Screenshot {
-      val jpeg = pigeonVar_list[0] as ByteArray
+      val png = pigeonVar_list[0] as ByteArray
       val width = pigeonVar_list[1] as Long
       val height = pigeonVar_list[2] as Long
       val observationId = pigeonVar_list[3] as Long?
-      return Screenshot(jpeg, width, height, observationId)
+      return Screenshot(png, width, height, observationId)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
-      jpeg,
+      png,
       width,
       height,
       observationId,
@@ -753,19 +757,19 @@ data class Screenshot (
       return true
     }
     val other = other as Screenshot
-    return AutomationApiPigeonUtils.deepEquals(this.jpeg, other.jpeg) && AutomationApiPigeonUtils.deepEquals(this.width, other.width) && AutomationApiPigeonUtils.deepEquals(this.height, other.height) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId)
+    return AutomationApiPigeonUtils.deepEquals(this.png, other.png) && AutomationApiPigeonUtils.deepEquals(this.width, other.width) && AutomationApiPigeonUtils.deepEquals(this.height, other.height) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.jpeg)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.png)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.width)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.height)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.observationId)
     return result
   }
   override fun toString(): String {
-    return "Screenshot(jpeg=${jpeg.contentToString()}, width=$width, height=$height, observationId=$observationId)"
+    return "Screenshot(png=${png.contentToString()}, width=$width, height=$height, observationId=$observationId)"
   }
 }
 private open class AutomationApiPigeonCodec : StandardMessageCodec() {
@@ -886,8 +890,8 @@ interface AutomationHostApi {
    * 如果先超过了 [timeoutMs]，返回 false。
    */
   suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean
-  /** 截图，按最近一次观察给可交互元素画框、标编号，长边缩到 [maxEdge] 以内。 */
-  suspend fun screenshot(maxEdge: Long): Screenshot
+  /** 截全屏原尺寸，按最近一次观察给可交互元素画框、标编号。 */
+  suspend fun screenshot(): Screenshot
   fun listLaunchableApps(): List<AppInfo>
   fun launchApp(packageName: String): Boolean
   fun startForegroundRun(title: String)
@@ -1038,12 +1042,10 @@ interface AutomationHostApi {
       run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.screenshot$separatedMessageChannelSuffix", codec)
         if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val maxEdgeArg = args[0] as Long
+          channel.setMessageHandler { _, reply ->
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.screenshot(maxEdgeArg))
+                listOf(api.screenshot())
               } catch (exception: Throwable) {
                 AutomationApiPigeonUtils.wrapError(exception)
               }

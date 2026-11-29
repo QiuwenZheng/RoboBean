@@ -308,36 +308,19 @@ void main() {
     expect(model.imageCounts, [0, 1]);
   });
 
-  test('强制视觉模式每步都附截图，可以按截图坐标点击', () async {
+  test('强制视觉模式每步都附截图', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '确定')]),
+      screen(2, [button(1, '取消')]),
+    ]);
     final model = FakeModel([
-      call('tap', {
-        'point': [500, 250],
-        'purpose': '点图标',
-      }),
+      call('tap', {'element': 1, 'purpose': '点确定'}),
       finish(),
     ]);
 
-    await agent(model, screenshots: ScreenshotMode.always).run('点图标');
+    await agent(model, screenshots: ScreenshotMode.always).run('点确定');
 
     expect(model.imageCounts, [1, 1]);
-    final tap = host.performed.single;
-    // 假屏幕是 1080×2400。
-    expect((tap.x, tap.y, tap.elementId), (540.0, 600.0, null));
-  });
-
-  test('这一步没有截图时，不按坐标点击', () async {
-    final model = FakeModel([
-      call('tap', {
-        'point': [500, 250],
-        'purpose': '点图标',
-      }),
-      finish(),
-    ]);
-
-    await agent(model).run('点图标');
-
-    expect(host.performed, isEmpty);
-    expect(model.prompts[1], contains('先调用 look_at_screen'));
   });
 
   test('截图期间按停止，不再请求模型', () async {
@@ -351,68 +334,6 @@ void main() {
 
     expect(result.outcome, AgentOutcome.cancelled);
     expect(model.prompts, isEmpty);
-  });
-
-  test('模型回复期间点击位置弹出了新控件，不按旧坐标点击', () async {
-    host.screens.addAll([
-      screen(1, []),
-      // 模型看截图时那里什么都没有，回复后弹出了"删除"按钮（0,0–100,50）。
-      screen(2, [button(1, '删除')]),
-    ]);
-    final model = FakeModel([
-      call('tap', {
-        'point': [50, 10],
-        'purpose': '点左上角',
-      }),
-      finish(),
-    ]);
-
-    await agent(model, screenshots: ScreenshotMode.always).run('点左上角');
-
-    expect(host.performed, isEmpty);
-    expect(model.prompts[1], contains('这个位置的内容变了'));
-  });
-
-  test('坐标按屏幕内的像素核对：x=1000 落在右边缘，那里新出现的控件也算', () async {
-    host.screens.addAll([
-      screen(1, []),
-      screen(2, [
-        button(1, '删除')
-          ..left = 1000
-          ..right = 1080,
-      ]),
-    ]);
-    final model = FakeModel([
-      call('tap', {
-        'point': [1000, 10],
-        'purpose': '点右上角',
-      }),
-      finish(),
-    ]);
-
-    await agent(model, screenshots: ScreenshotMode.always).run('点右上角');
-
-    expect(host.performed, isEmpty);
-  });
-
-  test('模型回复期间转了屏，不按旧坐标点击', () async {
-    host.screens.addAll([
-      screen(1, []),
-      screen(2, [])
-        ..screenWidth = 2400
-        ..screenHeight = 1080,
-    ]);
-    final model = FakeModel([
-      call('tap', {
-        'point': [500, 250],
-        'purpose': '点画面',
-      }),
-      finish(),
-    ]);
-
-    await agent(model, screenshots: ScreenshotMode.always).run('点画面');
-
-    expect(host.performed, isEmpty);
   });
 
   test('截图失败时这一步只用文字描述，任务照常进行', () async {

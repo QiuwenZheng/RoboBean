@@ -15,8 +15,6 @@ import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -28,8 +26,6 @@ import kotlinx.coroutines.withContext
  */
 class ScreenCapturer(private val service: AgentAccessibilityService) {
     companion object {
-        private const val JPEG_QUALITY = 80
-
         /** 相邻的框用不同颜色，挤在一起时也分得清。都是能衬白字的深色。 */
         private val COLORS = intArrayOf(
             0xFFE53935.toInt(), 0xFF1E88E5.toInt(), 0xFF43A047.toInt(), 0xFF8E24AA.toInt(),
@@ -37,27 +33,22 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
         )
     }
 
-    suspend fun capture(maxEdge: Int): Screenshot {
+    /** 原尺寸截图，画好框和编号后存成 PNG。不缩放、不有损压缩，图片怎么缩交给模型服务商。 */
+    suspend fun capture(): Screenshot {
         val snapshot = service.collector.latest
         val result = takeScreenshot()
-        // 系统给的是显存里的硬件位图，不能在上面画，所以复制一份普通位图。
-        val full = result.hardwareBuffer.use { buffer ->
+        // 系统给的是显存里的硬件位图，不能在上面画，所以复制一份可修改的普通位图。
+        val image = result.hardwareBuffer.use { buffer ->
             val hardware = Bitmap.wrapHardwareBuffer(buffer, result.colorSpace)
                 ?: throw FlutterError("screenshot_failed", "截图无法转换成位图")
-            hardware.copy(Bitmap.Config.ARGB_8888, false).also { hardware.recycle() }
+            hardware.copy(Bitmap.Config.ARGB_8888, true).also { hardware.recycle() }
         }
-        val scale = min(1f, maxEdge.toFloat() / max(full.width, full.height))
-        val width = (full.width * scale).roundToInt()
-        val height = (full.height * scale).roundToInt()
-        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(image)
-        canvas.drawBitmap(full, null, RectF(0f, 0f, width.toFloat(), height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
-        if (snapshot != null) mark(canvas, snapshot.elements, scale, max(width, height))
-        val jpeg = ByteArrayOutputStream().use { out ->
-            image.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+        if (snapshot != null) mark(Canvas(image), snapshot.elements, max(image.width, image.height))
+        val png = ByteArrayOutputStream().use { out ->
+            image.compress(Bitmap.CompressFormat.PNG, 100, out)
             out.toByteArray()
         }
-        return Screenshot(jpeg, width.toLong(), height.toLong(), snapshot?.observationId)
+        return Screenshot(png, image.width.toLong(), image.height.toLong(), snapshot?.observationId)
     }
 
     /** 截取整个屏幕，期间临时隐藏悬浮条。悬浮条只能在主线程操作。 */
@@ -94,10 +85,10 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
     }
 
     /** 只给可交互元素画框：滚动区域常常占满大半个屏幕，框上去只会挡住内容。 */
-    private fun mark(canvas: Canvas, elements: List<UiElement>, scale: Float, longEdge: Int) {
+    private fun mark(canvas: Canvas, elements: List<UiElement>, longEdge: Int) {
         val marks = elements
             .filter { it.clickable || it.longClickable || it.editable || it.checkable }
-            .map { it to RectF(it.left * scale, it.top * scale, it.right * scale, it.bottom * scale) }
+            .map { it to RectF(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
         val stroke = Paint().apply {
             style = Paint.Style.STROKE
             strokeWidth = max(2f, longEdge / 500f)

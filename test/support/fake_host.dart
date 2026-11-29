@@ -69,11 +69,11 @@ class FakeHost extends AutomationHostApi {
   }
 
   @override
-  Future<Screenshot> screenshot(int maxEdge) {
+  Future<Screenshot> screenshot() {
     calls.add('screenshot');
     return onScreenshot?.call() ??
         Future.value(
-          Screenshot(jpeg: Uint8List(1), width: 540, height: 1200, observationId: 1),
+          Screenshot(png: Uint8List(1), width: 1080, height: 2400, observationId: 1),
         );
   }
 

@@ -53,7 +53,7 @@ void main() {
       {'type': 'text', 'text': '看图'},
       {
         'type': 'image_url',
-        'image_url': {'url': 'data:image/jpeg;base64,AQID'},
+        'image_url': {'url': 'data:image/png;base64,AQID'},
       },
     ]);
     expect(const UserMessage('u').toJson(), {'role': 'user', 'content': 'u'});

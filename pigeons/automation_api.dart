@@ -203,15 +203,17 @@ class AppInfo {
 /// 一张截图，可交互元素上画了框和编号（设计文档 5.3）。
 class Screenshot {
   Screenshot({
-    required this.jpeg,
+    required this.png,
     required this.width,
     required this.height,
     this.observationId,
   });
 
-  Uint8List jpeg;
+  /// 原尺寸 PNG（无损）。客户端不缩放也不有损压缩：服务商会按模型自己的规则处理图片，
+  /// 客户端再缩一遍等于缩两次，JPEG 还会让小字和编号变糊。
+  Uint8List png;
 
-  /// 缩放后的图片尺寸，单位是像素。
+  /// 图片尺寸，就是屏幕分辨率，单位是像素。
   int width;
   int height;
 
@@ -241,9 +243,9 @@ abstract class AutomationHostApi {
   @async
   bool waitForIdle(int quietMs, int timeoutMs);
 
-  /// 截图，按最近一次观察给可交互元素画框、标编号，长边缩到 [maxEdge] 以内。
+  /// 截全屏原尺寸，按最近一次观察给可交互元素画框、标编号。
   @async
-  Screenshot screenshot(int maxEdge);
+  Screenshot screenshot();
 
   List<AppInfo> listLaunchableApps();
 

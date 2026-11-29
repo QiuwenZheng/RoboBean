@@ -758,15 +758,17 @@ class AppInfo {
 /// 一张截图，可交互元素上画了框和编号（设计文档 5.3）。
 class Screenshot {
   Screenshot({
-    required this.jpeg,
+    required this.png,
     required this.width,
     required this.height,
     this.observationId,
   });
 
-  Uint8List jpeg;
+  /// 原尺寸 PNG（无损）。客户端不缩放也不有损压缩：服务商会按模型自己的规则处理图片，
+  /// 客户端再缩一遍等于缩两次，JPEG 还会让小字和编号变糊。
+  Uint8List png;
 
-  /// 缩放后的图片尺寸，单位是像素。
+  /// 图片尺寸，就是屏幕分辨率，单位是像素。
   int width;
 
   int height;
@@ -775,7 +777,7 @@ class Screenshot {
   int? observationId;
 
   List<Object?> _toList() {
-    return <Object?>[jpeg, width, height, observationId];
+    return <Object?>[png, width, height, observationId];
   }
 
   Object encode() {
@@ -785,7 +787,7 @@ class Screenshot {
   static Screenshot decode(Object result) {
     result as List<Object?>;
     return Screenshot(
-      jpeg: result[0]! as Uint8List,
+      png: result[0]! as Uint8List,
       width: result[1]! as int,
       height: result[2]! as int,
       observationId: result[3] as int?,
@@ -801,7 +803,7 @@ class Screenshot {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(jpeg, other.jpeg) &&
+    return _deepEquals(png, other.png) &&
         _deepEquals(width, other.width) &&
         _deepEquals(height, other.height) &&
         _deepEquals(observationId, other.observationId);
@@ -813,7 +815,7 @@ class Screenshot {
 
   @override
   String toString() {
-    return 'Screenshot(jpeg: $jpeg, width: $width, height: $height, observationId: $observationId)';
+    return 'Screenshot(png: $png, width: $width, height: $height, observationId: $observationId)';
   }
 }
 
@@ -1044,8 +1046,8 @@ class AutomationHostApi {
     return pigeonVar_replyValue! as bool;
   }
 
-  /// 截图，按最近一次观察给可交互元素画框、标编号，长边缩到 [maxEdge] 以内。
-  Future<Screenshot> screenshot(int maxEdge) async {
+  /// 截全屏原尺寸，按最近一次观察给可交互元素画框、标编号。
+  Future<Screenshot> screenshot() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.andrent.AutomationHostApi.screenshot$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1053,9 +1055,7 @@ class AutomationHostApi {
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[maxEdge],
-    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
