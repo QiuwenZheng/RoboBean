@@ -93,6 +93,8 @@ void main() {
 
     expect((await database.messagesOf(a)).map((m) => m.content), ['这是什么', '']);
     expect(await database.messagesOf(b), isEmpty);
+    // 发完不把用户拉回 A。
+    expect(await container.read(currentConversationProvider.future), b);
   });
 
   test('存图片失败时抛出异常，之后还能接着发', () async {

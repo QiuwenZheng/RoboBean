@@ -36,6 +36,9 @@ class ChatController extends Notifier<Message?> {
   /// 插入生成中的回复前要先存图片、写数据库，这段时间界面上还没显示停止按钮。
   var _busy = false;
 
+  /// 这时发送会被忽略，界面就不清空输入框。
+  bool get busy => _busy;
+
   /// 准备阶段（读 API Key 和图片）点了停止。这时还没有请求可以取消，准备完就不发了。
   var _stopRequested = false;
 
@@ -71,11 +74,14 @@ class ChatController extends Notifier<Message?> {
           status: MessageStatus.done,
         ),
       );
+      // 新对话要切到刚建的会话；用户已经切到别的会话就留在那里。
+      if (ref.read(currentConversationProvider).value == current) {
+        ref.read(currentConversationProvider.notifier).open(conversationId);
+      }
     } catch (_) {
       _busy = false;
       rethrow;
     }
-    ref.read(currentConversationProvider.notifier).open(conversationId);
     await _reply(conversationId);
   }
 
