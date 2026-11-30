@@ -156,7 +156,9 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     if (goal.isEmpty) return;
     // 直接构造命令，不经过脚本解析：任务里可能有分号或换行。
     _run(
-      commands: [ScriptCommand(CommandKind.agent, 'agent $goal', argument: goal)],
+      commands: [
+        ScriptCommand(CommandKind.agent, 'agent $goal', argument: goal),
+      ],
     );
   }
 

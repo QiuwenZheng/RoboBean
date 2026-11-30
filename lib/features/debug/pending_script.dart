@@ -8,4 +8,6 @@ class PendingScript extends Notifier<String?> {
   void set(String? script) => state = script;
 }
 
-final pendingScriptProvider = NotifierProvider<PendingScript, String?>(PendingScript.new);
+final pendingScriptProvider = NotifierProvider<PendingScript, String?>(
+  PendingScript.new,
+);

@@ -18,7 +18,13 @@ observe''');
       CommandKind.wait,
       CommandKind.observe,
     ]);
-    expect(commands.map((c) => c.argument), ['com.android.settings', '显示和亮度', 'down 3', null, null]);
+    expect(commands.map((c) => c.argument), [
+      'com.android.settings',
+      '显示和亮度',
+      'down 3',
+      null,
+      null,
+    ]);
   });
 
   test('command names are case-insensitive', () {
@@ -28,8 +34,14 @@ observe''');
   test('rejects unknown commands, missing and non-numeric arguments', () {
     expect(() => parseScript('click 3'), throwsA(isA<ScriptParseException>()));
     expect(() => parseScript('tap'), throwsA(isA<ScriptParseException>()));
-    expect(() => parseScript('sleep soon'), throwsA(isA<ScriptParseException>()));
-    expect(() => parseScript('vision maybe'), throwsA(isA<ScriptParseException>()));
+    expect(
+      () => parseScript('sleep soon'),
+      throwsA(isA<ScriptParseException>()),
+    );
+    expect(
+      () => parseScript('vision maybe'),
+      throwsA(isA<ScriptParseException>()),
+    );
     expect(parseScript('vision auto').single.kind, CommandKind.vision);
   });
 }

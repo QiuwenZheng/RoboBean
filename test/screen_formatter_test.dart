@@ -72,17 +72,33 @@ Observation observation(
 
 void main() {
   test('formats a single window with roles, states and nesting', () {
-    final text = formatObservation(observation(
-      [WindowSummary(index: 0, packageName: 'com.android.settings', title: '显示和亮度', active: true)],
-      [
-        element(1, 'button', text: '返回', clickable: true),
-        element(2, 'switch', text: '深色模式', clickable: true, checkable: true),
-        element(3, 'item', text: '亮度', clickable: true),
-        element(4, 'slider', parentId: 3, rangeCurrent: 45, rangeMin: 0, rangeMax: 100),
-        element(5, 'edit', hint: '搜索设置', editable: true, focused: true),
-        element(6, 'button', viewId: 'more', clickable: true),
-      ],
-    ));
+    final text = formatObservation(
+      observation(
+        [
+          WindowSummary(
+            index: 0,
+            packageName: 'com.android.settings',
+            title: '显示和亮度',
+            active: true,
+          ),
+        ],
+        [
+          element(1, 'button', text: '返回', clickable: true),
+          element(2, 'switch', text: '深色模式', clickable: true, checkable: true),
+          element(3, 'item', text: '亮度', clickable: true),
+          element(
+            4,
+            'slider',
+            parentId: 3,
+            rangeCurrent: 45,
+            rangeMin: 0,
+            rangeMax: 100,
+          ),
+          element(5, 'edit', hint: '搜索设置', editable: true, focused: true),
+          element(6, 'button', viewId: 'more', clickable: true),
+        ],
+      ),
+    );
 
     expect(text, '''
 app: com.android.settings
@@ -97,17 +113,36 @@ app: com.android.settings
   });
 
   test('marks windows when several are visible', () {
-    final text = formatObservation(observation(
-      [
-        WindowSummary(index: 0, packageName: 'com.android.permissioncontroller', title: '权限请求', active: true),
-        WindowSummary(index: 1, packageName: 'tv.danmaku.bili', active: false),
-      ],
-      [
-        element(1, 'button', text: '允许', clickable: true),
-        element(2, 'edit', windowIndex: 1, password: true, editable: true),
-        element(3, 'item', windowIndex: 1, text: '首页', description: '首页标签', clickable: true, enabled: false),
-      ],
-    ));
+    final text = formatObservation(
+      observation(
+        [
+          WindowSummary(
+            index: 0,
+            packageName: 'com.android.permissioncontroller',
+            title: '权限请求',
+            active: true,
+          ),
+          WindowSummary(
+            index: 1,
+            packageName: 'tv.danmaku.bili',
+            active: false,
+          ),
+        ],
+        [
+          element(1, 'button', text: '允许', clickable: true),
+          element(2, 'edit', windowIndex: 1, password: true, editable: true),
+          element(
+            3,
+            'item',
+            windowIndex: 1,
+            text: '首页',
+            description: '首页标签',
+            clickable: true,
+            enabled: false,
+          ),
+        ],
+      ),
+    );
 
     expect(text, '''
 app: com.android.permissioncontroller
@@ -122,7 +157,13 @@ app: com.android.permissioncontroller
   test('锁屏时在开头标出来', () {
     final text = formatObservation(
       observation(
-        [WindowSummary(index: 0, packageName: 'com.android.systemui', active: true)],
+        [
+          WindowSummary(
+            index: 0,
+            packageName: 'com.android.systemui',
+            active: true,
+          ),
+        ],
         [],
         locked: true,
       ),
@@ -131,10 +172,11 @@ app: com.android.permissioncontroller
   });
 
   test('says so when nothing was read', () {
-    final text = formatObservation(observation(
-      [WindowSummary(index: 0, packageName: 'com.example', active: true)],
-      [],
-    ));
+    final text = formatObservation(
+      observation([
+        WindowSummary(index: 0, packageName: 'com.example', active: true),
+      ], []),
+    );
     expect(text, 'app: com.example\n（没有读到任何元素）\n');
   });
 }

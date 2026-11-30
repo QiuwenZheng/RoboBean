@@ -111,13 +111,17 @@ List<ScriptCommand> parseScript(String script) {
     final argument = space < 0 ? null : line.substring(space + 1).trim();
     final kind = _kinds[name];
     if (kind == null) throw ScriptParseException(line, '未知命令 "$name"');
-    if (_needArgument.contains(kind) && (argument == null || argument.isEmpty)) {
+    if (_needArgument.contains(kind) &&
+        (argument == null || argument.isEmpty)) {
       throw ScriptParseException(line, '缺少参数');
     }
-    if (_needNumber.contains(kind) && argument != null && int.tryParse(argument) == null) {
+    if (_needNumber.contains(kind) &&
+        argument != null &&
+        int.tryParse(argument) == null) {
       throw ScriptParseException(line, '参数必须是整数');
     }
-    if (kind == CommandKind.vision && !const {'on', 'off', 'auto'}.contains(argument)) {
+    if (kind == CommandKind.vision &&
+        !const {'on', 'off', 'auto'}.contains(argument)) {
       throw ScriptParseException(line, '参数只能是 on、off 或 auto');
     }
     commands.add(ScriptCommand(kind, line, argument: argument));

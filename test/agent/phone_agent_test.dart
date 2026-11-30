@@ -344,8 +344,9 @@ void main() {
   });
 
   test('截图失败时这一步只用文字描述，任务照常进行', () async {
-    host.onScreenshot = () =>
-        Future.error(PlatformException(code: 'screenshot_failed', message: '截图失败'));
+    host.onScreenshot = () => Future.error(
+      PlatformException(code: 'screenshot_failed', message: '截图失败'),
+    );
     final model = FakeModel([finish()]);
 
     final result = await agent(

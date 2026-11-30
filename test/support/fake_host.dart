@@ -73,7 +73,12 @@ class FakeHost extends AutomationHostApi {
     calls.add('screenshot');
     return onScreenshot?.call() ??
         Future.value(
-          Screenshot(png: Uint8List(1), width: 1080, height: 2400, observationId: 1),
+          Screenshot(
+            png: Uint8List(1),
+            width: 1080,
+            height: 2400,
+            observationId: 1,
+          ),
         );
   }
 

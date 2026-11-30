@@ -350,7 +350,6 @@ class PhoneAgent {
     return null;
   }
 
-
   Future<String> _elementAction(ActionType type, Map<String, dynamic> args) {
     final id = _int(args['element']);
     if (id == null || !_hasElement(id)) {
@@ -554,7 +553,9 @@ class PhoneAgent {
     try {
       final shot = await _unlessCancelled(_host.screenshot());
       if (shot != null) {
-        _log('  附截图 ${shot.width}×${shot.height} · ${shot.png.length ~/ 1024} KB');
+        _log(
+          '  附截图 ${shot.width}×${shot.height} · ${shot.png.length ~/ 1024} KB',
+        );
       }
       return shot?.png;
     } on PlatformException catch (e) {
@@ -599,11 +600,7 @@ class PhoneAgent {
 /// Andrent 自己的包名：Agent 不应该操作它自己的界面。
 const andrentPackage = 'io.github.qiuwenzheng.andrent';
 
-const _methodLabels = {
-  'node': '控件动作',
-  'gesture': '手势',
-  'global': '系统按键',
-};
+const _methodLabels = {'node': '控件动作', 'gesture': '手势', 'global': '系统按键'};
 
 /// 按包名、名称完全一致、名称开头、名称包含的顺序找应用。
 AppInfo? matchApp(List<AppInfo> apps, String query) {

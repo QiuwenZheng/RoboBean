@@ -23,7 +23,10 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
   @override
   void initState() {
     super.initState();
-    _debugScripts = ref.read(automationProvider).debugScriptReady.listen((_) => _takeDebugScript());
+    _debugScripts = ref
+        .read(automationProvider)
+        .debugScriptReady
+        .listen((_) => _takeDebugScript());
     // 通过 adb 冷启动时，脚本在 Dart 能收到通知之前就已经存好了，所以启动后主动取一次。
     WidgetsBinding.instance.addPostFrameCallback((_) => _takeDebugScript());
   }
