@@ -120,8 +120,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       await controller.send(text, images: images);
     } catch (e) {
       // 存图片或写数据库失败，消息没发出去：草稿放回输入框，可以再发。
+      // 等待期间又输入了内容就接在后面，不覆盖。
       if (!mounted) return;
-      _input.text = text;
+      _input.text = [text, _input.text].where((s) => s.isNotEmpty).join('\n');
       setState(() => _pending.addAll(images));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppLocalizations.of(context).sendFailed('$e'))),

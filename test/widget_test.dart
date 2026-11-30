@@ -124,44 +124,32 @@ void main() {
     await unmountApp(tester);
   });
 
-  testWidgets('上一条还在存图片时点发送，草稿留在输入框', (tester) async {
+  testWidgets('上一条还在准备时的草稿不丢；没发出去时放回输入框并提示原因', (tester) async {
     final database = AppDatabase(NativeDatabase.memory());
     await tester.runAsync(() => addDefaultModel(database));
-    // 图片目录一直不就绪，第一条停在存图片这一步。
+    // 第一条停在等图片目录这一步，之后再让它失败。
+    final store = Completer<ImageStore>();
     await pumpApp(
       tester,
       database: database,
       model: StreamModel(),
-      imageStore: () => Completer<ImageStore>().future,
+      imageStore: () => store.future,
     );
     await tester.pump();
 
     await tester.enterText(find.byType(TextField), '第一条');
     await tester.tap(find.byTooltip('发送'));
     await tester.pump();
+    // 上一条还没处理完，这次发送被忽略，草稿留着。
     await tester.enterText(find.byType(TextField), '第二条');
     await tester.tap(find.byTooltip('发送'));
     await tester.pump();
     expect(find.widgetWithText(TextField, '第二条'), findsOneWidget);
-    await unmountApp(tester);
-  });
 
-  testWidgets('没发出去时草稿放回输入框，并提示原因', (tester) async {
-    final database = AppDatabase(NativeDatabase.memory());
-    await tester.runAsync(() => addDefaultModel(database));
-    await pumpApp(
-      tester,
-      database: database,
-      model: StreamModel(),
-      imageStore: () async => throw const FileSystemException('没有空间'),
-    );
-    await tester.pump();
-
-    await tester.enterText(find.byType(TextField), '你好');
-    await tester.tap(find.byTooltip('发送'));
+    store.completeError(const FileSystemException('没有空间'));
     await tester.pump();
     await tester.pump();
-    expect(find.widgetWithText(TextField, '你好'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '第一条\n第二条'), findsOneWidget);
     expect(
       find.textContaining('没发出去：FileSystemException: 没有空间'),
       findsOneWidget,
