@@ -428,11 +428,11 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
 - **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置。用 adb 安装的 debug 包没有遇到这个问题；从浏览器下载安装的情况还没验证。
 - **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化，并在任务管理器里把 Andrent 锁定。
 - **哪些情况会关掉无障碍**（实测）：
-  - 会关：强行停止（应用信息里的"强行停止"、`am force-stop`）、进程崩溃、在任务管理器里上滑清理、系统后台管理自动清理。后两种在 MagicOS 上其实也是强行停止，`adb shell dumpsys activity exit-info <包名>` 记录为 `USER REQUESTED / FORCE STOP`（来源 `iAwareF[SystemManagerSwipeUp]`、`iAwareF[SystemManager]`）；自动清理 10 天内发生了 4 次。没有锁定、没有放开后台时清理得很激进：M1 视觉实测期间，Andrent 退到后台 11 秒就被强行停止。批量跑调试脚本时改成每轮结束后把 Andrent 调回前台，这批测试里就没再被清理过。
-  - 不会关：覆盖安装（应用更新），服务几秒到几十秒后自动重连。
+  - 会关（系统处理强行停止时，会把这个包的服务从已开启列表里删掉）：强行停止（应用信息里的"强行停止"、`am force-stop`）、进程崩溃、在任务管理器里上滑清理、系统后台管理自动清理。后两种在 MagicOS 上其实也是强行停止，`adb shell dumpsys activity exit-info <包名>` 记录为 `USER REQUESTED / FORCE STOP`（来源 `iAwareF[SystemManagerSwipeUp]`、`iAwareF[SystemManager]`）；自动清理 10 天内发生了 4 次。没有锁定、没有放开后台时清理得很激进：M1 视觉实测期间，Andrent 退到后台 11 秒就被强行停止。批量跑调试脚本时改成每轮结束后把 Andrent 调回前台，这批测试里就没再被清理过。
+  - 覆盖安装（应用更新）不一定。原生 Android 更新应用时只是先解绑、装完再绑定，不改已开启列表（`AccessibilityManagerService` 的 `onPackageUpdateFinished`）；11-26 实测也是这样，装完 8 秒列表还在，约 5 秒重连。但 11-30 安装前服务开着，`adb install -r` 后 1 分钟内没重连，列表被清空，也没有留下退出记录，原因还没查清。所以装完都打开一次 App，让自动恢复把服务写回去。
   - 所以原生层绝不能崩：服务回调不抛未捕获的异常，系统能力失败只返回 false，前台服务的启停顺序见第 4 节。
 - **应对**：引导用户锁定任务卡片、放开后台限制；App 启动时检测服务状态，未开启就在聊天界面顶部提示（可以用 `ActivityManager.getHistoricalProcessExitReasons()` 告诉用户上次是被系统强行停止的）；再加上可选的自动恢复。
-- **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 打开时把被清理掉的服务写回已开启列表。只恢复被强行停止或崩溃带关的情况，用户在设置里主动关掉的不恢复，怎么区分见 `system/AccessibilityRestorer.kt` 开头的注释。实测两种情况都符合预期，授权在应用更新后仍然有效。
+- **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 打开时把被清理掉的服务写回已开启列表。只恢复被强行停止或崩溃带关的情况，用户在设置里主动关掉的不恢复，怎么区分见 `system/AccessibilityRestorer.kt` 开头的注释。实测两种情况都符合预期，授权在应用更新后仍然有效；覆盖安装后被清掉的服务，打开 App 约 2 秒就恢复了（11-30）。
 - **日志**：全局日志级别是 E（`persist.log.tag=E`），App 的普通日志进不了 logcat。调试页把日志另写一份到 App 私有目录（见第 15 节）；也可以用 `adb shell setprop log.tag.flutter V` 临时放开 flutter 标签，手机重启后失效。
 - **系统包名**：设置 `com.android.settings`、桌面 `com.hihonor.android.launcher`、时钟 `com.hihonor.deskclock`、图库 `com.hihonor.photos`。
 - **打开应用会停在上次的页面**：`open_app` 把应用原样调到前台，比如设置还停在上次的搜索结果页。Agent 每次打开应用后都要先观察，不能假设在首页。
