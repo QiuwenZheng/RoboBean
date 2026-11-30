@@ -210,10 +210,24 @@ class AppDatabase extends _$AppDatabase {
   Future<void> deleteModel(int id) =>
       (delete(providerModels)..where((t) => t.id.equals(id))).go();
 
-  Future<void> setDefaultModel(int modelId) => into(appSettings)
-      .insertOnConflictUpdate(
-        AppSettingsCompanion.insert(key: _defaultModelKey, value: '$modelId'),
+  Future<void> setDefaultModel(int modelId) =>
+      setSetting(_defaultModelKey, '$modelId');
+
+  Stream<String?> watchSetting(String key) =>
+      (select(appSettings)..where((t) => t.key.equals(key)))
+          .map((row) => row.value)
+          .watchSingleOrNull();
+
+  /// 写一项设置；[value] 为 null 时删掉这一项，回到默认。
+  Future<void> setSetting(String key, String? value) async {
+    if (value == null) {
+      await (delete(appSettings)..where((t) => t.key.equals(key))).go();
+    } else {
+      await into(appSettings).insertOnConflictUpdate(
+        AppSettingsCompanion.insert(key: key, value: value),
       );
+    }
+  }
 
   /// 默认模型；没选过，或者选的模型已经被删掉时为 null。
   Stream<ResolvedModel?> watchDefaultModel() =>

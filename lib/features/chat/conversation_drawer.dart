@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/storage/database.dart';
 import '../../core/storage/image_store.dart';
+import '../../l10n/app_localizations.dart';
 import 'chat_controller.dart';
 
 final _conversationsProvider = StreamProvider.autoDispose
@@ -41,19 +42,20 @@ class _ConversationDrawerState extends ConsumerState<ConversationDrawer> {
   }
 
   Future<void> _delete(Conversation conversation) async {
+    final l = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('删除「${conversation.title}」？'),
-        content: const Text('会话里的消息会一起删除，不能恢复。'),
+        title: Text(l.deleteConversationTitle(conversation.title)),
+        content: Text(l.deleteConversationBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: Text(l.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
+            child: Text(l.delete),
           ),
         ],
       ),
@@ -69,6 +71,7 @@ class _ConversationDrawerState extends ConsumerState<ConversationDrawer> {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final current = ref.watch(currentConversationProvider).value;
     final live = ref.watch(chatControllerProvider);
     // 正在生成回复的会话不能删：生成结束时还要把回复写回去。
@@ -86,10 +89,10 @@ class _ConversationDrawerState extends ConsumerState<ConversationDrawer> {
               padding: const EdgeInsets.all(12),
               child: TextField(
                 onChanged: (value) => setState(() => _keyword = value),
-                decoration: const InputDecoration(
-                  hintText: '搜索标题和消息',
-                  prefixIcon: Icon(Icons.search),
-                  border: OutlineInputBorder(),
+                decoration: InputDecoration(
+                  hintText: l.searchConversations,
+                  prefixIcon: const Icon(Icons.search),
+                  border: const OutlineInputBorder(),
                   isDense: true,
                 ),
               ),
@@ -97,7 +100,11 @@ class _ConversationDrawerState extends ConsumerState<ConversationDrawer> {
             Expanded(
               child: conversations.isEmpty
                   ? Center(
-                      child: Text(_keyword.trim().isEmpty ? '还没有会话' : '没有找到'),
+                      child: Text(
+                        _keyword.trim().isEmpty
+                            ? l.noConversations
+                            : l.noResults,
+                      ),
                     )
                   : ListView(
                       children: [
@@ -111,20 +118,20 @@ class _ConversationDrawerState extends ConsumerState<ConversationDrawer> {
                             selected: conversation.id == current,
                             onTap: () => _open(conversation.id),
                             trailing: PopupMenuButton<_Action>(
-                              tooltip: '更多',
+                              tooltip: l.more,
                               onSelected: (action) => switch (action) {
                                 _Action.rename => _rename(conversation),
                                 _Action.delete => _delete(conversation),
                               },
                               itemBuilder: (context) => [
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: _Action.rename,
-                                  child: Text('重命名'),
+                                  child: Text(l.rename),
                                 ),
                                 PopupMenuItem(
                                   value: _Action.delete,
                                   enabled: conversation.id != generating,
-                                  child: const Text('删除'),
+                                  child: Text(l.delete),
                                 ),
                               ],
                             ),
@@ -158,18 +165,21 @@ class _RenameDialogState extends State<_RenameDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('重命名'),
-    content: TextField(controller: _title, autofocus: true),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
-      ),
-      TextButton(
-        onPressed: () => Navigator.pop(context, _title.text),
-        child: const Text('保存'),
-      ),
-    ],
-  );
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l.rename),
+      content: TextField(controller: _title, autofocus: true),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(context, _title.text),
+          child: Text(l.save),
+        ),
+      ],
+    );
+  }
 }

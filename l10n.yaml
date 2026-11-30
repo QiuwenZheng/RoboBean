@@ -1,0 +1,7 @@
+# Flutter 国际化（gen-l10n）的配置：界面文字写在 lib/l10n 的 ARB 文件里，
+# 生成的 AppLocalizations 也放在那里。中文是模板，加新文字先写 app_zh.arb。
+arb-dir: lib/l10n
+template-arb-file: app_zh.arb
+output-localization-file: app_localizations.dart
+# 不生成可空的 of()，用的时候不用写感叹号。
+nullable-getter: false

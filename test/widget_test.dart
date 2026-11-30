@@ -23,7 +23,11 @@ Future<void> pumpApp(
   WidgetTester tester, {
   AppDatabase? database,
   ChatModel? model,
+  Locale systemLocale = const Locale('zh'),
 }) async {
+  // 测试环境的系统语言默认是英文，大多数测试按中文界面断言。
+  tester.platformDispatcher.localesTestValue = [systemLocale];
+  addTearDown(tester.platformDispatcher.clearLocalesTestValue);
   // 组件测试里没有 path_provider，换成内存数据库和临时的图片目录。
   database ??= AppDatabase(NativeDatabase.memory());
   addTearDown(database.close);
@@ -212,6 +216,39 @@ void main() {
     expect(inDrawer('周末计划'), findsNothing);
     expect(inDrawer('学 Flutter'), findsOneWidget);
     expect(inAppBar('Andrent'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('系统是英文时界面用英文；设置里改语言、主题立刻生效并存下来', (tester) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    await pumpApp(tester, database: database, systemLocale: const Locale('en'));
+    await tester.pump();
+    expect(
+      find.text('Add a provider and model in Settings first'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('中文'));
+    await tester.tap(find.text('中文'));
+    await tester.pumpAndSettle();
+    expect(find.text('外观'), findsOneWidget);
+
+    await tester.tap(find.text('深色'));
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(SettingsPage));
+    expect(Theme.of(context).brightness, Brightness.dark);
+    Future<List<String?>> saved() async => [
+      await database.watchSetting('locale').first,
+      await database.watchSetting('themeMode').first,
+    ];
+    expect(await tester.runAsync(saved), ['zh', 'dark']);
+
+    // 选回跟随系统时删掉这一项。两个"跟随系统"里第一个是主题的。
+    await tester.tap(find.text('跟随系统').first);
+    await tester.pumpAndSettle();
+    expect(await tester.runAsync(saved), ['zh', null]);
     await unmountApp(tester);
   });
 

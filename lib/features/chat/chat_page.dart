@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
 import '../../core/storage/image_store.dart';
+import '../../l10n/app_localizations.dart';
 import 'chat_controller.dart';
 import 'conversation_drawer.dart';
 
@@ -67,6 +68,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   }
 
   Future<void> _pickImages() async {
+    final l = AppLocalizations.of(context);
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       builder: (context) => SafeArea(
@@ -75,12 +77,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           children: [
             ListTile(
               leading: const Icon(Icons.photo_camera_outlined),
-              title: const Text('拍照'),
+              title: Text(l.takePhoto),
               onTap: () => Navigator.pop(context, ImageSource.camera),
             ),
             ListTile(
               leading: const Icon(Icons.photo_library_outlined),
-              title: const Text('从相册选'),
+              title: Text(l.pickFromGallery),
               onTap: () => Navigator.pop(context, ImageSource.gallery),
             ),
           ],
@@ -118,6 +120,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final conversationId = ref.watch(currentConversationProvider).value;
     final model = ref.watch(defaultModelProvider);
     final live = ref.watch(chatControllerProvider);
@@ -137,7 +140,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         title: Text(title ?? 'Andrent'),
         actions: [
           IconButton(
-            tooltip: '新对话',
+            tooltip: l.newChat,
             icon: const Icon(Icons.add_comment_outlined),
             onPressed: conversationId == null
                 ? null
@@ -145,12 +148,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       ref.read(currentConversationProvider.notifier).open(null),
           ),
           IconButton(
-            tooltip: '调试',
+            tooltip: l.debug,
             icon: const Icon(Icons.bug_report_outlined),
             onPressed: () => context.push('/debug'),
           ),
           IconButton(
-            tooltip: '设置',
+            tooltip: l.settings,
             icon: const Icon(Icons.settings_outlined),
             onPressed: () => context.push('/settings'),
           ),
@@ -214,10 +217,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     required bool busy,
   }) {
     final controller = ref.read(chatControllerProvider.notifier);
+    final l = AppLocalizations.of(context);
     return Row(
       children: [
         IconButton(
-          tooltip: vision ? '添加图片' : '默认模型不能看图',
+          tooltip: vision ? l.addImage : l.modelCannotSeeImages,
           icon: const Icon(Icons.add_photo_alternate_outlined),
           onPressed: vision ? _pickImages : null,
         ),
@@ -227,9 +231,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             enabled: model.value != null,
             minLines: 1,
             maxLines: 6,
-            decoration: const InputDecoration(
-              hintText: '发消息',
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              hintText: l.messageHint,
+              border: const OutlineInputBorder(),
               isDense: true,
             ),
           ),
@@ -237,12 +241,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         const SizedBox(width: 8),
         busy
             ? IconButton.filledTonal(
-                tooltip: '停止',
+                tooltip: l.stop,
                 icon: const Icon(Icons.stop),
                 onPressed: controller.stop,
               )
             : IconButton.filled(
-                tooltip: '发送',
+                tooltip: l.send,
                 icon: const Icon(Icons.arrow_upward),
                 onPressed: model.value == null ? null : _send,
               ),
@@ -259,16 +263,17 @@ class _EmptyHint extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = AppLocalizations.of(context);
     return Center(
       child: switch (model) {
         AsyncData(value: null) => Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('先到设置里添加服务商和模型'),
+            Text(l.addProviderInSettings),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () => context.push('/settings'),
-              child: const Text('去设置'),
+              child: Text(l.goToSettings),
             ),
           ],
         ),
@@ -415,6 +420,7 @@ class _AssistantMessage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l = AppLocalizations.of(context);
     final streaming = message.status == MessageStatus.streaming;
     final muted = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.outline,
@@ -448,14 +454,14 @@ class _AssistantMessage extends StatelessWidget {
                 Text(
                   [
                     message.model,
-                    if (message.status == MessageStatus.stopped) '已停止',
+                    if (message.status == MessageStatus.stopped) l.stopped,
                   ].join(' · '),
                   style: muted,
                 ),
                 const Spacer(),
                 if (message.content.isNotEmpty)
                   IconButton(
-                    tooltip: '复制',
+                    tooltip: l.copy,
                     iconSize: 18,
                     icon: const Icon(Icons.copy_outlined),
                     onPressed: () =>
@@ -463,7 +469,7 @@ class _AssistantMessage extends StatelessWidget {
                   ),
                 if (onRegenerate != null)
                   IconButton(
-                    tooltip: '重新生成',
+                    tooltip: l.regenerate,
                     iconSize: 18,
                     icon: const Icon(Icons.refresh),
                     onPressed: onRegenerate,
@@ -508,7 +514,12 @@ class _ReasoningState extends State<_Reasoning> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(widget.thinking ? '思考中…' : '已思考', style: style),
+                Text(
+                  widget.thinking
+                      ? AppLocalizations.of(context).thinking
+                      : AppLocalizations.of(context).thought,
+                  style: style,
+                ),
                 Icon(
                   _expanded ? Icons.expand_less : Icons.expand_more,
                   size: 18,

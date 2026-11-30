@@ -13,11 +13,14 @@ dependencies:
   drift_flutter: ^0.3.1
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
   flutter_riverpod: ^3.4.3
   flutter_secure_storage: ^11.2.0
   go_router: ^18.1.2
   gpt_markdown: ^1.4.1
   image_picker: ^1.2.4
+  intl: any
   material_ui: ^1.9.0
   path_provider: ^2.1.6
 
@@ -31,3 +34,5 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # 按 l10n.yaml 从 lib/l10n 里的 ARB 文件生成 AppLocalizations（flutter pub get 时自动生成）。
+  generate: true

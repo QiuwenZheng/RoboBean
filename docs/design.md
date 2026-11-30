@@ -332,6 +332,13 @@ abstract interface class ChatModel {
   - 消息里的图片点开全屏看，可以双指缩放。
 - Markdown 用 `gpt_markdown`：代码高亮、表格、LaTeX 都内置，打开了 `useDollarSignsForLatex`（模型常用 `$...$` 写公式）。它用的是从 Flutter 里拆出去的 `material_ui` 包，这个包的 `Theme` 和 `flutter/material` 的不是同一个类，读不到 App 的主题，会退回浅色默认主题。实测深色模式下公式成了黑字，所以 App 在 `MaterialApp.builder` 里给它一份同样配色的 `material_ui` 主题。
 
+### 8.5 主题和语言
+
+- 设置页"外观"里选主题（跟随系统、浅色、深色）和语言（跟随系统、中文、English），存在设置表里，改了立刻生效。选回"跟随系统"时删掉这一项。语言选项用各自的文字写（"中文""English"），不跟着界面语言翻译。
+- 界面文字用 Flutter 官方的 gen-l10n：写在 `lib/l10n` 的 ARB 文件里，中文 `app_zh.arb` 是模板，加新文字先写它再补 `app_en.arb`。`flutter pub get` 时按 `l10n.yaml` 生成 `app_localizations*.dart`，和 drift 生成的代码一样提交进仓库，不手改。
+- 支持中文和英文。跟随系统时，系统语言既不是中文也不是英文就用英文。Flutter 自带控件的文字（文本选择菜单、返回按钮的提示等）也一起切换，之前一直是英文。
+- 暂时不翻译的：调试页和脚本说明（开发用）；Agent 的提示词（给模型看的）；写进数据库的文字，比如只发图片时的会话标题"图片"、没有默认模型时记在回复上的出错信息。
+
 ## 9. 安全
 
 ### 9.1 风险分级
@@ -374,7 +381,7 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
 |---|---|---|
 | `model_providers` | id、name、type（目前只有 `openai`）、baseUrl | M2 已建。API Key 不进数据库，存在加密存储里，键名 `provider.<id>.apiKey` |
 | `provider_models` | id、providerId、modelId、vision | M2 已建。同一服务商下 modelId 不重复；删除服务商时连带删除（要打开 SQLite 的外键约束） |
-| `app_settings` | key、value | M2 已建。目前只存默认模型 `defaultModelId`；还没有默认模型（或原来的已被删掉）时，加进来的第一个模型自动成为默认。界面监听默认模型时连同设置表、模型表、服务商表一起查，删模型、删服务商后会立刻变成"未选择" |
+| `app_settings` | key、value | M2 已建。存默认模型 `defaultModelId`、主题 `themeMode`（light/dark）、语言 `locale`（zh/en），后两项跟随系统时不存（8.5）。还没有默认模型（或原来的已被删掉）时，加进来的第一个模型自动成为默认。界面监听默认模型时连同设置表、模型表、服务商表一起查，删模型、删服务商后会立刻变成"未选择" |
 | `conversations` | id、title、createdAt | M2 已建。没有 updatedAt：会话的先后按最后一条消息的 id 排，drift 默认把时间存到秒，同一秒里的先后分不出来。会话不绑定模型，一律用默认模型。删除会话时消息连带删除 |
 | `messages` | id、conversationId、role（user/assistant）、content、reasoning、status（streaming/done/stopped/error）、error、model、createdAt、images | M2 已建。model 记下生成这条回复的模型 ID；images 是图片文件名的 JSON 列表，图片文件存在 App 私有目录的 `images/` 下（`ImageStore`）；删除会话时消息连带删除，图片文件由删除会话的地方一起删 |
 | `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary | M3 |

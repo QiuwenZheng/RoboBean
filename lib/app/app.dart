@@ -8,6 +8,8 @@ import 'package:material_ui/material_ui.dart' as mui;
 
 import '../core/platform/automation.dart';
 import '../features/debug/pending_script.dart';
+import '../l10n/app_localizations.dart';
+import 'appearance.dart';
 import 'router.dart';
 
 class AndrentApp extends ConsumerStatefulWidget {
@@ -59,6 +61,12 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
       title: 'Andrent',
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
+      themeMode: ref.watch(themeModeProvider).value ?? ThemeMode.system,
+      // null 时跟随系统语言；系统语言不是中文也不是英文时用英文（supportedLocales 的第一个）。
+      locale: ref.watch(localeProvider).value,
+      // 除了 App 自己的文字，还带上 Flutter 自带控件（文本选择菜单、返回按钮提示等）的中英文。
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: appRouter,
       // gpt_markdown 用的是从 Flutter 里拆出去的 material_ui 包，它的 Theme 和
       // flutter/material 的不是同一个类，读不到上面的主题，会退回浅色默认主题，

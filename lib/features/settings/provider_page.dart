@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/llm/openai_compatible_client.dart';
 import '../../core/storage/database.dart';
+import '../../l10n/app_localizations.dart';
 
 final _modelsProvider = StreamProvider.family<List<ProviderModel>, int>(
   (ref, providerId) => ref.watch(databaseProvider).watchModels(providerId),
@@ -29,6 +30,7 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
   var _busy = false;
 
   AppDatabase get _database => ref.read(databaseProvider);
+  AppLocalizations get _l => AppLocalizations.of(context);
   ModelCatalog get _catalog => ref.read(modelCatalogProvider);
 
   @override
@@ -60,7 +62,7 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
   /// 保存，返回服务商 id；名称或地址没填时返回 null。
   Future<int?> _save() async {
     if (_name.text.trim().isEmpty || _baseUrl.text.trim().isEmpty) {
-      _show('名称和 Base URL 都要填');
+      _show(_l.nameAndBaseUrlRequired);
       return null;
     }
     final id = await _database.saveProvider(
@@ -85,7 +87,7 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
         apiKey: _apiKey.text,
       );
     } on Exception catch (e) {
-      _show('获取模型列表失败：$e');
+      _show(_l.fetchModelsFailed('$e'));
       return;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -96,7 +98,7 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
     final candidates = remote.where((m) => !added.contains(m)).toList();
     if (!mounted) return;
     if (candidates.isEmpty) {
-      _show('服务商的模型都已经加进来了');
+      _show(_l.allModelsAdded);
       return;
     }
     final picked = await showDialog<List<String>>(
@@ -114,16 +116,16 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('删除 ${_name.text}？'),
-        content: const Text('它的模型和 API Key 会一起删除。'),
+        title: Text(_l.deleteProviderTitle(_name.text)),
+        content: Text(_l.deleteProviderBody),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('取消'),
+            child: Text(_l.cancel),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('删除'),
+            child: Text(_l.delete),
           ),
         ],
       ),
@@ -145,11 +147,11 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
     final models = id == null ? null : ref.watch(_modelsProvider(id)).value;
     return Scaffold(
       appBar: AppBar(
-        title: Text(id == null ? '添加服务商' : '服务商'),
+        title: Text(id == null ? _l.addProvider : _l.provider),
         actions: [
           if (id != null)
             IconButton(
-              tooltip: '删除',
+              tooltip: _l.delete,
               icon: const Icon(Icons.delete_outline),
               onPressed: _delete,
             ),
@@ -160,18 +162,18 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
         children: [
           TextField(
             controller: _name,
-            decoration: const InputDecoration(
-              labelText: '名称',
-              hintText: '例如 DeepSeek',
+            decoration: InputDecoration(
+              labelText: _l.providerName,
+              hintText: _l.providerNameHint,
             ),
           ),
           TextField(
             controller: _baseUrl,
             keyboardType: TextInputType.url,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Base URL',
               hintText: 'https://api.deepseek.com',
-              helperText: 'OpenAI 兼容接口的地址',
+              helperText: _l.baseUrlHelper,
             ),
           ),
           TextField(
@@ -192,33 +194,33 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
             alignment: Alignment.centerLeft,
             child: FilledButton(
               onPressed: () async {
-                if (await _save() != null) _show('已保存');
+                if (await _save() != null) _show(_l.saved);
               },
-              child: const Text('保存'),
+              child: Text(_l.save),
             ),
           ),
           const SizedBox(height: 24),
           Row(
             children: [
-              Text('模型', style: Theme.of(context).textTheme.titleMedium),
+              Text(_l.models, style: Theme.of(context).textTheme.titleMedium),
               const Spacer(),
               TextButton.icon(
                 onPressed: _busy ? null : _addModels,
                 icon: const Icon(Icons.add),
-                label: const Text('从服务商添加'),
+                label: Text(_l.addModelsFromProvider),
               ),
             ],
           ),
           if (models == null || models.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('还没有模型'),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(_l.noModels),
             ),
           for (final model in models ?? const <ProviderModel>[])
             ListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(model.modelId),
-              subtitle: Text(model.vision ? '能看图' : '只支持文字'),
+              subtitle: Text(model.vision ? _l.canSeeImages : _l.textOnly),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -228,7 +230,7 @@ class _ProviderPageState extends ConsumerState<ProviderPage> {
                         _database.setVision(model.id, vision),
                   ),
                   IconButton(
-                    tooltip: '移除',
+                    tooltip: _l.removeModel,
                     icon: const Icon(Icons.close),
                     onPressed: () => _database.deleteModel(model.id),
                   ),
@@ -255,7 +257,7 @@ class _PickModelsDialogState extends State<_PickModelsDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('选择模型'),
+    title: Text(AppLocalizations.of(context).chooseModels),
     content: SizedBox(
       width: double.maxFinite,
       child: ListView(
@@ -275,11 +277,11 @@ class _PickModelsDialogState extends State<_PickModelsDialog> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('取消'),
+        child: Text(AppLocalizations.of(context).cancel),
       ),
       TextButton(
         onPressed: () => Navigator.pop(context, _picked.toList()),
-        child: const Text('添加'),
+        child: Text(AppLocalizations.of(context).add),
       ),
     ],
   );

@@ -2,33 +2,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/appearance.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
+import '../../l10n/app_localizations.dart';
 
 final _providersProvider = StreamProvider<List<ModelProvider>>(
   (ref) => ref.watch(databaseProvider).watchProviders(),
 );
 
-/// 设置页：默认模型和模型服务商。主题、语言在 M2 第三部分加。
+/// 设置页：默认模型、模型服务商、外观（主题和语言）。
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final database = ref.read(databaseProvider);
     final providers = ref.watch(_providersProvider).value ?? const [];
     final defaultModel = ref.watch(defaultModelProvider).value;
+    final themeMode = ref.watch(themeModeProvider).value ?? ThemeMode.system;
+    final language = ref.watch(localeProvider).value?.languageCode;
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      appBar: AppBar(title: Text(l.settings)),
       body: ListView(
         children: [
-          const _SectionTitle('默认模型'),
+          _SectionTitle(l.defaultModel),
           ListTile(
             leading: const Icon(Icons.star_outline),
-            title: Text(defaultModel?.model.modelId ?? '未选择'),
-            subtitle: Text(defaultModel?.provider.name ?? '先添加服务商和模型'),
+            title: Text(defaultModel?.model.modelId ?? l.notSelected),
+            subtitle: Text(
+              defaultModel?.provider.name ?? l.addProviderAndModelFirst,
+            ),
             onTap: () => _pickDefaultModel(context, ref),
           ),
-          const _SectionTitle('模型服务商'),
+          _SectionTitle(l.modelProviders),
           for (final provider in providers)
             ListTile(
               leading: const Icon(Icons.cloud_outlined),
@@ -38,8 +46,46 @@ class SettingsPage extends ConsumerWidget {
             ),
           ListTile(
             leading: const Icon(Icons.add),
-            title: const Text('添加服务商'),
+            title: Text(l.addProvider),
             onTap: () => context.push('/settings/provider/new'),
+          ),
+          _SectionTitle(l.appearance),
+          ListTile(
+            title: Text(l.theme),
+            subtitle: SegmentedButton<ThemeMode>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  label: Text(l.followSystem),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  label: Text(l.themeLight),
+                ),
+                ButtonSegment(value: ThemeMode.dark, label: Text(l.themeDark)),
+              ],
+              selected: {themeMode},
+              onSelectionChanged: (selected) =>
+                  setThemeMode(database, selected.single),
+            ),
+          ),
+          ListTile(
+            title: Text(l.language),
+            // 语言名用它自己的文字写，不跟着界面语言翻译：看不懂当前语言的人也认得出自己的语言。
+            subtitle: SegmentedButton<String?>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: null, label: Text(l.followSystem)),
+                const ButtonSegment(value: 'zh', label: Text('中文')),
+                const ButtonSegment(value: 'en', label: Text('English')),
+              ],
+              selected: {language},
+              onSelectionChanged: (selected) => setLocale(
+                database,
+                selected.single == null ? null : Locale(selected.single!),
+              ),
+            ),
           ),
         ],
       ),
@@ -47,6 +93,7 @@ class SettingsPage extends ConsumerWidget {
   }
 
   Future<void> _pickDefaultModel(BuildContext context, WidgetRef ref) async {
+    final l = AppLocalizations.of(context);
     final database = ref.read(databaseProvider);
     final models = await database.watchAllModels().first;
     final current = ref.read(defaultModelProvider).value?.model.id;
@@ -57,7 +104,8 @@ class SettingsPage extends ConsumerWidget {
         child: ListView(
           shrinkWrap: true,
           children: [
-            if (models.isEmpty) const ListTile(title: Text('还没有模型，先添加服务商')),
+            if (models.isEmpty)
+              ListTile(title: Text(l.noModelsAddProviderFirst)),
             for (final m in models)
               ListTile(
                 title: Text(m.model.modelId),

@@ -6,7 +6,7 @@ Flutter + Kotlin 的 Android Agent 客户端：在聊天里用一句话让 AI �
 
 - 用中文回复。用户在边做边学 Flutter、Kotlin 和 Android，解释时讲清楚"为什么"，涉及新概念时给出对应的官方文档位置。
 - 在真机上验证出的新结论（尤其是 MagicOS 的行为）要写回设计文档或工程计划。
-- 文档、界面文字和代码注释都用中文。Android 原生界面的字符串放 `values` / `values-zh`；Flutter 界面的国际化 M2 再做，目前直接写在代码里。
+- 文档、界面文字和代码注释都用中文。Android 原生界面的字符串放 `values` / `values-zh`；Flutter 界面的文字写在 `lib/l10n` 的 ARB 文件里，中文 `app_zh.arb` 是模板，同时补上英文（设计文档 8.5）；调试页暂不翻译。
 - 用户偏好精简的代码：能删掉的兜底就删，不为不太可能发生的情况加防御代码。
 
 ## 真机注意事项
