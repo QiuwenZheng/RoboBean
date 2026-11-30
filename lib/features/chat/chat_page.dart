@@ -7,12 +7,18 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
 import 'chat_controller.dart';
+import 'conversation_drawer.dart';
 
 final _messagesProvider = StreamProvider.autoDispose.family<List<Message>, int>(
   (ref, id) => ref.watch(databaseProvider).watchMessages(id),
 );
 
-/// 首页：聊天。M2 第三部分加会话列表。
+final _conversationProvider = StreamProvider.autoDispose
+    .family<Conversation?, int>(
+      (ref, id) => ref.watch(databaseProvider).watchConversation(id),
+    );
+
+/// 首页：聊天。左上角打开会话列表。
 class ChatPage extends ConsumerStatefulWidget {
   const ChatPage({super.key});
 
@@ -46,10 +52,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final messages = conversationId == null
         ? const <Message>[]
         : ref.watch(_messagesProvider(conversationId)).value ?? const [];
+    final title = conversationId == null
+        ? null
+        : ref.watch(_conversationProvider(conversationId)).value?.title;
 
     return Scaffold(
+      drawer: const ConversationDrawer(),
       appBar: AppBar(
-        title: const Text('Andrent'),
+        title: Text(title ?? 'Andrent'),
         actions: [
           IconButton(
             tooltip: '新对话',

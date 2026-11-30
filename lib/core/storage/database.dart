@@ -41,7 +41,7 @@ class AppSettings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
-/// 聊天会话。M2 第三部分加会话列表。
+/// 聊天会话。
 class Conversations extends Table {
   IntColumn get id => integer().autoIncrement()();
 
@@ -202,6 +202,54 @@ class AppDatabase extends _$AppDatabase {
 
   Future<int> createConversation(String title) =>
       into(conversations).insert(ConversationsCompanion.insert(title: title));
+
+  /// 会话列表，最近有消息的排在前面（按最后一条消息的 id，理由同 [latestConversationId]）。
+  /// [keyword] 不为空时，只要标题或某条消息里包含它的会话。
+  Stream<List<Conversation>> watchConversations([String keyword = '']) {
+    final last = messages.id.max();
+    final query =
+        select(conversations).join([
+            innerJoin(
+              messages,
+              messages.conversationId.equalsExp(conversations.id),
+              useColumns: false,
+            ),
+          ])
+          ..addColumns([last])
+          ..groupBy([conversations.id])
+          ..orderBy([OrderingTerm.desc(last)]);
+    final text = keyword.trim();
+    if (text.isNotEmpty) {
+      // % 和 _ 在 LIKE 里是通配符，用户搜的就是这两个字符时要按原样匹配。
+      final pattern =
+          '%${text.replaceAllMapped(RegExp(r'[%_\\]'), (m) => '\\${m[0]}')}%';
+      final matched = alias(messages, 'matched');
+      query.where(
+        conversations.title.like(pattern, escapeChar: r'\') |
+            existsQuery(
+              select(matched)..where(
+                (t) =>
+                    t.conversationId.equalsExp(conversations.id) &
+                    t.content.like(pattern, escapeChar: r'\'),
+              ),
+            ),
+      );
+    }
+    return query.map((row) => row.readTable(conversations)).watch();
+  }
+
+  Stream<Conversation?> watchConversation(int id) => (select(
+    conversations,
+  )..where((t) => t.id.equals(id))).watchSingleOrNull();
+
+  Future<void> renameConversation(int id, String title) =>
+      (update(conversations)..where((t) => t.id.equals(id))).write(
+        ConversationsCompanion(title: Value(title.trim())),
+      );
+
+  /// 删除会话，它的消息随外键连带删除。
+  Future<void> deleteConversation(int id) =>
+      (delete(conversations)..where((t) => t.id.equals(id))).go();
 
   /// 最后一条消息所在的会话。按消息 id 而不是时间排：时间只精确到秒。
   Future<int?> latestConversationId() =>

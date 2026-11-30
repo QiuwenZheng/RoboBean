@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -82,7 +83,15 @@ void main() {
     await tester.tap(find.byTooltip('发送'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('你好'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(ListView), matching: find.text('你好')),
+      findsOneWidget,
+    );
+    // 新会话的标题取第一条消息。
+    expect(
+      find.descendant(of: find.byType(AppBar), matching: find.text('你好')),
+      findsOneWidget,
+    );
     expect(find.byTooltip('停止'), findsOneWidget);
 
     model.reply.add(const ChatDelta(reasoning: '想一想'));
@@ -99,6 +108,83 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('重新生成'), findsOneWidget);
     expect(find.byTooltip('发送'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('会话列表：搜索、切换、重命名、删除', (tester) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    await tester.runAsync(() async {
+      for (final title in ['周末去哪玩', '学 Flutter']) {
+        final id = await database.createConversation(title);
+        await database.addMessage(
+          MessagesCompanion.insert(
+            conversationId: id,
+            role: MessageRole.user,
+            content: Value('$title？'),
+            status: MessageStatus.done,
+          ),
+        );
+      }
+    });
+    await pumpApp(tester, database: database);
+    await tester.pumpAndSettle();
+    Finder inAppBar(String text) =>
+        find.descendant(of: find.byType(AppBar), matching: find.text(text));
+    Finder inDrawer(String text) =>
+        find.descendant(of: find.byType(Drawer), matching: find.text(text));
+    Future<void> openDrawer() async {
+      await tester.tap(find.byIcon(Icons.menu));
+      await tester.pumpAndSettle();
+    }
+
+    // 启动时打开最近的会话，标题显示在顶栏。
+    expect(inAppBar('学 Flutter'), findsOneWidget);
+
+    await openDrawer();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(TextField),
+      ),
+      '周末',
+    );
+    await tester.pumpAndSettle();
+    expect(inDrawer('学 Flutter'), findsNothing);
+    await tester.tap(inDrawer('周末去哪玩'));
+    await tester.pumpAndSettle();
+    expect(inAppBar('周末去哪玩'), findsOneWidget);
+    expect(find.text('周末去哪玩？'), findsOneWidget);
+
+    await openDrawer();
+    final trip = find.widgetWithText(ListTile, '周末去哪玩');
+    await tester.tap(find.descendant(of: trip, matching: find.byTooltip('更多')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('重命名'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '周末计划',
+    );
+    await tester.tap(find.text('保存'));
+    await tester.pumpAndSettle();
+    expect(inAppBar('周末计划'), findsOneWidget);
+
+    // 删除当前会话后回到新对话。
+    final plan = find.widgetWithText(ListTile, '周末计划');
+    await tester.tap(find.descendant(of: plan, matching: find.byTooltip('更多')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('删除')),
+    );
+    await tester.pumpAndSettle();
+    expect(inDrawer('周末计划'), findsNothing);
+    expect(inDrawer('学 Flutter'), findsOneWidget);
+    expect(inAppBar('Andrent'), findsOneWidget);
     await unmountApp(tester);
   });
 

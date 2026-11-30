@@ -99,6 +99,36 @@ void main() {
     expect(await database.latestConversationId(), first);
   });
 
+  test('会话列表按最后一条消息排序；搜索标题和消息内容，% 按原样匹配', () async {
+    final trip = await database.createConversation('周末去哪玩');
+    final flutter = await database.createConversation('学 Flutter');
+    final discount = await database.createConversation('算折扣');
+    await database.addMessage(userMessage(trip, '想去爬山'));
+    await database.addMessage(userMessage(discount, '打 8 折是 80% 吗'));
+    await database.addMessage(userMessage(flutter, 'Widget 是什么'));
+    Future<List<String>> titles([String keyword = '']) async => [
+      for (final c in await database.watchConversations(keyword).first) c.title,
+    ];
+
+    expect(await titles(), ['学 Flutter', '算折扣', '周末去哪玩']);
+    expect(await titles('爬山'), ['周末去哪玩']);
+    expect(await titles('flutter'), ['学 Flutter']);
+    expect(await titles('0%'), ['算折扣']);
+    expect(await titles('%'), ['算折扣']);
+  });
+
+  test('重命名会话；删除会话连带删除它的消息', () async {
+    final id = await database.createConversation('旧标题');
+    await database.addMessage(userMessage(id, '你好'));
+
+    await database.renameConversation(id, ' 新标题 ');
+    expect((await database.watchConversation(id).first)?.title, '新标题');
+
+    await database.deleteConversation(id);
+    expect(await database.watchConversation(id).first, isNull);
+    expect(await database.messagesOf(id), isEmpty);
+  });
+
   test('重新打开数据库时，生成到一半的回复改为已停止', () async {
     // setUp 里的内存数据库还开着，这里再开两个是有意的。
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;

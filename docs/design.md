@@ -323,7 +323,8 @@ abstract interface class ChatModel {
 - 回复生成时先插一条状态为 `streaming` 的空消息；生成中的内容只放在内存里（`ChatController`），每 50 毫秒刷新一次界面，结束（完成、停止、出错）时才写进数据库。进程在生成中被杀，下次打开数据库时这条消息改为 `stopped`。
 - 发给模型的历史：用户消息，加上有内容的回复。停止的回复带上已生成的部分，出错的回复不带，思考内容不回传。
 - 重新生成：删掉最后一条回复，用当前的默认模型重新请求。同一时间只生成一条。
-- 新会话在发第一条消息时才建，标题取第一行的前 30 个字。启动时打开最近的会话。
+- 新会话在发第一条消息时才建，标题取第一行的前 30 个字。启动时打开最近的会话。顶栏显示当前会话的标题。
+- 会话列表在左侧抽屉里，最近有消息的排在前面。搜索同时查标题和消息正文，用 SQL 的 `LIKE`：不分英文大小写，`%`、`_` 按原样匹配。每个会话可以重命名、删除；正在生成回复的会话不能删（生成结束时还要把回复写回去），删掉当前会话后回到新对话。
 - Markdown 用 `gpt_markdown`：代码高亮、表格、LaTeX 都内置，打开了 `useDollarSignsForLatex`（模型常用 `$...$` 写公式）。它用的是从 Flutter 里拆出去的 `material_ui` 包，这个包的 `Theme` 和 `flutter/material` 的不是同一个类，读不到 App 的主题，会退回浅色默认主题。实测深色模式下公式成了黑字，所以 App 在 `MaterialApp.builder` 里给它一份同样配色的 `material_ui` 主题。
 
 ## 9. 安全
@@ -369,7 +370,7 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
 | `model_providers` | id、name、type（目前只有 `openai`）、baseUrl | M2 已建。API Key 不进数据库，存在加密存储里，键名 `provider.<id>.apiKey` |
 | `provider_models` | id、providerId、modelId、vision | M2 已建。同一服务商下 modelId 不重复；删除服务商时连带删除（要打开 SQLite 的外键约束） |
 | `app_settings` | key、value | M2 已建。目前只存默认模型 `defaultModelId`；还没有默认模型（或原来的已被删掉）时，加进来的第一个模型自动成为默认。界面监听默认模型时连同设置表、模型表、服务商表一起查，删模型、删服务商后会立刻变成"未选择" |
-| `conversations` | id、title、createdAt | M2 已建。没有 updatedAt：会话的先后按最后一条消息的 id 排，drift 默认把时间存到秒，同一秒里的先后分不出来。会话不绑定模型，一律用默认模型 |
+| `conversations` | id、title、createdAt | M2 已建。没有 updatedAt：会话的先后按最后一条消息的 id 排，drift 默认把时间存到秒，同一秒里的先后分不出来。会话不绑定模型，一律用默认模型。删除会话时消息连带删除 |
 | `messages` | id、conversationId、role（user/assistant）、content、reasoning、status（streaming/done/stopped/error）、error、model、createdAt | M2 已建。model 记下生成这条回复的模型 ID；删除会话时连带删除 |
 | `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary | M3 |
 | `agent_steps` | id、runId、index、action(JSON)、risk、result、screenChanged、uiTreePath、screenshotPath、modelOutput、durationMs | M3 |
