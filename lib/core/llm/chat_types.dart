@@ -173,6 +173,9 @@ class LlmException implements Exception {
 
 /// 能进行对话补全的模型。Agent 和聊天只依赖这个接口，测试里可以换成假的实现。
 abstract interface class ChatModel {
+  /// 能看图：设置里模型的"能看图"标记（设计文档 8.2）。为 false 时不发图片，Agent 只用 UI 树。
+  bool get vision;
+
   /// 一次性返回完整回复，Agent 用。
   /// [requireTool] 为 true 时要求模型必须调用一个工具。
   /// [cancel] 完成时放弃这次请求。

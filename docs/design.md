@@ -149,7 +149,7 @@ app: com.android.settings
 
 模型配置 `vision=false` 时永远不附截图，只靠 UI 树。
 
-M1 先实现了"上一步执行后界面没有变化"和"模型调用了 `look_at_screen`"两条；其余三条和 `vision` 配置留到 M2、M3。调试脚本用 `vision` 命令切换：`auto` 按这两条规则（默认），`on` 每步都附图（第 13 节的强制视觉模式），`off` 从不附图（相当于 `vision=false`，做只用 UI 树的对照）。截图只是补充信息，截图失败时这一步照常只用 UI 树。
+M1 先实现了"上一步执行后界面没有变化"和"模型调用了 `look_at_screen`"两条；其余三条留到 M3。模型的 `vision` 配置就是设置里模型的"能看图"标记（8.2）：没有标记时一律不附图，下面的 `vision` 命令也不起作用。调试脚本用 `vision` 命令切换：`auto` 按这两条规则（默认），`on` 每步都附图（第 13 节的强制视觉模式），`off` 从不附图（相当于 `vision=false`，做只用 UI 树的对照）。截图只是补充信息，截图失败时这一步照常只用 UI 树。
 
 **实测（M1，只读，不点击）**：
 - **设置、桌面**：结构清楚，绝大多数可点击项都有标签。
@@ -308,7 +308,7 @@ abstract interface class ChatModel {
 ```
 
 - 内置一份常见模型的默认配置，用户可以修改。
-- `vision=false` 时，手机子 Agent 只用 UI 树。
+- `vision=false` 时，手机子 Agent 只用 UI 树。目前能力配置只有这一项，就是设置页里模型的"能看图"开关，默认关；它随模型客户端传给 Agent（`ChatModel.vision`）。
 - `maxImageEdge` 默认为空，表示发原尺寸截图（5.3）；只有服务商限制图片大小、或者按图片尺寸计费太贵时才填。不让模型给坐标，所以不需要坐标格式的配置。
 - `reasoningReplay` 表示多轮工具调用时思考内容是否要回传。各家规则不同，按服务商文档填写。
 - DeepSeek：据目前查到的资料，只有 V4.1 Flash 支持图片输入，Pro 只支持文本。不同来源给出的模型 ID 不一致，以 `/models` 接口返回的为准。实测 V4.1 Flash 走 OpenAI 兼容接口能看图：图片放在用户消息的多段内容里，`image_url` 填 base64 的 data URL。
@@ -376,7 +376,7 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
 
 模型能力目前只存 `vision` 一项（8.2 的其他字段用到时再加）。
 
-截图和 UI 树存成文件：`files/runs/<runId>/step_<n>.jpg|json`。默认保留最近 50 次任务或 7 天，可在设置里调整。
+截图和 UI 树存成文件：`files/runs/<runId>/step_<n>.png|json`。默认保留最近 50 次任务或 7 天，可在设置里调整。
 
 ## 11. 后续模块概要
 
@@ -463,7 +463,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Debu
 - `vision on|off|auto` 决定之后的 `agent` 怎么附截图（见 5.2），例如 `vision on;agent 打开深色模式`。
 - 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动 Andrent 操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
-- `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。模型配置在调试页的"模型"卡片里填写，API Key 存在手机的加密存储里。
+- `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。`agent` 和 `ask` 用设置里的默认模型（调试页顶部显示是哪个），API Key 存在手机的加密存储里。默认模型没有标记"能看图"时，`agent` 不附截图，`ask` 照样发图：它本来就是用来测模型能不能看图的。
 - 下发前先确认手机已解锁（`adb shell dumpsys window | grep isKeyguardShowing`），锁屏时 Agent 会直接停下。
 - 不要用 `adb shell input` 点界面、打字来做验证：测试机同时是日常用机，前台随时会变，实测点击落到了聊天软件的输入框里；而且 `input text` 的英文会被中文输入法当成拼音，打出来是乱码。界面上的验证交给用户。
 

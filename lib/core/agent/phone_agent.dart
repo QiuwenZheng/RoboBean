@@ -82,6 +82,10 @@ class PhoneAgent {
 
   final ScreenshotMode screenshots;
 
+  /// 实际的附图方式：模型不能看图时一律不附图（设计文档 8.2）。
+  ScreenshotMode get _screenshotMode =>
+      _model.vision ? screenshots : ScreenshotMode.never;
+
   final _stop = Completer<void>();
   final _history = <String>[];
   Observation? _observation;
@@ -132,6 +136,9 @@ class PhoneAgent {
     }
 
     _log('◆ 任务：$goal');
+    if (_screenshotMode != screenshots) {
+      _log('  模型没有标记"能看图"，这次只用 UI 树');
+    }
     try {
       if (manageSession) {
         stopRequests = _automation.stopRequests.listen((_) => cancel());
@@ -167,7 +174,7 @@ class PhoneAgent {
           ' · ${observation.elements.length} 个元素',
         );
         _log(_screen);
-        final attach = switch (screenshots) {
+        final attach = switch (_screenshotMode) {
           ScreenshotMode.never => false,
           ScreenshotMode.auto => _wantScreenshot,
           ScreenshotMode.always => true,
@@ -297,7 +304,7 @@ class PhoneAgent {
         result = '等了 $seconds 秒';
       case 'look_at_screen':
         _wantScreenshot = true;
-        result = screenshots == ScreenshotMode.never
+        result = _screenshotMode == ScreenshotMode.never
             ? '失败：这次任务不附截图，只能根据文字描述操作'
             : '下一步会附上截图';
       case 'set_alarm':

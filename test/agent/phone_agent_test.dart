@@ -21,6 +21,9 @@ class FakeModel implements ChatModel {
   var _next = 0;
 
   @override
+  bool vision = true;
+
+  @override
   Future<ChatResponse> chat(
     List<ChatMessage> messages, {
     List<ToolSpec> tools = const [],
@@ -365,6 +368,16 @@ void main() {
 
     expect(model.imageCounts, [0, 0]);
     expect(model.prompts[1], contains('这次任务不附截图'));
+  });
+
+  test('模型没标记能看图时，强制视觉模式也不截图', () async {
+    final model = FakeModel([finish()])..vision = false;
+
+    await agent(model, screenshots: ScreenshotMode.always).run('打开设置');
+
+    expect(model.imageCounts, [0]);
+    expect(host.calls, isNot(contains('screenshot')));
+    expect(logs, contains(contains('这次只用 UI 树')));
   });
 
   test('matchApp 依次按包名、完整名称、开头、包含查找', () {

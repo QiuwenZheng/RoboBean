@@ -12,6 +12,7 @@ class OpenAiCompatibleClient implements ChatModel {
     required String baseUrl,
     required String apiKey,
     required this.model,
+    this.vision = false,
     Dio? dio,
   }) : _baseUrl = _normalize(baseUrl),
        _dio = dio ?? _createDio(apiKey);
@@ -19,6 +20,9 @@ class OpenAiCompatibleClient implements ChatModel {
   final String _baseUrl;
   final Dio _dio;
   final String model;
+
+  @override
+  final bool vision;
 
   /// 有的服务不支持 `tool_choice: required`，碰到一次后就改用 `auto`。
   bool _requiredToolChoiceRejected = false;

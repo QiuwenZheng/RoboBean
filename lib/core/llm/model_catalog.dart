@@ -31,6 +31,7 @@ class ModelCatalog {
         baseUrl: resolved.provider.baseUrl,
         apiKey: await apiKey(resolved.provider.id),
         model: resolved.model.modelId,
+        vision: resolved.model.vision,
       );
 
   /// 默认模型的客户端。
