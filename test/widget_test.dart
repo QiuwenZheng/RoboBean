@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import 'package:andrent/app/router.dart';
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:andrent/core/llm/model_catalog.dart';
 import 'package:andrent/core/storage/database.dart';
+import 'package:andrent/core/storage/image_store.dart';
 import 'package:andrent/features/chat/chat_page.dart';
 import 'package:andrent/features/debug/debug_page.dart';
 import 'package:andrent/features/settings/settings_page.dart';
@@ -21,15 +24,17 @@ Future<void> pumpApp(
   AppDatabase? database,
   ChatModel? model,
 }) async {
-  // 组件测试里没有 path_provider，换成内存数据库。
+  // 组件测试里没有 path_provider，换成内存数据库和临时的图片目录。
   database ??= AppDatabase(NativeDatabase.memory());
   addTearDown(database.close);
+  final images = ImageStore(Directory.systemTemp.createTempSync('andrent'));
   // appRouter 是全局的，上一个测试停在哪页，下一个测试就从哪页开始。
   appRouter.go('/');
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(database),
+        imageStoreProvider.overrideWith((ref) async => images),
         if (model != null)
           modelCatalogProvider.overrideWithValue(FakeCatalog(database, model)),
       ],
@@ -108,6 +113,28 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('重新生成'), findsOneWidget);
     expect(find.byTooltip('发送'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('默认模型标记了能看图才能添加图片', (tester) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    await tester.runAsync(() => addDefaultModel(database));
+    await pumpApp(tester, database: database);
+    await tester.pump();
+    IconButton attach() => tester.widget(
+      find.widgetWithIcon(IconButton, Icons.add_photo_alternate_outlined),
+    );
+
+    expect(attach().onPressed, isNull);
+    expect(attach().tooltip, '默认模型不能看图');
+
+    await tester.runAsync(() async {
+      final flash = (await database.defaultModel())!.model;
+      await database.setVision(flash.id, true);
+    });
+    await tester.pump();
+    expect(attach().onPressed, isNotNull);
+    expect(attach().tooltip, '添加图片');
     await unmountApp(tester);
   });
 

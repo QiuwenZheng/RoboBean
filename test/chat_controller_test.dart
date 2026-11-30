@@ -1,10 +1,14 @@
+import 'dart:io';
+
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:andrent/core/llm/model_catalog.dart';
 import 'package:andrent/core/storage/database.dart';
+import 'package:andrent/core/storage/image_store.dart';
 import 'package:andrent/features/chat/chat_controller.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import 'support/fake_chat.dart';
 
@@ -12,6 +16,7 @@ void main() {
   late AppDatabase database;
   late StreamModel model;
   late ProviderContainer container;
+  late ImageStore images;
 
   ChatController controller() =>
       container.read(chatControllerProvider.notifier);
@@ -35,12 +40,37 @@ void main() {
     addTearDown(database.close);
     await addDefaultModel(database);
     model = StreamModel();
+    images = ImageStore(await Directory.systemTemp.createTemp('andrent'));
     container = ProviderContainer.test(
       overrides: [
         databaseProvider.overrideWithValue(database),
         modelCatalogProvider.overrideWithValue(FakeCatalog(database, model)),
+        imageStoreProvider.overrideWith((ref) async => images),
       ],
     );
+  });
+
+  test('发图片：存进图片目录；能看图的模型收到图片，换成不能看图的模型后只收到文字说明', () async {
+    final photo = File(
+      '${(await Directory.systemTemp.createTemp('andrent')).path}/photo.jpg',
+    )..writeAsBytesSync([0xFF, 0xD8, 0xFF, 1]);
+    model.vision = true;
+
+    await controller().send('这是什么', images: [XFile(photo.path)]);
+
+    final sent = model.requests.single.single as UserMessage;
+    expect(sent.images.single, [0xFF, 0xD8, 0xFF, 1]);
+    await model.reply.close();
+    final saved = (await settled()).first.images.single;
+    expect(images.file(saved).readAsBytesSync(), [0xFF, 0xD8, 0xFF, 1]);
+
+    model.vision = false;
+    await controller().send('再说说');
+    expect(model.requests.last.map(describe), [
+      'user:[1 张图片]\n这是什么',
+      'user:再说说',
+    ]);
+    expect((model.requests.last.first as UserMessage).images, isEmpty);
   });
 
   test('发送后流式生成，结束时把内容和思考写进数据库；下一轮带上历史', () async {

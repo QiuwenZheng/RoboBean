@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../../core/llm/chat_types.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
+import '../../core/storage/image_store.dart';
 
 /// 当前打开的会话。null 表示新对话，发第一条消息时才建。启动时打开最近的会话。
 final currentConversationProvider =
@@ -45,9 +47,12 @@ class ChatController extends Notifier<Message?> {
     return null;
   }
 
-  Future<void> send(String text) async {
+  /// 发一条消息，可以带图片（界面上只有默认模型能看图时才能选图）。
+  Future<void> send(String text, {List<XFile> images = const []}) async {
     if (_busy) return;
     _busy = true;
+    final store = await ref.read(imageStoreProvider.future);
+    final names = [for (final image in images) await store.save(image)];
     final conversationId =
         await ref.read(currentConversationProvider.future) ??
         await _db.createConversation(_title(text));
@@ -57,6 +62,7 @@ class ChatController extends Notifier<Message?> {
         conversationId: conversationId,
         role: MessageRole.user,
         content: Value(text),
+        images: Value(names),
         status: MessageStatus.done,
       ),
     );
@@ -82,14 +88,7 @@ class ChatController extends Notifier<Message?> {
 
   Future<void> _reply(int conversationId) async {
     // 先读历史再插入这条空回复，它不会进历史。
-    final history = [
-      for (final m in await _db.messagesOf(conversationId))
-        if (m.role == MessageRole.user)
-          UserMessage(m.content)
-        // 出错的回复不发（可能有半截内容）；停止的回复把已生成的部分发过去。
-        else if (m.status != MessageStatus.error && m.content.isNotEmpty)
-          AssistantMessage(content: m.content),
-    ];
+    final rows = await _db.messagesOf(conversationId);
     state = await _db.addMessage(
       MessagesCompanion.insert(
         conversationId: conversationId,
@@ -100,6 +99,7 @@ class ChatController extends Notifier<Message?> {
     _content.clear();
     _reasoning.clear();
     final ChatModel model;
+    final List<ChatMessage> history;
     try {
       final resolved = await _db.defaultModel();
       if (resolved == null) {
@@ -107,8 +107,9 @@ class ChatController extends Notifier<Message?> {
       }
       state = state!.copyWith(model: Value(resolved.model.modelId));
       model = await ref.read(modelCatalogProvider).chatModel(resolved);
+      history = await _history(rows, vision: model.vision);
     } catch (e) {
-      // 读默认模型或 API Key 出错也记在这条回复上：界面上看得到，忙碌标志也会清掉。
+      // 读默认模型、API Key 或图片出错也记在这条回复上：界面上看得到，忙碌标志也会清掉。
       return _finish(MessageStatus.error, error: '$e');
     }
     _subscription = model
@@ -147,7 +148,33 @@ class ChatController extends Notifier<Message?> {
     await _db.saveMessage(message);
   }
 
-  /// 第一条消息的第一行，最多 30 个字。
-  static String _title(String text) =>
-      String.fromCharCodes(text.trim().split('\n').first.runes.take(30));
+  /// 发给模型的历史。之前的图片每次都要重新发：接口是无状态的。
+  /// 模型不能看图时（比如中途换了默认模型）不发图片，只在文字前注明有几张，免得发出空消息。
+  Future<List<ChatMessage>> _history(
+    List<Message> rows, {
+    required bool vision,
+  }) async {
+    final store = await ref.read(imageStoreProvider.future);
+    return [
+      for (final m in rows)
+        if (m.role == MessageRole.user)
+          vision || m.images.isEmpty
+              ? UserMessage(
+                  m.content,
+                  images: [for (final name in m.images) await store.read(name)],
+                )
+              : UserMessage(
+                  '[${m.images.length} 张图片]${m.content.isEmpty ? '' : '\n${m.content}'}',
+                )
+        // 出错的回复不发（可能有半截内容）；停止的回复把已生成的部分发过去。
+        else if (m.status != MessageStatus.error && m.content.isNotEmpty)
+          AssistantMessage(content: m.content),
+    ];
+  }
+
+  /// 第一条消息的第一行，最多 30 个字；只发了图片时叫"图片"。
+  static String _title(String text) {
+    final line = text.trim().split('\n').first;
+    return line.isEmpty ? '图片' : String.fromCharCodes(line.runes.take(30));
+  }
 }

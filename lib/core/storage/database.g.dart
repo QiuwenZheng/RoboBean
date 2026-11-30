@@ -1173,6 +1173,16 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
     defaultValue: currentDateAndTime,
   );
   @override
+  late final GeneratedColumnWithTypeConverter<List<String>, String> images =
+      GeneratedColumn<String>(
+        'images',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<String>>($MessagesTable.$converterimages);
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     conversationId,
@@ -1183,6 +1193,7 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
     error,
     model,
     createdAt,
+    images,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1289,6 +1300,12 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
       )!,
+      images: $MessagesTable.$converterimages.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}images'],
+        )!,
+      ),
     );
   }
 
@@ -1301,6 +1318,8 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
       const EnumNameConverter<MessageRole>(MessageRole.values);
   static JsonTypeConverter2<MessageStatus, String, String> $converterstatus =
       const EnumNameConverter<MessageStatus>(MessageStatus.values);
+  static TypeConverter<List<String>, String> $converterimages =
+      const _StringListConverter();
 }
 
 class Message extends DataClass implements Insertable<Message> {
@@ -1317,6 +1336,9 @@ class Message extends DataClass implements Insertable<Message> {
   /// 生成这条回复的模型 ID，用户消息为空。
   final String? model;
   final DateTime createdAt;
+
+  /// 用户发的图片，存的是 ImageStore 里的文件名（第 3 版加的）。
+  final List<String> images;
   const Message({
     required this.id,
     required this.conversationId,
@@ -1327,6 +1349,7 @@ class Message extends DataClass implements Insertable<Message> {
     this.error,
     this.model,
     required this.createdAt,
+    required this.images,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1350,6 +1373,11 @@ class Message extends DataClass implements Insertable<Message> {
       map['model'] = Variable<String>(model);
     }
     map['created_at'] = Variable<DateTime>(createdAt);
+    {
+      map['images'] = Variable<String>(
+        $MessagesTable.$converterimages.toSql(images),
+      );
+    }
     return map;
   }
 
@@ -1368,6 +1396,7 @@ class Message extends DataClass implements Insertable<Message> {
           ? const Value.absent()
           : Value(model),
       createdAt: Value(createdAt),
+      images: Value(images),
     );
   }
 
@@ -1390,6 +1419,7 @@ class Message extends DataClass implements Insertable<Message> {
       error: serializer.fromJson<String?>(json['error']),
       model: serializer.fromJson<String?>(json['model']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      images: serializer.fromJson<List<String>>(json['images']),
     );
   }
   @override
@@ -1409,6 +1439,7 @@ class Message extends DataClass implements Insertable<Message> {
       'error': serializer.toJson<String?>(error),
       'model': serializer.toJson<String?>(model),
       'createdAt': serializer.toJson<DateTime>(createdAt),
+      'images': serializer.toJson<List<String>>(images),
     };
   }
 
@@ -1422,6 +1453,7 @@ class Message extends DataClass implements Insertable<Message> {
     Value<String?> error = const Value.absent(),
     Value<String?> model = const Value.absent(),
     DateTime? createdAt,
+    List<String>? images,
   }) => Message(
     id: id ?? this.id,
     conversationId: conversationId ?? this.conversationId,
@@ -1432,6 +1464,7 @@ class Message extends DataClass implements Insertable<Message> {
     error: error.present ? error.value : this.error,
     model: model.present ? model.value : this.model,
     createdAt: createdAt ?? this.createdAt,
+    images: images ?? this.images,
   );
   Message copyWithCompanion(MessagesCompanion data) {
     return Message(
@@ -1446,6 +1479,7 @@ class Message extends DataClass implements Insertable<Message> {
       error: data.error.present ? data.error.value : this.error,
       model: data.model.present ? data.model.value : this.model,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      images: data.images.present ? data.images.value : this.images,
     );
   }
 
@@ -1460,7 +1494,8 @@ class Message extends DataClass implements Insertable<Message> {
           ..write('status: $status, ')
           ..write('error: $error, ')
           ..write('model: $model, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('images: $images')
           ..write(')'))
         .toString();
   }
@@ -1476,6 +1511,7 @@ class Message extends DataClass implements Insertable<Message> {
     error,
     model,
     createdAt,
+    images,
   );
   @override
   bool operator ==(Object other) =>
@@ -1489,7 +1525,8 @@ class Message extends DataClass implements Insertable<Message> {
           other.status == this.status &&
           other.error == this.error &&
           other.model == this.model &&
-          other.createdAt == this.createdAt);
+          other.createdAt == this.createdAt &&
+          other.images == this.images);
 }
 
 class MessagesCompanion extends UpdateCompanion<Message> {
@@ -1502,6 +1539,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
   final Value<String?> error;
   final Value<String?> model;
   final Value<DateTime> createdAt;
+  final Value<List<String>> images;
   const MessagesCompanion({
     this.id = const Value.absent(),
     this.conversationId = const Value.absent(),
@@ -1512,6 +1550,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     this.error = const Value.absent(),
     this.model = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.images = const Value.absent(),
   });
   MessagesCompanion.insert({
     this.id = const Value.absent(),
@@ -1523,6 +1562,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     this.error = const Value.absent(),
     this.model = const Value.absent(),
     this.createdAt = const Value.absent(),
+    this.images = const Value.absent(),
   }) : conversationId = Value(conversationId),
        role = Value(role),
        status = Value(status);
@@ -1536,6 +1576,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Expression<String>? error,
     Expression<String>? model,
     Expression<DateTime>? createdAt,
+    Expression<String>? images,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1547,6 +1588,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       if (error != null) 'error': error,
       if (model != null) 'model': model,
       if (createdAt != null) 'created_at': createdAt,
+      if (images != null) 'images': images,
     });
   }
 
@@ -1560,6 +1602,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Value<String?>? error,
     Value<String?>? model,
     Value<DateTime>? createdAt,
+    Value<List<String>>? images,
   }) {
     return MessagesCompanion(
       id: id ?? this.id,
@@ -1571,6 +1614,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       error: error ?? this.error,
       model: model ?? this.model,
       createdAt: createdAt ?? this.createdAt,
+      images: images ?? this.images,
     );
   }
 
@@ -1608,6 +1652,11 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
+    if (images.present) {
+      map['images'] = Variable<String>(
+        $MessagesTable.$converterimages.toSql(images.value),
+      );
+    }
     return map;
   }
 
@@ -1622,7 +1671,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
           ..write('status: $status, ')
           ..write('error: $error, ')
           ..write('model: $model, ')
-          ..write('createdAt: $createdAt')
+          ..write('createdAt: $createdAt, ')
+          ..write('images: $images')
           ..write(')'))
         .toString();
   }
@@ -2668,6 +2718,7 @@ typedef $$MessagesTableCreateCompanionBuilder = MessagesCompanion Function({
   Value<String?> error,
   Value<String?> model,
   Value<DateTime> createdAt,
+  Value<List<String>> images,
 });
 typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
   Value<int> id,
@@ -2679,6 +2730,7 @@ typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
   Value<String?> error,
   Value<String?> model,
   Value<DateTime> createdAt,
+  Value<List<String>> images,
 });
 
 final class $$MessagesTableReferences
@@ -2755,6 +2807,12 @@ class $$MessagesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnWithTypeConverterFilters<List<String>, List<String>, String>
+  get images => $composableBuilder(
+    column: $table.images,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
   $$ConversationsTableFilterComposer get conversationId {
     final $$ConversationsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -2828,6 +2886,11 @@ class $$MessagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get images => $composableBuilder(
+    column: $table.images,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$ConversationsTableOrderingComposer get conversationId {
     final $$ConversationsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -2884,6 +2947,9 @@ class $$MessagesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<String>, String> get images =>
+      $composableBuilder(column: $table.images, builder: (column) => column);
 
   $$ConversationsTableAnnotationComposer get conversationId {
     final $$ConversationsTableAnnotationComposer composer = $composerBuilder(
@@ -2946,6 +3012,7 @@ class $$MessagesTableTableManager
                 Value<String?> error = const Value.absent(),
                 Value<String?> model = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<List<String>> images = const Value.absent(),
               }) => MessagesCompanion(
                 id: id,
                 conversationId: conversationId,
@@ -2956,6 +3023,7 @@ class $$MessagesTableTableManager
                 error: error,
                 model: model,
                 createdAt: createdAt,
+                images: images,
               ),
           createCompanionCallback:
               ({
@@ -2968,6 +3036,7 @@ class $$MessagesTableTableManager
                 Value<String?> error = const Value.absent(),
                 Value<String?> model = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
+                Value<List<String>> images = const Value.absent(),
               }) => MessagesCompanion.insert(
                 id: id,
                 conversationId: conversationId,
@@ -2978,6 +3047,7 @@ class $$MessagesTableTableManager
                 error: error,
                 model: model,
                 createdAt: createdAt,
+                images: images,
               ),
           withReferenceMapper: (p0) => p0
               .map(

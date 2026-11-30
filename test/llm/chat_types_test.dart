@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:andrent/core/llm/chat_types.dart';
@@ -46,17 +47,42 @@ void main() {
     final withImage = UserMessage(
       '看图',
       images: [
-        Uint8List.fromList([1, 2, 3]),
+        Uint8List.fromList([0x89, 0x50, 0x4E, 0x47]), // PNG 文件头
       ],
     ).toJson();
     expect(withImage['content'], [
       {'type': 'text', 'text': '看图'},
       {
         'type': 'image_url',
-        'image_url': {'url': 'data:image/png;base64,AQID'},
+        'image_url': {'url': 'data:image/png;base64,iVBORw=='},
       },
     ]);
     expect(const UserMessage('u').toJson(), {'role': 'user', 'content': 'u'});
+  });
+
+  test('按文件头写图片类型，认不出按 JPEG；只发图片时不带空的文字段', () {
+    final photo = UserMessage(
+      '',
+      images: [
+        Uint8List.fromList([0xFF, 0xD8, 0xFF]), // JPEG 文件头
+      ],
+    ).toJson();
+    expect(photo['content'], [
+      {
+        'type': 'image_url',
+        'image_url': {'url': 'data:image/jpeg;base64,/9j/'},
+      },
+    ]);
+    final webp = Uint8List.fromList([
+      ...ascii.encode('RIFF'),
+      0, 0, 0, 0, // 文件长度
+      ...ascii.encode('WEBP'),
+    ]);
+    expect(imageMimeType(webp), 'image/webp');
+    expect(
+      imageMimeType(Uint8List.fromList(ascii.encode('GIF89a'))),
+      'image/gif',
+    );
   });
 
   test('解析工具调用、思考内容和 DeepSeek 的缓存命中字段', () {

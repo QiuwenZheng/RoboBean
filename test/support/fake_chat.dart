@@ -10,7 +10,7 @@ class StreamModel implements ChatModel {
   late StreamController<ChatDelta> reply;
 
   @override
-  bool get vision => false;
+  bool vision = false;
 
   @override
   Stream<ChatDelta> stream(List<ChatMessage> messages) {

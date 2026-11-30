@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -77,6 +79,23 @@ class Messages extends Table {
   /// 生成这条回复的模型 ID，用户消息为空。
   TextColumn get model => text().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  /// 用户发的图片，存的是 ImageStore 里的文件名（第 3 版加的）。
+  TextColumn get images => text()
+      .map(const _StringListConverter())
+      .withDefault(const Constant('[]'))();
+}
+
+/// 字符串列表存成 JSON 文本。
+class _StringListConverter extends TypeConverter<List<String>, String> {
+  const _StringListConverter();
+
+  @override
+  List<String> fromSql(String fromDb) =>
+      (jsonDecode(fromDb) as List).cast<String>();
+
+  @override
+  String toSql(List<String> value) => jsonEncode(value);
 }
 
 /// 一个能直接用的模型：模型本身加上它所属的服务商。
@@ -103,14 +122,17 @@ class AppDatabase extends _$AppDatabase {
     : super(executor ?? driftDatabase(name: 'andrent'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onUpgrade: (m, from, to) async {
       if (from < 2) {
+        // createTable 按最新的表结构建，已经带了第 3 版的 images 列。
         await m.createTable(conversations);
         await m.createTable(messages);
+      } else if (from < 3) {
+        await m.addColumn(messages, messages.images);
       }
     },
     beforeOpen: (_) async {
@@ -247,9 +269,12 @@ class AppDatabase extends _$AppDatabase {
         ConversationsCompanion(title: Value(title.trim())),
       );
 
-  /// 删除会话，它的消息随外键连带删除。
-  Future<void> deleteConversation(int id) =>
-      (delete(conversations)..where((t) => t.id.equals(id))).go();
+  /// 删除会话，它的消息随外键连带删除。返回这些消息带的图片文件名，图片文件由调用方删。
+  Future<List<String>> deleteConversation(int id) => transaction(() async {
+    final images = [for (final m in await messagesOf(id)) ...m.images];
+    await (delete(conversations)..where((t) => t.id.equals(id))).go();
+    return images;
+  });
 
   /// 最后一条消息所在的会话。按消息 id 而不是时间排：时间只精确到秒。
   Future<int?> latestConversationId() =>

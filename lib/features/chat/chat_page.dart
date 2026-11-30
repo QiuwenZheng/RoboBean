@@ -1,11 +1,15 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
+import '../../core/storage/image_store.dart';
 import 'chat_controller.dart';
 import 'conversation_drawer.dart';
 
@@ -27,7 +31,21 @@ class ChatPage extends ConsumerStatefulWidget {
 }
 
 class _ChatPageState extends ConsumerState<ChatPage> {
+  /// 照片按长边 2048 缩小、压成质量 85 的 JPEG（设计文档 8.4）。
+  static const _maxEdge = 2048.0;
+  static const _quality = 85;
+
   final _input = TextEditingController();
+  final _picker = ImagePicker();
+
+  /// 选好还没发出去的图片。
+  final _pending = <XFile>[];
+
+  @override
+  void initState() {
+    super.initState();
+    _recoverLostImages();
+  }
 
   @override
   void dispose() {
@@ -35,11 +53,67 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     super.dispose();
   }
 
+  /// 拍照、选图时 App 在后台，可能被系统杀掉（MagicOS 退到后台十几秒就会清理，见设计文档第 12 节）。
+  /// 重新打开时把刚才拍的、选的图取回来。
+  Future<void> _recoverLostImages() async {
+    final LostDataResponse lost;
+    try {
+      lost = await _picker.retrieveLostData();
+    } on MissingPluginException {
+      return; // 组件测试里没有这个插件。
+    }
+    final files = lost.files;
+    if (files != null && mounted) setState(() => _pending.addAll(files));
+  }
+
+  Future<void> _pickImages() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('拍照'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('从相册选'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+    final picked = switch (source) {
+      ImageSource.camera => [
+        ?await _picker.pickImage(
+          source: source,
+          maxWidth: _maxEdge,
+          maxHeight: _maxEdge,
+          imageQuality: _quality,
+        ),
+      ],
+      ImageSource.gallery => await _picker.pickMultiImage(
+        maxWidth: _maxEdge,
+        maxHeight: _maxEdge,
+        imageQuality: _quality,
+      ),
+    };
+    if (mounted) setState(() => _pending.addAll(picked));
+  }
+
   void _send() {
     final text = _input.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty && _pending.isEmpty) return;
+    ref
+        .read(chatControllerProvider.notifier)
+        .send(text, images: List.of(_pending));
     _input.clear();
-    ref.read(chatControllerProvider.notifier).send(text);
+    setState(_pending.clear);
   }
 
   @override
@@ -48,6 +122,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final model = ref.watch(defaultModelProvider);
     final live = ref.watch(chatControllerProvider);
     final busy = live?.status == MessageStatus.streaming;
+    final vision = model.value?.model.vision ?? false;
     final controller = ref.read(chatControllerProvider.notifier);
     final messages = conversationId == null
         ? const <Message>[]
@@ -113,40 +188,65 @@ class _ChatPageState extends ConsumerState<ChatPage> {
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-              child: Row(
+              padding: const EdgeInsets.fromLTRB(4, 8, 8, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _input,
-                      enabled: model.value != null,
-                      minLines: 1,
-                      maxLines: 6,
-                      decoration: const InputDecoration(
-                        hintText: '发消息',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
+                  if (_pending.isNotEmpty)
+                    _PendingImages(
+                      _pending,
+                      onRemove: (image) =>
+                          setState(() => _pending.remove(image)),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  busy
-                      ? IconButton.filledTonal(
-                          tooltip: '停止',
-                          icon: const Icon(Icons.stop),
-                          onPressed: controller.stop,
-                        )
-                      : IconButton.filled(
-                          tooltip: '发送',
-                          icon: const Icon(Icons.arrow_upward),
-                          onPressed: model.value == null ? null : _send,
-                        ),
+                  _inputRow(model, vision: vision, busy: busy),
                 ],
               ),
             ),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _inputRow(
+    AsyncValue<ResolvedModel?> model, {
+    required bool vision,
+    required bool busy,
+  }) {
+    final controller = ref.read(chatControllerProvider.notifier);
+    return Row(
+      children: [
+        IconButton(
+          tooltip: vision ? '添加图片' : '默认模型不能看图',
+          icon: const Icon(Icons.add_photo_alternate_outlined),
+          onPressed: vision ? _pickImages : null,
+        ),
+        Expanded(
+          child: TextField(
+            controller: _input,
+            enabled: model.value != null,
+            minLines: 1,
+            maxLines: 6,
+            decoration: const InputDecoration(
+              hintText: '发消息',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        busy
+            ? IconButton.filledTonal(
+                tooltip: '停止',
+                icon: const Icon(Icons.stop),
+                onPressed: controller.stop,
+              )
+            : IconButton.filled(
+                tooltip: '发送',
+                icon: const Icon(Icons.arrow_upward),
+                onPressed: model.value == null ? null : _send,
+              ),
+      ],
     );
   }
 }
@@ -184,22 +284,122 @@ class _EmptyHint extends StatelessWidget {
   }
 }
 
-class _UserMessage extends StatelessWidget {
+class _UserMessage extends ConsumerWidget {
   const _UserMessage(this.message);
 
   final Message message;
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.centerRight,
-    child: Container(
-      margin: const EdgeInsets.only(left: 48, top: 8, bottom: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(16),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final store = ref.watch(imageStoreProvider).value;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Container(
+        margin: const EdgeInsets.only(left: 48, top: 8, bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisSize: MainAxisSize.min,
+          spacing: 8,
+          children: [
+            if (store != null && message.images.isNotEmpty)
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                alignment: WrapAlignment.end,
+                children: [
+                  for (final name in message.images)
+                    _Thumbnail(store.file(name)),
+                ],
+              ),
+            if (message.content.isNotEmpty) Text(message.content),
+          ],
+        ),
       ),
-      child: Text(message.content),
+    );
+  }
+}
+
+/// 消息里的图片，点开全屏看，可以双指缩放，点一下关掉。
+class _Thumbnail extends StatelessWidget {
+  const _Thumbnail(this.file);
+
+  final File file;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    onTap: () => showDialog<void>(
+      context: context,
+      builder: (context) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: GestureDetector(
+          onTap: () => Navigator.pop(context),
+          child: InteractiveViewer(child: Center(child: Image.file(file))),
+        ),
+      ),
+    ),
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      // cacheWidth：按显示大小解码，几千像素的照片不用整张放进内存。
+      child: Image.file(
+        file,
+        width: 120,
+        height: 120,
+        fit: BoxFit.cover,
+        cacheWidth: 360,
+      ),
+    ),
+  );
+}
+
+/// 选好还没发出去的图片，点右上角的叉去掉。
+class _PendingImages extends StatelessWidget {
+  const _PendingImages(this.images, {required this.onRemove});
+
+  final List<XFile> images;
+  final ValueChanged<XFile> onRemove;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    height: 72,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      children: [
+        for (final image in images)
+          Padding(
+            padding: const EdgeInsets.only(left: 8, bottom: 8),
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.file(
+                    File(image.path),
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    cacheWidth: 192,
+                  ),
+                ),
+                Positioned(
+                  top: 2,
+                  right: 2,
+                  child: GestureDetector(
+                    onTap: () => onRemove(image),
+                    child: const CircleAvatar(
+                      radius: 10,
+                      backgroundColor: Colors.black54,
+                      child: Icon(Icons.close, size: 14, color: Colors.white),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     ),
   );
 }

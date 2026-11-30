@@ -22,7 +22,7 @@ class UserMessage extends ChatMessage {
 
   final String content;
 
-  /// PNG 图片（截图），按 OpenAI 的多段内容格式和文字一起发送，模型要支持图片输入。
+  /// 图片（截图、照片），按 OpenAI 的多段内容格式和文字一起发送，模型要支持图片输入。
   final List<Uint8List> images;
 
   @override
@@ -32,16 +32,34 @@ class UserMessage extends ChatMessage {
     'content': images.isEmpty
         ? content
         : [
-            {'type': 'text', 'text': content},
+            // 只发图片时不带空的文字段。
+            if (content.isNotEmpty) {'type': 'text', 'text': content},
             for (final image in images)
               {
                 'type': 'image_url',
                 'image_url': {
-                  'url': 'data:image/png;base64,${base64Encode(image)}',
+                  'url':
+                      'data:${imageMimeType(image)};base64,${base64Encode(image)}',
                 },
               },
           ],
   };
+}
+
+/// 按文件头判断图片格式：截图是 PNG，照片多半是 JPEG，data URL 里要写对。认不出时按 JPEG。
+String imageMimeType(Uint8List bytes) {
+  bool startsWith(List<int> magic, [int offset = 0]) {
+    if (bytes.length < offset + magic.length) return false;
+    for (var i = 0; i < magic.length; i++) {
+      if (bytes[offset + i] != magic[i]) return false;
+    }
+    return true;
+  }
+
+  if (startsWith([0x89, 0x50, 0x4E, 0x47])) return 'image/png';
+  if (startsWith(ascii.encode('GIF8'))) return 'image/gif';
+  if (startsWith(ascii.encode('WEBP'), 8)) return 'image/webp';
+  return 'image/jpeg';
 }
 
 class AssistantMessage extends ChatMessage {

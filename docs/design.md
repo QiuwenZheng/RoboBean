@@ -325,6 +325,11 @@ abstract interface class ChatModel {
 - 重新生成：删掉最后一条回复，用当前的默认模型重新请求。同一时间只生成一条。
 - 新会话在发第一条消息时才建，标题取第一行的前 30 个字。启动时打开最近的会话。顶栏显示当前会话的标题。
 - 会话列表在左侧抽屉里，最近有消息的排在前面。搜索同时查标题和消息正文，用 SQL 的 `LIKE`：不分英文大小写，`%`、`_` 按原样匹配。每个会话可以重命名、删除；正在生成回复的会话不能删（生成结束时还要把回复写回去），删掉当前会话后回到新对话。
+- 图片输入：用 `image_picker` 拍照或从相册多选，选好的图先显示在输入框上方，可以去掉，和文字一起发（也可以只发图）。只有默认模型标记了"能看图"（8.2）时才能选图。
+  - 照片按长边 2048、质量 85 压成 JPEG 再存。和截图不缩放（5.3）不一样：照片动辄几千万像素，几 MB 一张；之前发过的图每一轮都要随历史重新发（接口是无状态的），服务商多半也会缩到 2048 左右。
+  - 发给模型时按文件头判断格式（截图是 PNG，照片是 JPEG），写进 data URL。中途换成不能看图的默认模型时，历史里的图片不发，换成"[n 张图片]"的文字说明，免得发出空消息。
+  - 拍照、选图时 Andrent 在后台，可能被系统杀掉（MagicOS 退到后台十几秒就会清理，见第 12 节）。打开聊天页时调用 `retrieveLostData()`，把刚才拍的、选的图找回来。
+  - 消息里的图片点开全屏看，可以双指缩放。
 - Markdown 用 `gpt_markdown`：代码高亮、表格、LaTeX 都内置，打开了 `useDollarSignsForLatex`（模型常用 `$...$` 写公式）。它用的是从 Flutter 里拆出去的 `material_ui` 包，这个包的 `Theme` 和 `flutter/material` 的不是同一个类，读不到 App 的主题，会退回浅色默认主题。实测深色模式下公式成了黑字，所以 App 在 `MaterialApp.builder` 里给它一份同样配色的 `material_ui` 主题。
 
 ## 9. 安全
@@ -363,7 +368,7 @@ abstract interface class ChatModel {
 
 ## 10. 数据存储
 
-drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 2 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表（真机上从第 1 版升级实测正常）。
+drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 3 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表（真机上从第 1 版升级实测正常），第 3 版给消息表加了 images 列。从第 1 版直接升级时，`createTable` 按最新的表结构建消息表，已经带 images 列，不能再加一次。
 
 | 表 | 主要字段 | 状态 |
 |---|---|---|
@@ -371,7 +376,7 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
 | `provider_models` | id、providerId、modelId、vision | M2 已建。同一服务商下 modelId 不重复；删除服务商时连带删除（要打开 SQLite 的外键约束） |
 | `app_settings` | key、value | M2 已建。目前只存默认模型 `defaultModelId`；还没有默认模型（或原来的已被删掉）时，加进来的第一个模型自动成为默认。界面监听默认模型时连同设置表、模型表、服务商表一起查，删模型、删服务商后会立刻变成"未选择" |
 | `conversations` | id、title、createdAt | M2 已建。没有 updatedAt：会话的先后按最后一条消息的 id 排，drift 默认把时间存到秒，同一秒里的先后分不出来。会话不绑定模型，一律用默认模型。删除会话时消息连带删除 |
-| `messages` | id、conversationId、role（user/assistant）、content、reasoning、status（streaming/done/stopped/error）、error、model、createdAt | M2 已建。model 记下生成这条回复的模型 ID；删除会话时连带删除 |
+| `messages` | id、conversationId、role（user/assistant）、content、reasoning、status（streaming/done/stopped/error）、error、model、createdAt、images | M2 已建。model 记下生成这条回复的模型 ID；images 是图片文件名的 JSON 列表，图片文件存在 App 私有目录的 `images/` 下（`ImageStore`）；删除会话时消息连带删除，图片文件由删除会话的地方一起删 |
 | `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary | M3 |
 | `agent_steps` | id、runId、index、action(JSON)、risk、result、screenChanged、uiTreePath、screenshotPath、modelOutput、durationMs | M3 |
 

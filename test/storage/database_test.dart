@@ -117,14 +117,18 @@ void main() {
     expect(await titles('%'), ['算折扣']);
   });
 
-  test('重命名会话；删除会话连带删除它的消息', () async {
+  test('重命名会话；删除会话连带删除它的消息，并返回消息里的图片', () async {
     final id = await database.createConversation('旧标题');
     await database.addMessage(userMessage(id, '你好'));
+    await database.addMessage(
+      userMessage(id, '看图').copyWith(images: const Value(['a.jpg', 'b.png'])),
+    );
 
     await database.renameConversation(id, ' 新标题 ');
     expect((await database.watchConversation(id).first)?.title, '新标题');
+    expect((await database.messagesOf(id)).first.images, isEmpty);
 
-    await database.deleteConversation(id);
+    expect(await database.deleteConversation(id), ['a.jpg', 'b.png']);
     expect(await database.watchConversation(id).first, isNull);
     expect(await database.messagesOf(id), isEmpty);
   });

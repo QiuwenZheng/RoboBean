@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/storage/database.dart';
+import '../../core/storage/image_store.dart';
 import 'chat_controller.dart';
 
 final _conversationsProvider = StreamProvider.autoDispose
@@ -62,7 +63,8 @@ class _ConversationDrawerState extends ConsumerState<ConversationDrawer> {
     if (ref.read(currentConversationProvider).value == conversation.id) {
       current.open(null);
     }
-    await _db.deleteConversation(conversation.id);
+    final images = await _db.deleteConversation(conversation.id);
+    await (await ref.read(imageStoreProvider.future)).delete(images);
   }
 
   @override
