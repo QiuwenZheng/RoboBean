@@ -24,6 +24,7 @@ Future<void> pumpApp(
   AppDatabase? database,
   ChatModel? model,
   Locale systemLocale = const Locale('zh'),
+  ImageStore Function()? imageStore,
 }) async {
   // 测试环境的系统语言默认是英文，大多数测试按中文界面断言。
   tester.platformDispatcher.localesTestValue = [systemLocale];
@@ -36,9 +37,13 @@ Future<void> pumpApp(
   appRouter.go('/');
   await tester.pumpWidget(
     ProviderScope(
+      // Riverpod 默认会自动重试出错的 provider，测试里让错误立刻报出来。
+      retry: (_, _) => null,
       overrides: [
         databaseProvider.overrideWithValue(database),
-        imageStoreProvider.overrideWith((ref) async => images),
+        imageStoreProvider.overrideWith(
+          (ref) async => imageStore?.call() ?? images,
+        ),
         if (model != null)
           modelCatalogProvider.overrideWithValue(FakeCatalog(database, model)),
       ],
@@ -117,6 +122,29 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('重新生成'), findsOneWidget);
     expect(find.byTooltip('发送'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('没发出去时草稿放回输入框，并提示原因', (tester) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    await tester.runAsync(() => addDefaultModel(database));
+    await pumpApp(
+      tester,
+      database: database,
+      model: StreamModel(),
+      imageStore: () => throw const FileSystemException('没有空间'),
+    );
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '你好');
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.widgetWithText(TextField, '你好'), findsOneWidget);
+    expect(
+      find.textContaining('没发出去：FileSystemException: 没有空间'),
+      findsOneWidget,
+    );
     await unmountApp(tester);
   });
 

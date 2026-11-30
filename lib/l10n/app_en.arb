@@ -14,6 +14,7 @@
   "messageHint": "Message",
   "send": "Send",
   "stop": "Stop",
+  "sendFailed": "Couldn't send: {error}",
   "copy": "Copy",
   "regenerate": "Regenerate",
   "stopped": "Stopped",

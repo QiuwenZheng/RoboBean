@@ -108,14 +108,25 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     if (mounted) setState(() => _pending.addAll(picked));
   }
 
-  void _send() {
+  Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty && _pending.isEmpty) return;
-    ref
-        .read(chatControllerProvider.notifier)
-        .send(text, images: List.of(_pending));
+    final images = List.of(_pending);
+    if (text.isEmpty && images.isEmpty) return;
     _input.clear();
     setState(_pending.clear);
+    try {
+      await ref
+          .read(chatControllerProvider.notifier)
+          .send(text, images: images);
+    } catch (e) {
+      // 存图片或写数据库失败，消息没发出去：草稿放回输入框，可以再发。
+      if (!mounted) return;
+      _input.text = text;
+      setState(() => _pending.addAll(images));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).sendFailed('$e'))),
+      );
+    }
   }
 
   @override

@@ -14,6 +14,12 @@
   "messageHint": "发消息",
   "send": "发送",
   "stop": "停止",
+  "sendFailed": "没发出去：{error}",
+  "@sendFailed": {
+    "placeholders": {
+      "error": {"type": "String"}
+    }
+  },
   "copy": "复制",
   "regenerate": "重新生成",
   "stopped": "已停止",

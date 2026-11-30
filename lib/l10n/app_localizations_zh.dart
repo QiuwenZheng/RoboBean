@@ -46,6 +46,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stop => '停止';
 
   @override
+  String sendFailed(String error) {
+    return '没发出去：$error';
+  }
+
+  @override
   String get copy => '复制';
 
   @override

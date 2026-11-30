@@ -33,8 +33,11 @@ class ChatController extends Notifier<Message?> {
   Timer? _refresh;
 
   /// 从开始发送到生成结束。连点发送或重新生成时，后面几次直接忽略：
-  /// 开始生成前要先读数据库和加密存储，这段时间界面上还没显示停止按钮。
+  /// 插入生成中的回复前要先存图片、写数据库，这段时间界面上还没显示停止按钮。
   var _busy = false;
+
+  /// 准备阶段（读 API Key 和图片）点了停止。这时还没有请求可以取消，准备完就不发了。
+  var _stopRequested = false;
 
   AppDatabase get _db => ref.read(databaseProvider);
 
@@ -48,24 +51,31 @@ class ChatController extends Notifier<Message?> {
   }
 
   /// 发一条消息，可以带图片（界面上只有默认模型能看图时才能选图）。
+  /// 存图片或写数据库出错时消息没发出去，抛出异常，界面把草稿放回输入框。
   Future<void> send(String text, {List<XFile> images = const []}) async {
     if (_busy) return;
     _busy = true;
-    final store = await ref.read(imageStoreProvider.future);
-    final names = [for (final image in images) await store.save(image)];
-    final conversationId =
-        await ref.read(currentConversationProvider.future) ??
-        await _db.createConversation(_title(text));
+    final int conversationId;
+    try {
+      // 点发送时就定下发到哪个会话：存图片期间用户可能切到了别的会话。
+      final current = await ref.read(currentConversationProvider.future);
+      final store = await ref.read(imageStoreProvider.future);
+      final names = [for (final image in images) await store.save(image)];
+      conversationId = current ?? await _db.createConversation(_title(text));
+      await _db.addMessage(
+        MessagesCompanion.insert(
+          conversationId: conversationId,
+          role: MessageRole.user,
+          content: Value(text),
+          images: Value(names),
+          status: MessageStatus.done,
+        ),
+      );
+    } catch (_) {
+      _busy = false;
+      rethrow;
+    }
     ref.read(currentConversationProvider.notifier).open(conversationId);
-    await _db.addMessage(
-      MessagesCompanion.insert(
-        conversationId: conversationId,
-        role: MessageRole.user,
-        content: Value(text),
-        images: Value(names),
-        status: MessageStatus.done,
-      ),
-    );
     await _reply(conversationId);
   }
 
@@ -80,13 +90,17 @@ class ChatController extends Notifier<Message?> {
 
   void stop() {
     final subscription = _subscription;
-    // 刚好在点停止的同时生成完了。
-    if (subscription == null) return;
+    if (subscription == null) {
+      // 还在准备，或者刚好在点停止的同时生成完了（这时标记留到下次生成开始时清掉）。
+      _stopRequested = true;
+      return;
+    }
     subscription.cancel();
     _finish(MessageStatus.stopped);
   }
 
   Future<void> _reply(int conversationId) async {
+    _stopRequested = false;
     // 先读历史再插入这条空回复，它不会进历史。
     final rows = await _db.messagesOf(conversationId);
     state = await _db.addMessage(
@@ -112,6 +126,7 @@ class ChatController extends Notifier<Message?> {
       // 读默认模型、API Key 或图片出错也记在这条回复上：界面上看得到，忙碌标志也会清掉。
       return _finish(MessageStatus.error, error: '$e');
     }
+    if (_stopRequested) return _finish(MessageStatus.stopped);
     _subscription = model
         .stream(history)
         .listen(

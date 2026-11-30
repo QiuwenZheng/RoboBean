@@ -46,6 +46,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stop => 'Stop';
 
   @override
+  String sendFailed(String error) {
+    return 'Couldn\'t send: $error';
+  }
+
+  @override
   String get copy => 'Copy';
 
   @override

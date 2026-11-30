@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:andrent/core/llm/chat_types.dart';
@@ -17,9 +18,16 @@ void main() {
   late StreamModel model;
   late ProviderContainer container;
   late ImageStore images;
+  late FakeCatalog catalog;
 
   ChatController controller() =>
       container.read(chatControllerProvider.notifier);
+
+  Future<XFile> photo() async => XFile(
+    (File(
+      '${(await Directory.systemTemp.createTemp('andrent')).path}/photo.jpg',
+    )..writeAsBytesSync([0xFF, 0xD8, 0xFF, 1])).path,
+  );
 
   /// 等到最后一条回复生成结束、写进数据库。
   Future<List<Message>> settled() async {
@@ -41,22 +49,20 @@ void main() {
     await addDefaultModel(database);
     model = StreamModel();
     images = ImageStore(await Directory.systemTemp.createTemp('andrent'));
+    catalog = FakeCatalog(database, model);
     container = ProviderContainer.test(
       overrides: [
         databaseProvider.overrideWithValue(database),
-        modelCatalogProvider.overrideWithValue(FakeCatalog(database, model)),
+        modelCatalogProvider.overrideWithValue(catalog),
         imageStoreProvider.overrideWith((ref) async => images),
       ],
     );
   });
 
   test('发图片：存进图片目录；能看图的模型收到图片，换成不能看图的模型后只收到文字说明', () async {
-    final photo = File(
-      '${(await Directory.systemTemp.createTemp('andrent')).path}/photo.jpg',
-    )..writeAsBytesSync([0xFF, 0xD8, 0xFF, 1]);
     model.vision = true;
 
-    await controller().send('这是什么', images: [XFile(photo.path)]);
+    await controller().send('这是什么', images: [await photo()]);
 
     final sent = model.requests.single.single as UserMessage;
     expect(sent.images.single, [0xFF, 0xD8, 0xFF, 1]);
@@ -71,6 +77,57 @@ void main() {
       'user:再说说',
     ]);
     expect((model.requests.last.first as UserMessage).images, isEmpty);
+  });
+
+  test('存图片期间切到别的会话，消息还是发到点发送时的会话', () async {
+    final a = await database.createConversation('A');
+    final b = await database.createConversation('B');
+    // 等启动时打开最近会话（B）的那次读取结束，再切到 A。
+    await container.read(currentConversationProvider.future);
+    final current = container.read(currentConversationProvider.notifier);
+    current.open(a);
+
+    final sending = controller().send('这是什么', images: [await photo()]);
+    current.open(b);
+    await sending;
+
+    expect((await database.messagesOf(a)).map((m) => m.content), ['这是什么', '']);
+    expect(await database.messagesOf(b), isEmpty);
+  });
+
+  test('存图片失败时抛出异常，之后还能接着发', () async {
+    await expectLater(
+      controller().send('看图', images: [XFile('不存在.jpg')]),
+      throwsA(isA<FileSystemException>()),
+    );
+
+    await controller().send('在吗');
+    expect(model.requests.single.map(describe), ['user:在吗']);
+  });
+
+  test('准备阶段（读 API Key 时）点停止，准备完不发请求', () async {
+    final started = Completer<void>();
+    final release = Completer<void>();
+    catalog.loading = () {
+      started.complete();
+      return release.future;
+    };
+    final sending = controller().send('你好');
+    await started.future;
+    expect(
+      container.read(chatControllerProvider)?.status,
+      MessageStatus.streaming,
+    );
+
+    controller().stop();
+    release.complete();
+    await sending;
+    expect(model.requests, isEmpty);
+    expect((await settled()).last.status, MessageStatus.stopped);
+
+    catalog.loading = () async {};
+    await controller().send('在吗');
+    expect(model.requests, hasLength(1));
   });
 
   test('发送后流式生成，结束时把内容和思考写进数据库；下一轮带上历史', () async {

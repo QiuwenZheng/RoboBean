@@ -34,8 +34,14 @@ class FakeCatalog extends ModelCatalog {
 
   final ChatModel model;
 
+  /// 测试可以让读模型配置卡住，真实情况下这时在读加密存储里的 API Key。
+  Future<void> Function() loading = () async {};
+
   @override
-  Future<ChatModel> chatModel(ResolvedModel resolved) async => model;
+  Future<ChatModel> chatModel(ResolvedModel resolved) async {
+    await loading();
+    return model;
+  }
 }
 
 /// 加一个服务商和一个模型 flash，它自动成为默认模型。

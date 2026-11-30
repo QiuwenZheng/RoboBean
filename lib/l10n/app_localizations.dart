@@ -170,6 +170,12 @@ abstract class AppLocalizations {
   /// **'停止'**
   String get stop;
 
+  /// No description provided for @sendFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'没发出去：{error}'**
+  String sendFailed(String error);
+
   /// No description provided for @copy.
   ///
   /// In zh, this message translates to:
