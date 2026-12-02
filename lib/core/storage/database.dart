@@ -121,20 +121,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'andrent'));
 
+  /// 还没发布，旧数据库只有测试机上那一份，已经是第 3 版，所以不留升级代码。
+  /// 改表结构时加一，写上让测试机升上去的那一步，升完再删（设计文档第 10 节）。
   @override
   int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onUpgrade: (m, from, to) async {
-      if (from < 2) {
-        // createTable 按最新的表结构建，已经带了第 3 版的 images 列。
-        await m.createTable(conversations);
-        await m.createTable(messages);
-      } else if (from < 3) {
-        await m.addColumn(messages, messages.images);
-      }
-    },
     beforeOpen: (_) async {
       // SQLite 默认不执行外键约束，不打开的话删服务商时不会连带删掉它的模型。
       await customStatement('PRAGMA foreign_keys = ON');

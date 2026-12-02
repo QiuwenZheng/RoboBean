@@ -375,7 +375,7 @@ abstract interface class ChatModel {
 
 ## 10. 数据存储
 
-drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 3 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表（真机上从第 1 版升级实测正常），第 3 版给消息表加了 images 列。从第 1 版直接升级时，`createTable` 按最新的表结构建消息表，已经带 images 列，不能再加一次。
+drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 3 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表，第 3 版给消息表加了 images 列，真机上两次升级都实测正常。发布前旧数据库只有测试机上那一份，升完的步骤就从代码里删掉，现在没有 `onUpgrade`；`schemaVersion` 不能往回改，否则 drift 会当成降级而报错。发布以后每一步升级都要一直保留，用户可能跳过几个版本才更新。
 
 | 表 | 主要字段 | 状态 |
 |---|---|---|
