@@ -32,10 +32,6 @@ class ChatPage extends ConsumerStatefulWidget {
 }
 
 class _ChatPageState extends ConsumerState<ChatPage> {
-  /// 照片按长边 2048 缩小、压成质量 85 的 JPEG（设计文档 8.4）。
-  static const _maxEdge = 2048.0;
-  static const _quality = 85;
-
   final _input = TextEditingController();
   final _picker = ImagePicker();
 
@@ -90,20 +86,10 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       ),
     );
     if (source == null) return;
+    // 不传尺寸和质量参数，拿到的就是原图：客户端不缩放、不压缩（设计文档 8.4）。
     final picked = switch (source) {
-      ImageSource.camera => [
-        ?await _picker.pickImage(
-          source: source,
-          maxWidth: _maxEdge,
-          maxHeight: _maxEdge,
-          imageQuality: _quality,
-        ),
-      ],
-      ImageSource.gallery => await _picker.pickMultiImage(
-        maxWidth: _maxEdge,
-        maxHeight: _maxEdge,
-        imageQuality: _quality,
-      ),
+      ImageSource.camera => [?await _picker.pickImage(source: source)],
+      ImageSource.gallery => await _picker.pickMultiImage(),
     };
     if (mounted) setState(() => _pending.addAll(picked));
   }
