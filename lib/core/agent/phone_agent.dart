@@ -307,6 +307,8 @@ class PhoneAgent {
         _wantScreenshot = true;
         result = _screenshotMode == ScreenshotMode.never
             ? '失败：这次任务不附截图，只能根据文字描述操作'
+            : _attached != null
+            ? '这一步已经附了截图，再看一张也差不多，按看到的判断'
             : '下一步会附上截图';
       case 'set_alarm':
         result = await _setAlarm(args);
@@ -325,18 +327,20 @@ class PhoneAgent {
     // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。
     if (!changed) _wantScreenshot = true;
     final note = _string(args['note']);
+    // 每一步只看得到最新一屏，不记得之前怎么想的。带上 purpose，它才知道自己已经确认过什么。
     _history.add(
-      '步骤 $step｜$description → $result，${changed ? '界面已变化' : '界面无变化'}'
+      '步骤 $step｜$description${purpose == null ? '' : '（$purpose）'} → $result，'
+      '${changed ? '界面已变化' : '文字描述没变化'}'
       '${note == null ? '' : '｜记录：$note'}',
     );
-    _log('  $result · ${changed ? '界面已变化' : '界面无变化'}');
+    _log('  $result · ${changed ? '界面已变化' : '文字描述没变化'}');
     await recorder?.finish(step, result: result, changed: changed);
 
     // 等待本来就可能连续几次没变化，不算重复。
     if (name == 'wait') return null;
-    _repeats = !changed && signature == _lastSignature ? _repeats + 1 : 0;
+    _repeats = changed ? 0 : (signature == _lastSignature ? _repeats + 1 : 1);
     _lastSignature = signature;
-    if (_repeats >= 2) {
+    if (_repeats >= 3) {
       return (AgentOutcome.needsUser, '同一个动作连续 3 次界面都没有变化，已停下来');
     }
     // 界面每次都变，但在同一个界面上反复做同一件事，也是在兜圈子：先提醒，还不改就停。
@@ -344,9 +348,9 @@ class PhoneAgent {
     if (visits >= 5) {
       return (AgentOutcome.needsUser, '在同一个界面上把同一个操作重复了 5 次，已停下来');
     }
-    if (visits >= 3) {
+    if (visits >= 3 || _repeats == 2) {
       _feedback =
-          '你已经在同一个界面上做过 $visits 次完全相同的操作（$description），'
+          '你已经在同一个界面上重复做完全相同的操作（$description），'
           '说明这条路走不通，或者结果早就确认过了。换一种做法，或者直接调用 finish。';
     }
     return null;

@@ -93,7 +93,10 @@ void main() {
     expect(tap.elementId, 1);
     expect(tap.observationId, 1);
     expect(model.prompts.first, contains('当前时间：2026-11-19 21:30（晚上）星期四'));
-    expect(model.prompts[1], contains('步骤 1｜tap [1]「显示和亮度」 → 成功（控件动作），界面已变化'));
+    expect(
+      model.prompts[1],
+      contains('步骤 1｜tap [1]「显示和亮度」（打开显示设置） → 成功（控件动作），界面已变化'),
+    );
   });
 
   test('屏幕上没有的元素编号不会执行，并告诉模型', () async {
@@ -119,6 +122,25 @@ void main() {
 
     expect(result.outcome, AgentOutcome.needsUser);
     expect(host.performed, hasLength(3));
+  });
+
+  test('反复看截图确认：告诉模型已经附过截图、之前为什么看；先提醒，第 3 次没变化才停', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '加载中')]),
+      screen(2, [button(1, '视频')]),
+    ]);
+    final look = call('look_at_screen', {'purpose': '确认视频在播放', 'note': '字幕在动'});
+    final model = FakeModel([look, look, look, finish()]);
+
+    final result = await agent(model).run('打开第一个视频');
+
+    // 第 1 次看时界面还在变，不算；后面两次没变化，提醒后模型自己结束。
+    expect(result.outcome, AgentOutcome.succeeded);
+    expect(model.prompts[1], contains('look_at_screen（确认视频在播放） → 下一步会附上截图'));
+    expect(model.prompts[2], contains('这一步已经附了截图'));
+    expect(model.prompts[2], contains('文字描述没变化｜记录：字幕在动'));
+    expect(model.prompts[2], isNot(contains('完全相同的操作')));
+    expect(model.prompts[3], contains('完全相同的操作'));
   });
 
   test('在两个界面之间来回兜圈子：第 3 次提醒模型，第 5 次停下', () async {
