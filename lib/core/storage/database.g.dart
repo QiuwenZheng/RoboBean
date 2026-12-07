@@ -1183,6 +1183,27 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
         defaultValue: const Constant('[]'),
       ).withConverter<List<String>>($MessagesTable.$converterimages);
   @override
+  late final GeneratedColumnWithTypeConverter<List<ToolCall>, String>
+  toolCalls = GeneratedColumn<String>(
+    'tool_calls',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  ).withConverter<List<ToolCall>>($MessagesTable.$convertertoolCalls);
+  static const VerificationMeta _toolCallIdMeta = const VerificationMeta(
+    'toolCallId',
+  );
+  @override
+  late final GeneratedColumn<String> toolCallId = GeneratedColumn<String>(
+    'tool_call_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     conversationId,
@@ -1194,6 +1215,8 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
     model,
     createdAt,
     images,
+    toolCalls,
+    toolCallId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1251,6 +1274,15 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
         createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
       );
     }
+    if (data.containsKey('tool_call_id')) {
+      context.handle(
+        _toolCallIdMeta,
+        toolCallId.isAcceptableOrUnknown(
+          data['tool_call_id']!,
+          _toolCallIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1306,6 +1338,16 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
           data['${effectivePrefix}images'],
         )!,
       ),
+      toolCalls: $MessagesTable.$convertertoolCalls.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}tool_calls'],
+        )!,
+      ),
+      toolCallId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tool_call_id'],
+      ),
     );
   }
 
@@ -1320,6 +1362,8 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
       const EnumNameConverter<MessageStatus>(MessageStatus.values);
   static TypeConverter<List<String>, String> $converterimages =
       const _StringListConverter();
+  static TypeConverter<List<ToolCall>, String> $convertertoolCalls =
+      const _ToolCallsConverter();
 }
 
 class Message extends DataClass implements Insertable<Message> {
@@ -1328,7 +1372,7 @@ class Message extends DataClass implements Insertable<Message> {
   final MessageRole role;
   final String content;
 
-  /// 思考内容，只显示，不回传给模型。
+  /// 思考内容，默认折叠显示；下一轮随历史回传给模型（设计文档 8.2）。
   final String reasoning;
   final MessageStatus status;
   final String? error;
@@ -1339,6 +1383,12 @@ class Message extends DataClass implements Insertable<Message> {
 
   /// 用户发的图片，存的是 ImageStore 里的文件名（第 3 版加的）。
   final List<String> images;
+
+  /// 这条回复要求调用的工具（第 4 版加的，下一列也是）。
+  final List<ToolCall> toolCalls;
+
+  /// role 是 tool 时，对应哪个工具调用。
+  final String? toolCallId;
   const Message({
     required this.id,
     required this.conversationId,
@@ -1350,6 +1400,8 @@ class Message extends DataClass implements Insertable<Message> {
     this.model,
     required this.createdAt,
     required this.images,
+    required this.toolCalls,
+    this.toolCallId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1378,6 +1430,14 @@ class Message extends DataClass implements Insertable<Message> {
         $MessagesTable.$converterimages.toSql(images),
       );
     }
+    {
+      map['tool_calls'] = Variable<String>(
+        $MessagesTable.$convertertoolCalls.toSql(toolCalls),
+      );
+    }
+    if (!nullToAbsent || toolCallId != null) {
+      map['tool_call_id'] = Variable<String>(toolCallId);
+    }
     return map;
   }
 
@@ -1397,6 +1457,10 @@ class Message extends DataClass implements Insertable<Message> {
           : Value(model),
       createdAt: Value(createdAt),
       images: Value(images),
+      toolCalls: Value(toolCalls),
+      toolCallId: toolCallId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(toolCallId),
     );
   }
 
@@ -1420,6 +1484,8 @@ class Message extends DataClass implements Insertable<Message> {
       model: serializer.fromJson<String?>(json['model']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       images: serializer.fromJson<List<String>>(json['images']),
+      toolCalls: serializer.fromJson<List<ToolCall>>(json['toolCalls']),
+      toolCallId: serializer.fromJson<String?>(json['toolCallId']),
     );
   }
   @override
@@ -1440,6 +1506,8 @@ class Message extends DataClass implements Insertable<Message> {
       'model': serializer.toJson<String?>(model),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'images': serializer.toJson<List<String>>(images),
+      'toolCalls': serializer.toJson<List<ToolCall>>(toolCalls),
+      'toolCallId': serializer.toJson<String?>(toolCallId),
     };
   }
 
@@ -1454,6 +1522,8 @@ class Message extends DataClass implements Insertable<Message> {
     Value<String?> model = const Value.absent(),
     DateTime? createdAt,
     List<String>? images,
+    List<ToolCall>? toolCalls,
+    Value<String?> toolCallId = const Value.absent(),
   }) => Message(
     id: id ?? this.id,
     conversationId: conversationId ?? this.conversationId,
@@ -1465,6 +1535,8 @@ class Message extends DataClass implements Insertable<Message> {
     model: model.present ? model.value : this.model,
     createdAt: createdAt ?? this.createdAt,
     images: images ?? this.images,
+    toolCalls: toolCalls ?? this.toolCalls,
+    toolCallId: toolCallId.present ? toolCallId.value : this.toolCallId,
   );
   Message copyWithCompanion(MessagesCompanion data) {
     return Message(
@@ -1480,6 +1552,10 @@ class Message extends DataClass implements Insertable<Message> {
       model: data.model.present ? data.model.value : this.model,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       images: data.images.present ? data.images.value : this.images,
+      toolCalls: data.toolCalls.present ? data.toolCalls.value : this.toolCalls,
+      toolCallId: data.toolCallId.present
+          ? data.toolCallId.value
+          : this.toolCallId,
     );
   }
 
@@ -1495,7 +1571,9 @@ class Message extends DataClass implements Insertable<Message> {
           ..write('error: $error, ')
           ..write('model: $model, ')
           ..write('createdAt: $createdAt, ')
-          ..write('images: $images')
+          ..write('images: $images, ')
+          ..write('toolCalls: $toolCalls, ')
+          ..write('toolCallId: $toolCallId')
           ..write(')'))
         .toString();
   }
@@ -1512,6 +1590,8 @@ class Message extends DataClass implements Insertable<Message> {
     model,
     createdAt,
     images,
+    toolCalls,
+    toolCallId,
   );
   @override
   bool operator ==(Object other) =>
@@ -1526,7 +1606,9 @@ class Message extends DataClass implements Insertable<Message> {
           other.error == this.error &&
           other.model == this.model &&
           other.createdAt == this.createdAt &&
-          other.images == this.images);
+          other.images == this.images &&
+          other.toolCalls == this.toolCalls &&
+          other.toolCallId == this.toolCallId);
 }
 
 class MessagesCompanion extends UpdateCompanion<Message> {
@@ -1540,6 +1622,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
   final Value<String?> model;
   final Value<DateTime> createdAt;
   final Value<List<String>> images;
+  final Value<List<ToolCall>> toolCalls;
+  final Value<String?> toolCallId;
   const MessagesCompanion({
     this.id = const Value.absent(),
     this.conversationId = const Value.absent(),
@@ -1551,6 +1635,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     this.model = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.images = const Value.absent(),
+    this.toolCalls = const Value.absent(),
+    this.toolCallId = const Value.absent(),
   });
   MessagesCompanion.insert({
     this.id = const Value.absent(),
@@ -1563,6 +1649,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     this.model = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.images = const Value.absent(),
+    this.toolCalls = const Value.absent(),
+    this.toolCallId = const Value.absent(),
   }) : conversationId = Value(conversationId),
        role = Value(role),
        status = Value(status);
@@ -1577,6 +1665,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Expression<String>? model,
     Expression<DateTime>? createdAt,
     Expression<String>? images,
+    Expression<String>? toolCalls,
+    Expression<String>? toolCallId,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1589,6 +1679,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       if (model != null) 'model': model,
       if (createdAt != null) 'created_at': createdAt,
       if (images != null) 'images': images,
+      if (toolCalls != null) 'tool_calls': toolCalls,
+      if (toolCallId != null) 'tool_call_id': toolCallId,
     });
   }
 
@@ -1603,6 +1695,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Value<String?>? model,
     Value<DateTime>? createdAt,
     Value<List<String>>? images,
+    Value<List<ToolCall>>? toolCalls,
+    Value<String?>? toolCallId,
   }) {
     return MessagesCompanion(
       id: id ?? this.id,
@@ -1615,6 +1709,8 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       model: model ?? this.model,
       createdAt: createdAt ?? this.createdAt,
       images: images ?? this.images,
+      toolCalls: toolCalls ?? this.toolCalls,
+      toolCallId: toolCallId ?? this.toolCallId,
     );
   }
 
@@ -1657,6 +1753,14 @@ class MessagesCompanion extends UpdateCompanion<Message> {
         $MessagesTable.$converterimages.toSql(images.value),
       );
     }
+    if (toolCalls.present) {
+      map['tool_calls'] = Variable<String>(
+        $MessagesTable.$convertertoolCalls.toSql(toolCalls.value),
+      );
+    }
+    if (toolCallId.present) {
+      map['tool_call_id'] = Variable<String>(toolCallId.value);
+    }
     return map;
   }
 
@@ -1672,7 +1776,1052 @@ class MessagesCompanion extends UpdateCompanion<Message> {
           ..write('error: $error, ')
           ..write('model: $model, ')
           ..write('createdAt: $createdAt, ')
-          ..write('images: $images')
+          ..write('images: $images, ')
+          ..write('toolCalls: $toolCalls, ')
+          ..write('toolCallId: $toolCallId')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AgentRunsTable extends AgentRuns
+    with TableInfo<$AgentRunsTable, AgentRun> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AgentRunsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _messageIdMeta = const VerificationMeta(
+    'messageId',
+  );
+  @override
+  late final GeneratedColumn<int> messageId = GeneratedColumn<int>(
+    'message_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'UNIQUE REFERENCES messages (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _goalMeta = const VerificationMeta('goal');
+  @override
+  late final GeneratedColumn<String> goal = GeneratedColumn<String>(
+    'goal',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<AgentOutcome?, String> outcome =
+      GeneratedColumn<String>(
+        'outcome',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<AgentOutcome?>($AgentRunsTable.$converteroutcomen);
+  static const VerificationMeta _summaryMeta = const VerificationMeta(
+    'summary',
+  );
+  @override
+  late final GeneratedColumn<String> summary = GeneratedColumn<String>(
+    'summary',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _startedAtMeta = const VerificationMeta(
+    'startedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> startedAt = GeneratedColumn<DateTime>(
+    'started_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  static const VerificationMeta _endedAtMeta = const VerificationMeta(
+    'endedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> endedAt = GeneratedColumn<DateTime>(
+    'ended_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    messageId,
+    goal,
+    outcome,
+    summary,
+    startedAt,
+    endedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'agent_runs';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AgentRun> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('message_id')) {
+      context.handle(
+        _messageIdMeta,
+        messageId.isAcceptableOrUnknown(data['message_id']!, _messageIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_messageIdMeta);
+    }
+    if (data.containsKey('goal')) {
+      context.handle(
+        _goalMeta,
+        goal.isAcceptableOrUnknown(data['goal']!, _goalMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_goalMeta);
+    }
+    if (data.containsKey('summary')) {
+      context.handle(
+        _summaryMeta,
+        summary.isAcceptableOrUnknown(data['summary']!, _summaryMeta),
+      );
+    }
+    if (data.containsKey('started_at')) {
+      context.handle(
+        _startedAtMeta,
+        startedAt.isAcceptableOrUnknown(data['started_at']!, _startedAtMeta),
+      );
+    }
+    if (data.containsKey('ended_at')) {
+      context.handle(
+        _endedAtMeta,
+        endedAt.isAcceptableOrUnknown(data['ended_at']!, _endedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  AgentRun map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AgentRun(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      messageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}message_id'],
+      )!,
+      goal: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}goal'],
+      )!,
+      outcome: $AgentRunsTable.$converteroutcomen.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}outcome'],
+        ),
+      ),
+      summary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary'],
+      )!,
+      startedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}started_at'],
+      )!,
+      endedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}ended_at'],
+      ),
+    );
+  }
+
+  @override
+  $AgentRunsTable createAlias(String alias) {
+    return $AgentRunsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<AgentOutcome, String, String> $converteroutcome =
+      const EnumNameConverter<AgentOutcome>(AgentOutcome.values);
+  static JsonTypeConverter2<AgentOutcome?, String?, String?>
+  $converteroutcomen = JsonTypeConverter2.asNullable($converteroutcome);
+}
+
+class AgentRun extends DataClass implements Insertable<AgentRun> {
+  final int id;
+
+  /// 聊天里这次工具调用的消息（role 是 tool），任务卡片就显示在它的位置上。
+  final int messageId;
+  final String goal;
+
+  /// 还在执行时为空。
+  final AgentOutcome? outcome;
+  final String summary;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+  const AgentRun({
+    required this.id,
+    required this.messageId,
+    required this.goal,
+    this.outcome,
+    required this.summary,
+    required this.startedAt,
+    this.endedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['message_id'] = Variable<int>(messageId);
+    map['goal'] = Variable<String>(goal);
+    if (!nullToAbsent || outcome != null) {
+      map['outcome'] = Variable<String>(
+        $AgentRunsTable.$converteroutcomen.toSql(outcome),
+      );
+    }
+    map['summary'] = Variable<String>(summary);
+    map['started_at'] = Variable<DateTime>(startedAt);
+    if (!nullToAbsent || endedAt != null) {
+      map['ended_at'] = Variable<DateTime>(endedAt);
+    }
+    return map;
+  }
+
+  AgentRunsCompanion toCompanion(bool nullToAbsent) {
+    return AgentRunsCompanion(
+      id: Value(id),
+      messageId: Value(messageId),
+      goal: Value(goal),
+      outcome: outcome == null && nullToAbsent
+          ? const Value.absent()
+          : Value(outcome),
+      summary: Value(summary),
+      startedAt: Value(startedAt),
+      endedAt: endedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endedAt),
+    );
+  }
+
+  factory AgentRun.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AgentRun(
+      id: serializer.fromJson<int>(json['id']),
+      messageId: serializer.fromJson<int>(json['messageId']),
+      goal: serializer.fromJson<String>(json['goal']),
+      outcome: $AgentRunsTable.$converteroutcomen.fromJson(
+        serializer.fromJson<String?>(json['outcome']),
+      ),
+      summary: serializer.fromJson<String>(json['summary']),
+      startedAt: serializer.fromJson<DateTime>(json['startedAt']),
+      endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'messageId': serializer.toJson<int>(messageId),
+      'goal': serializer.toJson<String>(goal),
+      'outcome': serializer.toJson<String?>(
+        $AgentRunsTable.$converteroutcomen.toJson(outcome),
+      ),
+      'summary': serializer.toJson<String>(summary),
+      'startedAt': serializer.toJson<DateTime>(startedAt),
+      'endedAt': serializer.toJson<DateTime?>(endedAt),
+    };
+  }
+
+  AgentRun copyWith({
+    int? id,
+    int? messageId,
+    String? goal,
+    Value<AgentOutcome?> outcome = const Value.absent(),
+    String? summary,
+    DateTime? startedAt,
+    Value<DateTime?> endedAt = const Value.absent(),
+  }) => AgentRun(
+    id: id ?? this.id,
+    messageId: messageId ?? this.messageId,
+    goal: goal ?? this.goal,
+    outcome: outcome.present ? outcome.value : this.outcome,
+    summary: summary ?? this.summary,
+    startedAt: startedAt ?? this.startedAt,
+    endedAt: endedAt.present ? endedAt.value : this.endedAt,
+  );
+  AgentRun copyWithCompanion(AgentRunsCompanion data) {
+    return AgentRun(
+      id: data.id.present ? data.id.value : this.id,
+      messageId: data.messageId.present ? data.messageId.value : this.messageId,
+      goal: data.goal.present ? data.goal.value : this.goal,
+      outcome: data.outcome.present ? data.outcome.value : this.outcome,
+      summary: data.summary.present ? data.summary.value : this.summary,
+      startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
+      endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AgentRun(')
+          ..write('id: $id, ')
+          ..write('messageId: $messageId, ')
+          ..write('goal: $goal, ')
+          ..write('outcome: $outcome, ')
+          ..write('summary: $summary, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('endedAt: $endedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, messageId, goal, outcome, summary, startedAt, endedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AgentRun &&
+          other.id == this.id &&
+          other.messageId == this.messageId &&
+          other.goal == this.goal &&
+          other.outcome == this.outcome &&
+          other.summary == this.summary &&
+          other.startedAt == this.startedAt &&
+          other.endedAt == this.endedAt);
+}
+
+class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
+  final Value<int> id;
+  final Value<int> messageId;
+  final Value<String> goal;
+  final Value<AgentOutcome?> outcome;
+  final Value<String> summary;
+  final Value<DateTime> startedAt;
+  final Value<DateTime?> endedAt;
+  const AgentRunsCompanion({
+    this.id = const Value.absent(),
+    this.messageId = const Value.absent(),
+    this.goal = const Value.absent(),
+    this.outcome = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.endedAt = const Value.absent(),
+  });
+  AgentRunsCompanion.insert({
+    this.id = const Value.absent(),
+    required int messageId,
+    required String goal,
+    this.outcome = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.startedAt = const Value.absent(),
+    this.endedAt = const Value.absent(),
+  }) : messageId = Value(messageId),
+       goal = Value(goal);
+  static Insertable<AgentRun> custom({
+    Expression<int>? id,
+    Expression<int>? messageId,
+    Expression<String>? goal,
+    Expression<String>? outcome,
+    Expression<String>? summary,
+    Expression<DateTime>? startedAt,
+    Expression<DateTime>? endedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (messageId != null) 'message_id': messageId,
+      if (goal != null) 'goal': goal,
+      if (outcome != null) 'outcome': outcome,
+      if (summary != null) 'summary': summary,
+      if (startedAt != null) 'started_at': startedAt,
+      if (endedAt != null) 'ended_at': endedAt,
+    });
+  }
+
+  AgentRunsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? messageId,
+    Value<String>? goal,
+    Value<AgentOutcome?>? outcome,
+    Value<String>? summary,
+    Value<DateTime>? startedAt,
+    Value<DateTime?>? endedAt,
+  }) {
+    return AgentRunsCompanion(
+      id: id ?? this.id,
+      messageId: messageId ?? this.messageId,
+      goal: goal ?? this.goal,
+      outcome: outcome ?? this.outcome,
+      summary: summary ?? this.summary,
+      startedAt: startedAt ?? this.startedAt,
+      endedAt: endedAt ?? this.endedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (messageId.present) {
+      map['message_id'] = Variable<int>(messageId.value);
+    }
+    if (goal.present) {
+      map['goal'] = Variable<String>(goal.value);
+    }
+    if (outcome.present) {
+      map['outcome'] = Variable<String>(
+        $AgentRunsTable.$converteroutcomen.toSql(outcome.value),
+      );
+    }
+    if (summary.present) {
+      map['summary'] = Variable<String>(summary.value);
+    }
+    if (startedAt.present) {
+      map['started_at'] = Variable<DateTime>(startedAt.value);
+    }
+    if (endedAt.present) {
+      map['ended_at'] = Variable<DateTime>(endedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AgentRunsCompanion(')
+          ..write('id: $id, ')
+          ..write('messageId: $messageId, ')
+          ..write('goal: $goal, ')
+          ..write('outcome: $outcome, ')
+          ..write('summary: $summary, ')
+          ..write('startedAt: $startedAt, ')
+          ..write('endedAt: $endedAt')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $AgentStepsTable extends AgentSteps
+    with TableInfo<$AgentStepsTable, AgentStep> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AgentStepsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _runIdMeta = const VerificationMeta('runId');
+  @override
+  late final GeneratedColumn<int> runId = GeneratedColumn<int>(
+    'run_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES agent_runs (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _numberMeta = const VerificationMeta('number');
+  @override
+  late final GeneratedColumn<int> number = GeneratedColumn<int>(
+    'number',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _actionMeta = const VerificationMeta('action');
+  @override
+  late final GeneratedColumn<String> action = GeneratedColumn<String>(
+    'action',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _purposeMeta = const VerificationMeta(
+    'purpose',
+  );
+  @override
+  late final GeneratedColumn<String> purpose = GeneratedColumn<String>(
+    'purpose',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _screenMeta = const VerificationMeta('screen');
+  @override
+  late final GeneratedColumn<String> screen = GeneratedColumn<String>(
+    'screen',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _modelOutputMeta = const VerificationMeta(
+    'modelOutput',
+  );
+  @override
+  late final GeneratedColumn<String> modelOutput = GeneratedColumn<String>(
+    'model_output',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _screenshotMeta = const VerificationMeta(
+    'screenshot',
+  );
+  @override
+  late final GeneratedColumn<String> screenshot = GeneratedColumn<String>(
+    'screenshot',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _resultMeta = const VerificationMeta('result');
+  @override
+  late final GeneratedColumn<String> result = GeneratedColumn<String>(
+    'result',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _changedMeta = const VerificationMeta(
+    'changed',
+  );
+  @override
+  late final GeneratedColumn<bool> changed = GeneratedColumn<bool>(
+    'changed',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("changed" IN (0, 1))',
+    ),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    runId,
+    number,
+    action,
+    purpose,
+    screen,
+    modelOutput,
+    screenshot,
+    result,
+    changed,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'agent_steps';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AgentStep> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('run_id')) {
+      context.handle(
+        _runIdMeta,
+        runId.isAcceptableOrUnknown(data['run_id']!, _runIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_runIdMeta);
+    }
+    if (data.containsKey('number')) {
+      context.handle(
+        _numberMeta,
+        number.isAcceptableOrUnknown(data['number']!, _numberMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_numberMeta);
+    }
+    if (data.containsKey('action')) {
+      context.handle(
+        _actionMeta,
+        action.isAcceptableOrUnknown(data['action']!, _actionMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_actionMeta);
+    }
+    if (data.containsKey('purpose')) {
+      context.handle(
+        _purposeMeta,
+        purpose.isAcceptableOrUnknown(data['purpose']!, _purposeMeta),
+      );
+    }
+    if (data.containsKey('screen')) {
+      context.handle(
+        _screenMeta,
+        screen.isAcceptableOrUnknown(data['screen']!, _screenMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_screenMeta);
+    }
+    if (data.containsKey('model_output')) {
+      context.handle(
+        _modelOutputMeta,
+        modelOutput.isAcceptableOrUnknown(
+          data['model_output']!,
+          _modelOutputMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_modelOutputMeta);
+    }
+    if (data.containsKey('screenshot')) {
+      context.handle(
+        _screenshotMeta,
+        screenshot.isAcceptableOrUnknown(data['screenshot']!, _screenshotMeta),
+      );
+    }
+    if (data.containsKey('result')) {
+      context.handle(
+        _resultMeta,
+        result.isAcceptableOrUnknown(data['result']!, _resultMeta),
+      );
+    }
+    if (data.containsKey('changed')) {
+      context.handle(
+        _changedMeta,
+        changed.isAcceptableOrUnknown(data['changed']!, _changedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {runId, number};
+  @override
+  AgentStep map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AgentStep(
+      runId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}run_id'],
+      )!,
+      number: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}number'],
+      )!,
+      action: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}action'],
+      )!,
+      purpose: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}purpose'],
+      ),
+      screen: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}screen'],
+      )!,
+      modelOutput: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}model_output'],
+      )!,
+      screenshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}screenshot'],
+      ),
+      result: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}result'],
+      ),
+      changed: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}changed'],
+      ),
+    );
+  }
+
+  @override
+  $AgentStepsTable createAlias(String alias) {
+    return $AgentStepsTable(attachedDatabase, alias);
+  }
+}
+
+class AgentStep extends DataClass implements Insertable<AgentStep> {
+  final int runId;
+
+  /// 第几步，从 1 开始。
+  final int number;
+
+  /// 执行的动作，例如 `tap [12]「显示和亮度」`。
+  final String action;
+
+  /// 模型说这一步要做什么；finish 和 ask_user 是它给用户的话。
+  final String? purpose;
+
+  /// 执行前的屏幕，就是发给模型的文字描述。
+  final String screen;
+
+  /// 模型的思考和说的话。
+  final String modelOutput;
+
+  /// 执行前的截图，ImageStore 里的文件名。发给了模型的才有，任务结束那一步总是有。
+  final String? screenshot;
+  final String? result;
+
+  /// 执行后界面有没有变化。
+  final bool? changed;
+  const AgentStep({
+    required this.runId,
+    required this.number,
+    required this.action,
+    this.purpose,
+    required this.screen,
+    required this.modelOutput,
+    this.screenshot,
+    this.result,
+    this.changed,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['run_id'] = Variable<int>(runId);
+    map['number'] = Variable<int>(number);
+    map['action'] = Variable<String>(action);
+    if (!nullToAbsent || purpose != null) {
+      map['purpose'] = Variable<String>(purpose);
+    }
+    map['screen'] = Variable<String>(screen);
+    map['model_output'] = Variable<String>(modelOutput);
+    if (!nullToAbsent || screenshot != null) {
+      map['screenshot'] = Variable<String>(screenshot);
+    }
+    if (!nullToAbsent || result != null) {
+      map['result'] = Variable<String>(result);
+    }
+    if (!nullToAbsent || changed != null) {
+      map['changed'] = Variable<bool>(changed);
+    }
+    return map;
+  }
+
+  AgentStepsCompanion toCompanion(bool nullToAbsent) {
+    return AgentStepsCompanion(
+      runId: Value(runId),
+      number: Value(number),
+      action: Value(action),
+      purpose: purpose == null && nullToAbsent
+          ? const Value.absent()
+          : Value(purpose),
+      screen: Value(screen),
+      modelOutput: Value(modelOutput),
+      screenshot: screenshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(screenshot),
+      result: result == null && nullToAbsent
+          ? const Value.absent()
+          : Value(result),
+      changed: changed == null && nullToAbsent
+          ? const Value.absent()
+          : Value(changed),
+    );
+  }
+
+  factory AgentStep.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AgentStep(
+      runId: serializer.fromJson<int>(json['runId']),
+      number: serializer.fromJson<int>(json['number']),
+      action: serializer.fromJson<String>(json['action']),
+      purpose: serializer.fromJson<String?>(json['purpose']),
+      screen: serializer.fromJson<String>(json['screen']),
+      modelOutput: serializer.fromJson<String>(json['modelOutput']),
+      screenshot: serializer.fromJson<String?>(json['screenshot']),
+      result: serializer.fromJson<String?>(json['result']),
+      changed: serializer.fromJson<bool?>(json['changed']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'runId': serializer.toJson<int>(runId),
+      'number': serializer.toJson<int>(number),
+      'action': serializer.toJson<String>(action),
+      'purpose': serializer.toJson<String?>(purpose),
+      'screen': serializer.toJson<String>(screen),
+      'modelOutput': serializer.toJson<String>(modelOutput),
+      'screenshot': serializer.toJson<String?>(screenshot),
+      'result': serializer.toJson<String?>(result),
+      'changed': serializer.toJson<bool?>(changed),
+    };
+  }
+
+  AgentStep copyWith({
+    int? runId,
+    int? number,
+    String? action,
+    Value<String?> purpose = const Value.absent(),
+    String? screen,
+    String? modelOutput,
+    Value<String?> screenshot = const Value.absent(),
+    Value<String?> result = const Value.absent(),
+    Value<bool?> changed = const Value.absent(),
+  }) => AgentStep(
+    runId: runId ?? this.runId,
+    number: number ?? this.number,
+    action: action ?? this.action,
+    purpose: purpose.present ? purpose.value : this.purpose,
+    screen: screen ?? this.screen,
+    modelOutput: modelOutput ?? this.modelOutput,
+    screenshot: screenshot.present ? screenshot.value : this.screenshot,
+    result: result.present ? result.value : this.result,
+    changed: changed.present ? changed.value : this.changed,
+  );
+  AgentStep copyWithCompanion(AgentStepsCompanion data) {
+    return AgentStep(
+      runId: data.runId.present ? data.runId.value : this.runId,
+      number: data.number.present ? data.number.value : this.number,
+      action: data.action.present ? data.action.value : this.action,
+      purpose: data.purpose.present ? data.purpose.value : this.purpose,
+      screen: data.screen.present ? data.screen.value : this.screen,
+      modelOutput: data.modelOutput.present
+          ? data.modelOutput.value
+          : this.modelOutput,
+      screenshot: data.screenshot.present
+          ? data.screenshot.value
+          : this.screenshot,
+      result: data.result.present ? data.result.value : this.result,
+      changed: data.changed.present ? data.changed.value : this.changed,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AgentStep(')
+          ..write('runId: $runId, ')
+          ..write('number: $number, ')
+          ..write('action: $action, ')
+          ..write('purpose: $purpose, ')
+          ..write('screen: $screen, ')
+          ..write('modelOutput: $modelOutput, ')
+          ..write('screenshot: $screenshot, ')
+          ..write('result: $result, ')
+          ..write('changed: $changed')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    runId,
+    number,
+    action,
+    purpose,
+    screen,
+    modelOutput,
+    screenshot,
+    result,
+    changed,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AgentStep &&
+          other.runId == this.runId &&
+          other.number == this.number &&
+          other.action == this.action &&
+          other.purpose == this.purpose &&
+          other.screen == this.screen &&
+          other.modelOutput == this.modelOutput &&
+          other.screenshot == this.screenshot &&
+          other.result == this.result &&
+          other.changed == this.changed);
+}
+
+class AgentStepsCompanion extends UpdateCompanion<AgentStep> {
+  final Value<int> runId;
+  final Value<int> number;
+  final Value<String> action;
+  final Value<String?> purpose;
+  final Value<String> screen;
+  final Value<String> modelOutput;
+  final Value<String?> screenshot;
+  final Value<String?> result;
+  final Value<bool?> changed;
+  final Value<int> rowid;
+  const AgentStepsCompanion({
+    this.runId = const Value.absent(),
+    this.number = const Value.absent(),
+    this.action = const Value.absent(),
+    this.purpose = const Value.absent(),
+    this.screen = const Value.absent(),
+    this.modelOutput = const Value.absent(),
+    this.screenshot = const Value.absent(),
+    this.result = const Value.absent(),
+    this.changed = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AgentStepsCompanion.insert({
+    required int runId,
+    required int number,
+    required String action,
+    this.purpose = const Value.absent(),
+    required String screen,
+    required String modelOutput,
+    this.screenshot = const Value.absent(),
+    this.result = const Value.absent(),
+    this.changed = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : runId = Value(runId),
+       number = Value(number),
+       action = Value(action),
+       screen = Value(screen),
+       modelOutput = Value(modelOutput);
+  static Insertable<AgentStep> custom({
+    Expression<int>? runId,
+    Expression<int>? number,
+    Expression<String>? action,
+    Expression<String>? purpose,
+    Expression<String>? screen,
+    Expression<String>? modelOutput,
+    Expression<String>? screenshot,
+    Expression<String>? result,
+    Expression<bool>? changed,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (runId != null) 'run_id': runId,
+      if (number != null) 'number': number,
+      if (action != null) 'action': action,
+      if (purpose != null) 'purpose': purpose,
+      if (screen != null) 'screen': screen,
+      if (modelOutput != null) 'model_output': modelOutput,
+      if (screenshot != null) 'screenshot': screenshot,
+      if (result != null) 'result': result,
+      if (changed != null) 'changed': changed,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AgentStepsCompanion copyWith({
+    Value<int>? runId,
+    Value<int>? number,
+    Value<String>? action,
+    Value<String?>? purpose,
+    Value<String>? screen,
+    Value<String>? modelOutput,
+    Value<String?>? screenshot,
+    Value<String?>? result,
+    Value<bool?>? changed,
+    Value<int>? rowid,
+  }) {
+    return AgentStepsCompanion(
+      runId: runId ?? this.runId,
+      number: number ?? this.number,
+      action: action ?? this.action,
+      purpose: purpose ?? this.purpose,
+      screen: screen ?? this.screen,
+      modelOutput: modelOutput ?? this.modelOutput,
+      screenshot: screenshot ?? this.screenshot,
+      result: result ?? this.result,
+      changed: changed ?? this.changed,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (runId.present) {
+      map['run_id'] = Variable<int>(runId.value);
+    }
+    if (number.present) {
+      map['number'] = Variable<int>(number.value);
+    }
+    if (action.present) {
+      map['action'] = Variable<String>(action.value);
+    }
+    if (purpose.present) {
+      map['purpose'] = Variable<String>(purpose.value);
+    }
+    if (screen.present) {
+      map['screen'] = Variable<String>(screen.value);
+    }
+    if (modelOutput.present) {
+      map['model_output'] = Variable<String>(modelOutput.value);
+    }
+    if (screenshot.present) {
+      map['screenshot'] = Variable<String>(screenshot.value);
+    }
+    if (result.present) {
+      map['result'] = Variable<String>(result.value);
+    }
+    if (changed.present) {
+      map['changed'] = Variable<bool>(changed.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AgentStepsCompanion(')
+          ..write('runId: $runId, ')
+          ..write('number: $number, ')
+          ..write('action: $action, ')
+          ..write('purpose: $purpose, ')
+          ..write('screen: $screen, ')
+          ..write('modelOutput: $modelOutput, ')
+          ..write('screenshot: $screenshot, ')
+          ..write('result: $result, ')
+          ..write('changed: $changed, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -1686,6 +2835,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $AppSettingsTable appSettings = $AppSettingsTable(this);
   late final $ConversationsTable conversations = $ConversationsTable(this);
   late final $MessagesTable messages = $MessagesTable(this);
+  late final $AgentRunsTable agentRuns = $AgentRunsTable(this);
+  late final $AgentStepsTable agentSteps = $AgentStepsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1696,6 +2847,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     appSettings,
     conversations,
     messages,
+    agentRuns,
+    agentSteps,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -1712,6 +2865,20 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('messages', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'messages',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('agent_runs', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'agent_runs',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('agent_steps', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -2719,6 +3886,8 @@ typedef $$MessagesTableCreateCompanionBuilder = MessagesCompanion Function({
   Value<String?> model,
   Value<DateTime> createdAt,
   Value<List<String>> images,
+  Value<List<ToolCall>> toolCalls,
+  Value<String?> toolCallId,
 });
 typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
   Value<int> id,
@@ -2731,6 +3900,8 @@ typedef $$MessagesTableUpdateCompanionBuilder = MessagesCompanion Function({
   Value<String?> model,
   Value<DateTime> createdAt,
   Value<List<String>> images,
+  Value<List<ToolCall>> toolCalls,
+  Value<String?> toolCallId,
 });
 
 final class $$MessagesTableReferences
@@ -2752,6 +3923,24 @@ final class $$MessagesTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$AgentRunsTable, List<AgentRun>>
+  _agentRunsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.agentRuns,
+    aliasName: 'messages__id__agent_runs__message_id',
+  );
+
+  $$AgentRunsTableProcessedTableManager get agentRunsRefs {
+    final manager = $$AgentRunsTableTableManager(
+      $_db,
+      $_db.agentRuns,
+    ).filter((f) => f.messageId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_agentRunsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
     );
   }
 }
@@ -2813,6 +4002,17 @@ class $$MessagesTableFilterComposer
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
+  ColumnWithTypeConverterFilters<List<ToolCall>, List<ToolCall>, String>
+  get toolCalls => $composableBuilder(
+    column: $table.toolCalls,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get toolCallId => $composableBuilder(
+    column: $table.toolCallId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$ConversationsTableFilterComposer get conversationId {
     final $$ConversationsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -2834,6 +4034,31 @@ class $$MessagesTableFilterComposer
           ),
     );
     return composer;
+  }
+
+  Expression<bool> agentRunsRefs(
+    Expression<bool> Function($$AgentRunsTableFilterComposer f) f,
+  ) {
+    final $$AgentRunsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.agentRuns,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AgentRunsTableFilterComposer(
+            $db: $db,
+            $table: $db.agentRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
   }
 }
 
@@ -2888,6 +4113,16 @@ class $$MessagesTableOrderingComposer
 
   ColumnOrderings<String> get images => $composableBuilder(
     column: $table.images,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toolCalls => $composableBuilder(
+    column: $table.toolCalls,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get toolCallId => $composableBuilder(
+    column: $table.toolCallId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -2951,6 +4186,14 @@ class $$MessagesTableAnnotationComposer
   GeneratedColumnWithTypeConverter<List<String>, String> get images =>
       $composableBuilder(column: $table.images, builder: (column) => column);
 
+  GeneratedColumnWithTypeConverter<List<ToolCall>, String> get toolCalls =>
+      $composableBuilder(column: $table.toolCalls, builder: (column) => column);
+
+  GeneratedColumn<String> get toolCallId => $composableBuilder(
+    column: $table.toolCallId,
+    builder: (column) => column,
+  );
+
   $$ConversationsTableAnnotationComposer get conversationId {
     final $$ConversationsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -2973,6 +4216,31 @@ class $$MessagesTableAnnotationComposer
     );
     return composer;
   }
+
+  Expression<T> agentRunsRefs<T extends Object>(
+    Expression<T> Function($$AgentRunsTableAnnotationComposer a) f,
+  ) {
+    final $$AgentRunsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.agentRuns,
+      getReferencedColumn: (t) => t.messageId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AgentRunsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.agentRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$MessagesTableTableManager
@@ -2988,7 +4256,7 @@ class $$MessagesTableTableManager
           $$MessagesTableUpdateCompanionBuilder,
           (Message, $$MessagesTableReferences),
           Message,
-          PrefetchHooks Function({bool conversationId})
+          PrefetchHooks Function({bool conversationId, bool agentRunsRefs})
         > {
   $$MessagesTableTableManager(_$AppDatabase db, $MessagesTable table)
     : super(
@@ -3013,6 +4281,8 @@ class $$MessagesTableTableManager
                 Value<String?> model = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<List<String>> images = const Value.absent(),
+                Value<List<ToolCall>> toolCalls = const Value.absent(),
+                Value<String?> toolCallId = const Value.absent(),
               }) => MessagesCompanion(
                 id: id,
                 conversationId: conversationId,
@@ -3024,6 +4294,8 @@ class $$MessagesTableTableManager
                 model: model,
                 createdAt: createdAt,
                 images: images,
+                toolCalls: toolCalls,
+                toolCallId: toolCallId,
               ),
           createCompanionCallback:
               ({
@@ -3037,6 +4309,8 @@ class $$MessagesTableTableManager
                 Value<String?> model = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<List<String>> images = const Value.absent(),
+                Value<List<ToolCall>> toolCalls = const Value.absent(),
+                Value<String?> toolCallId = const Value.absent(),
               }) => MessagesCompanion.insert(
                 id: id,
                 conversationId: conversationId,
@@ -3048,6 +4322,8 @@ class $$MessagesTableTableManager
                 model: model,
                 createdAt: createdAt,
                 images: images,
+                toolCalls: toolCalls,
+                toolCallId: toolCallId,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -3057,7 +4333,857 @@ class $$MessagesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({conversationId = false}) {
+          prefetchHooksCallback:
+              ({conversationId = false, agentRunsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [if (agentRunsRefs) db.agentRuns],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (conversationId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.conversationId,
+                            referencedTable: $$MessagesTableReferences
+                                ._conversationIdTable(db),
+                            referencedColumn: $$MessagesTableReferences
+                                ._conversationIdTable(db)
+                                .id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (agentRunsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Message,
+                          $MessagesTable,
+                          AgentRun,
+                          $AgentRunsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$MessagesTableReferences
+                              ._agentRunsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$MessagesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).agentRunsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'message_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$MessagesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $MessagesTable,
+      Message,
+      $$MessagesTableFilterComposer,
+      $$MessagesTableOrderingComposer,
+      $$MessagesTableAnnotationComposer,
+      $$MessagesTableCreateCompanionBuilder,
+      $$MessagesTableUpdateCompanionBuilder,
+      (Message, $$MessagesTableReferences),
+      Message,
+      PrefetchHooks Function({bool conversationId, bool agentRunsRefs})
+    >;
+typedef $$AgentRunsTableCreateCompanionBuilder = AgentRunsCompanion Function({
+  Value<int> id,
+  required int messageId,
+  required String goal,
+  Value<AgentOutcome?> outcome,
+  Value<String> summary,
+  Value<DateTime> startedAt,
+  Value<DateTime?> endedAt,
+});
+typedef $$AgentRunsTableUpdateCompanionBuilder = AgentRunsCompanion Function({
+  Value<int> id,
+  Value<int> messageId,
+  Value<String> goal,
+  Value<AgentOutcome?> outcome,
+  Value<String> summary,
+  Value<DateTime> startedAt,
+  Value<DateTime?> endedAt,
+});
+
+final class $$AgentRunsTableReferences
+    extends BaseReferences<_$AppDatabase, $AgentRunsTable, AgentRun> {
+  $$AgentRunsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $MessagesTable _messageIdTable(_$AppDatabase db) =>
+      db.messages.createAlias('agent_runs__message_id__messages__id');
+
+  $$MessagesTableProcessedTableManager get messageId {
+    final $_column = $_itemColumn<int>('message_id')!;
+
+    final manager = $$MessagesTableTableManager(
+      $_db,
+      $_db.messages,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_messageIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$AgentStepsTable, List<AgentStep>>
+  _agentStepsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.agentSteps,
+    aliasName: 'agent_runs__id__agent_steps__run_id',
+  );
+
+  $$AgentStepsTableProcessedTableManager get agentStepsRefs {
+    final manager = $$AgentStepsTableTableManager(
+      $_db,
+      $_db.agentSteps,
+    ).filter((f) => f.runId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_agentStepsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$AgentRunsTableFilterComposer
+    extends Composer<_$AppDatabase, $AgentRunsTable> {
+  $$AgentRunsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get goal => $composableBuilder(
+    column: $table.goal,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<AgentOutcome?, AgentOutcome, String>
+  get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$MessagesTableFilterComposer get messageId {
+    final $$MessagesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableFilterComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> agentStepsRefs(
+    Expression<bool> Function($$AgentStepsTableFilterComposer f) f,
+  ) {
+    final $$AgentStepsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.agentSteps,
+      getReferencedColumn: (t) => t.runId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AgentStepsTableFilterComposer(
+            $db: $db,
+            $table: $db.agentSteps,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$AgentRunsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AgentRunsTable> {
+  $$AgentRunsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get goal => $composableBuilder(
+    column: $table.goal,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outcome => $composableBuilder(
+    column: $table.outcome,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get startedAt => $composableBuilder(
+    column: $table.startedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get endedAt => $composableBuilder(
+    column: $table.endedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$MessagesTableOrderingComposer get messageId {
+    final $$MessagesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableOrderingComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AgentRunsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AgentRunsTable> {
+  $$AgentRunsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get goal =>
+      $composableBuilder(column: $table.goal, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<AgentOutcome?, String> get outcome =>
+      $composableBuilder(column: $table.outcome, builder: (column) => column);
+
+  GeneratedColumn<String> get summary =>
+      $composableBuilder(column: $table.summary, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get startedAt =>
+      $composableBuilder(column: $table.startedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get endedAt =>
+      $composableBuilder(column: $table.endedAt, builder: (column) => column);
+
+  $$MessagesTableAnnotationComposer get messageId {
+    final $$MessagesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.messageId,
+      referencedTable: $db.messages,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MessagesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.messages,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> agentStepsRefs<T extends Object>(
+    Expression<T> Function($$AgentStepsTableAnnotationComposer a) f,
+  ) {
+    final $$AgentStepsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.agentSteps,
+      getReferencedColumn: (t) => t.runId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AgentStepsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.agentSteps,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$AgentRunsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AgentRunsTable,
+          AgentRun,
+          $$AgentRunsTableFilterComposer,
+          $$AgentRunsTableOrderingComposer,
+          $$AgentRunsTableAnnotationComposer,
+          $$AgentRunsTableCreateCompanionBuilder,
+          $$AgentRunsTableUpdateCompanionBuilder,
+          (AgentRun, $$AgentRunsTableReferences),
+          AgentRun,
+          PrefetchHooks Function({bool messageId, bool agentStepsRefs})
+        > {
+  $$AgentRunsTableTableManager(_$AppDatabase db, $AgentRunsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AgentRunsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AgentRunsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AgentRunsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> messageId = const Value.absent(),
+                Value<String> goal = const Value.absent(),
+                Value<AgentOutcome?> outcome = const Value.absent(),
+                Value<String> summary = const Value.absent(),
+                Value<DateTime> startedAt = const Value.absent(),
+                Value<DateTime?> endedAt = const Value.absent(),
+              }) => AgentRunsCompanion(
+                id: id,
+                messageId: messageId,
+                goal: goal,
+                outcome: outcome,
+                summary: summary,
+                startedAt: startedAt,
+                endedAt: endedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int messageId,
+                required String goal,
+                Value<AgentOutcome?> outcome = const Value.absent(),
+                Value<String> summary = const Value.absent(),
+                Value<DateTime> startedAt = const Value.absent(),
+                Value<DateTime?> endedAt = const Value.absent(),
+              }) => AgentRunsCompanion.insert(
+                id: id,
+                messageId: messageId,
+                goal: goal,
+                outcome: outcome,
+                summary: summary,
+                startedAt: startedAt,
+                endedAt: endedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AgentRunsTable, AgentRun>(table),
+                  $$AgentRunsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({messageId = false, agentStepsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (agentStepsRefs) db.agentSteps],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (messageId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.messageId,
+                        referencedTable: $$AgentRunsTableReferences
+                            ._messageIdTable(db),
+                        referencedColumn: $$AgentRunsTableReferences
+                            ._messageIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (agentStepsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      AgentRun,
+                      $AgentRunsTable,
+                      AgentStep,
+                      $AgentStepsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$AgentRunsTableReferences
+                          ._agentStepsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$AgentRunsTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).agentStepsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'run_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$AgentRunsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AgentRunsTable,
+      AgentRun,
+      $$AgentRunsTableFilterComposer,
+      $$AgentRunsTableOrderingComposer,
+      $$AgentRunsTableAnnotationComposer,
+      $$AgentRunsTableCreateCompanionBuilder,
+      $$AgentRunsTableUpdateCompanionBuilder,
+      (AgentRun, $$AgentRunsTableReferences),
+      AgentRun,
+      PrefetchHooks Function({bool messageId, bool agentStepsRefs})
+    >;
+typedef $$AgentStepsTableCreateCompanionBuilder = AgentStepsCompanion Function({
+  required int runId,
+  required int number,
+  required String action,
+  Value<String?> purpose,
+  required String screen,
+  required String modelOutput,
+  Value<String?> screenshot,
+  Value<String?> result,
+  Value<bool?> changed,
+  Value<int> rowid,
+});
+typedef $$AgentStepsTableUpdateCompanionBuilder = AgentStepsCompanion Function({
+  Value<int> runId,
+  Value<int> number,
+  Value<String> action,
+  Value<String?> purpose,
+  Value<String> screen,
+  Value<String> modelOutput,
+  Value<String?> screenshot,
+  Value<String?> result,
+  Value<bool?> changed,
+  Value<int> rowid,
+});
+
+final class $$AgentStepsTableReferences
+    extends BaseReferences<_$AppDatabase, $AgentStepsTable, AgentStep> {
+  $$AgentStepsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $AgentRunsTable _runIdTable(_$AppDatabase db) =>
+      db.agentRuns.createAlias('agent_steps__run_id__agent_runs__id');
+
+  $$AgentRunsTableProcessedTableManager get runId {
+    final $_column = $_itemColumn<int>('run_id')!;
+
+    final manager = $$AgentRunsTableTableManager(
+      $_db,
+      $_db.agentRuns,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_runIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$AgentStepsTableFilterComposer
+    extends Composer<_$AppDatabase, $AgentStepsTable> {
+  $$AgentStepsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get number => $composableBuilder(
+    column: $table.number,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get purpose => $composableBuilder(
+    column: $table.purpose,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get screen => $composableBuilder(
+    column: $table.screen,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get modelOutput => $composableBuilder(
+    column: $table.modelOutput,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get screenshot => $composableBuilder(
+    column: $table.screenshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get changed => $composableBuilder(
+    column: $table.changed,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$AgentRunsTableFilterComposer get runId {
+    final $$AgentRunsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.runId,
+      referencedTable: $db.agentRuns,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AgentRunsTableFilterComposer(
+            $db: $db,
+            $table: $db.agentRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AgentStepsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AgentStepsTable> {
+  $$AgentStepsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get number => $composableBuilder(
+    column: $table.number,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get action => $composableBuilder(
+    column: $table.action,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get purpose => $composableBuilder(
+    column: $table.purpose,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get screen => $composableBuilder(
+    column: $table.screen,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get modelOutput => $composableBuilder(
+    column: $table.modelOutput,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get screenshot => $composableBuilder(
+    column: $table.screenshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get result => $composableBuilder(
+    column: $table.result,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get changed => $composableBuilder(
+    column: $table.changed,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$AgentRunsTableOrderingComposer get runId {
+    final $$AgentRunsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.runId,
+      referencedTable: $db.agentRuns,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AgentRunsTableOrderingComposer(
+            $db: $db,
+            $table: $db.agentRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AgentStepsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AgentStepsTable> {
+  $$AgentStepsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get number =>
+      $composableBuilder(column: $table.number, builder: (column) => column);
+
+  GeneratedColumn<String> get action =>
+      $composableBuilder(column: $table.action, builder: (column) => column);
+
+  GeneratedColumn<String> get purpose =>
+      $composableBuilder(column: $table.purpose, builder: (column) => column);
+
+  GeneratedColumn<String> get screen =>
+      $composableBuilder(column: $table.screen, builder: (column) => column);
+
+  GeneratedColumn<String> get modelOutput => $composableBuilder(
+    column: $table.modelOutput,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get screenshot => $composableBuilder(
+    column: $table.screenshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get result =>
+      $composableBuilder(column: $table.result, builder: (column) => column);
+
+  GeneratedColumn<bool> get changed =>
+      $composableBuilder(column: $table.changed, builder: (column) => column);
+
+  $$AgentRunsTableAnnotationComposer get runId {
+    final $$AgentRunsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.runId,
+      referencedTable: $db.agentRuns,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$AgentRunsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.agentRuns,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$AgentStepsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AgentStepsTable,
+          AgentStep,
+          $$AgentStepsTableFilterComposer,
+          $$AgentStepsTableOrderingComposer,
+          $$AgentStepsTableAnnotationComposer,
+          $$AgentStepsTableCreateCompanionBuilder,
+          $$AgentStepsTableUpdateCompanionBuilder,
+          (AgentStep, $$AgentStepsTableReferences),
+          AgentStep,
+          PrefetchHooks Function({bool runId})
+        > {
+  $$AgentStepsTableTableManager(_$AppDatabase db, $AgentStepsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AgentStepsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AgentStepsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AgentStepsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> runId = const Value.absent(),
+                Value<int> number = const Value.absent(),
+                Value<String> action = const Value.absent(),
+                Value<String?> purpose = const Value.absent(),
+                Value<String> screen = const Value.absent(),
+                Value<String> modelOutput = const Value.absent(),
+                Value<String?> screenshot = const Value.absent(),
+                Value<String?> result = const Value.absent(),
+                Value<bool?> changed = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AgentStepsCompanion(
+                runId: runId,
+                number: number,
+                action: action,
+                purpose: purpose,
+                screen: screen,
+                modelOutput: modelOutput,
+                screenshot: screenshot,
+                result: result,
+                changed: changed,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int runId,
+                required int number,
+                required String action,
+                Value<String?> purpose = const Value.absent(),
+                required String screen,
+                required String modelOutput,
+                Value<String?> screenshot = const Value.absent(),
+                Value<String?> result = const Value.absent(),
+                Value<bool?> changed = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AgentStepsCompanion.insert(
+                runId: runId,
+                number: number,
+                action: action,
+                purpose: purpose,
+                screen: screen,
+                modelOutput: modelOutput,
+                screenshot: screenshot,
+                result: result,
+                changed: changed,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AgentStepsTable, AgentStep>(table),
+                  $$AgentStepsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({runId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -3077,14 +5203,14 @@ class $$MessagesTableTableManager
                       dynamic
                     >
                   >(state) {
-                    if (conversationId) {
+                    if (runId) {
                       state = state.withJoin(
                         currentTable: table,
-                        currentColumn: table.conversationId,
-                        referencedTable: $$MessagesTableReferences
-                            ._conversationIdTable(db),
-                        referencedColumn: $$MessagesTableReferences
-                            ._conversationIdTable(db)
+                        currentColumn: table.runId,
+                        referencedTable: $$AgentStepsTableReferences
+                            ._runIdTable(db),
+                        referencedColumn: $$AgentStepsTableReferences
+                            ._runIdTable(db)
                             .id,
                       ) as T;
                     }
@@ -3100,19 +5226,19 @@ class $$MessagesTableTableManager
       );
 }
 
-typedef $$MessagesTableProcessedTableManager =
+typedef $$AgentStepsTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
-      $MessagesTable,
-      Message,
-      $$MessagesTableFilterComposer,
-      $$MessagesTableOrderingComposer,
-      $$MessagesTableAnnotationComposer,
-      $$MessagesTableCreateCompanionBuilder,
-      $$MessagesTableUpdateCompanionBuilder,
-      (Message, $$MessagesTableReferences),
-      Message,
-      PrefetchHooks Function({bool conversationId})
+      $AgentStepsTable,
+      AgentStep,
+      $$AgentStepsTableFilterComposer,
+      $$AgentStepsTableOrderingComposer,
+      $$AgentStepsTableAnnotationComposer,
+      $$AgentStepsTableCreateCompanionBuilder,
+      $$AgentStepsTableUpdateCompanionBuilder,
+      (AgentStep, $$AgentStepsTableReferences),
+      AgentStep,
+      PrefetchHooks Function({bool runId})
     >;
 
 class $AppDatabaseManager {
@@ -3128,4 +5254,8 @@ class $AppDatabaseManager {
       $$ConversationsTableTableManager(_db, _db.conversations);
   $$MessagesTableTableManager get messages =>
       $$MessagesTableTableManager(_db, _db.messages);
+  $$AgentRunsTableTableManager get agentRuns =>
+      $$AgentRunsTableTableManager(_db, _db.agentRuns);
+  $$AgentStepsTableTableManager get agentSteps =>
+      $$AgentStepsTableTableManager(_db, _db.agentSteps);
 }

@@ -84,6 +84,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get goToSettings => '去设置';
 
   @override
+  String get phoneTask => '手机任务';
+
+  @override
+  String get taskStarting => '准备中…';
+
+  @override
+  String taskSteps(int count) {
+    return '$count 步';
+  }
+
+  @override
+  String taskOutcome(String outcome) {
+    String _temp0 = intl.Intl.selectLogic(outcome, {
+      'succeeded': '已完成',
+      'failed': '没做成',
+      'needsUser': '需要你处理',
+      'cancelled': '已停止',
+      'stepLimit': '步数太多，已停下',
+      'timeLimit': '超时，已停下',
+      'interrupted': '已中断',
+      'other': '出错了',
+    });
+    return '$_temp0';
+  }
+
+  @override
   String get searchConversations => '搜索标题和消息';
 
   @override

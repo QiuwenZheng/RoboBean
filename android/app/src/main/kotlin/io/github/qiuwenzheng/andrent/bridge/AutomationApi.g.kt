@@ -890,8 +890,11 @@ interface AutomationHostApi {
    * 如果先超过了 [timeoutMs]，返回 false。
    */
   suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean
-  /** 截全屏原尺寸，按最近一次观察给可交互元素画框、标编号。 */
-  suspend fun screenshot(): Screenshot
+  /**
+   * 截全屏原尺寸。[marks] 为 true 时按最近一次观察给可交互元素画框、标编号（给模型看），
+   * 为 false 时是干净的画面（给用户看）。
+   */
+  suspend fun screenshot(marks: Boolean): Screenshot
   fun listLaunchableApps(): List<AppInfo>
   fun launchApp(packageName: String): Boolean
   fun startForegroundRun(title: String)
@@ -1042,10 +1045,12 @@ interface AutomationHostApi {
       run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.screenshot$separatedMessageChannelSuffix", codec)
         if (api != null) {
-          channel.setMessageHandler { _, reply ->
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val marksArg = args[0] as Boolean
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.screenshot())
+                listOf(api.screenshot(marksArg))
               } catch (exception: Throwable) {
                 AutomationApiPigeonUtils.wrapError(exception)
               }

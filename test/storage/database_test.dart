@@ -133,7 +133,7 @@ void main() {
     expect(await database.messagesOf(id), isEmpty);
   });
 
-  test('重新打开数据库时，生成到一半的回复改为已停止', () async {
+  test('重新打开数据库时，生成到一半的回复改为已停止，执行到一半的任务改为已中断', () async {
     // setUp 里的内存数据库还开着，这里再开两个是有意的。
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final file = File(
@@ -141,19 +141,24 @@ void main() {
     );
     final before = AppDatabase(NativeDatabase(file));
     final conversation = await before.createConversation('t');
-    await before.addMessage(
+    final message = await before.addMessage(
       MessagesCompanion.insert(
         conversationId: conversation,
         role: MessageRole.assistant,
         status: MessageStatus.streaming,
       ),
     );
+    await before.startRun(message.id, '打开深色模式');
     await before.close();
 
     final after = AppDatabase(NativeDatabase(file));
     addTearDown(after.close);
     final messages = await after.messagesOf(conversation);
     expect(messages.single.status, MessageStatus.stopped);
+    expect(
+      (await after.watchRun(message.id).first)?.outcome,
+      AgentOutcome.interrupted,
+    );
   });
 }
 

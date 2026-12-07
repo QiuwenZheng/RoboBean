@@ -13,6 +13,8 @@ import '../../core/storage/image_store.dart';
 import '../../l10n/app_localizations.dart';
 import 'chat_controller.dart';
 import 'conversation_drawer.dart';
+import 'image_thumbnail.dart';
+import 'task_card.dart';
 
 final _messagesProvider = StreamProvider.autoDispose.family<List<Message>, int>(
   (ref, id) => ref.watch(databaseProvider).watchMessages(id),
@@ -174,6 +176,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                         if (message.role == MessageRole.user) {
                           return _UserMessage(message);
                         }
+                        if (message.role == MessageRole.tool) {
+                          return TaskCard(message);
+                        }
                         return _AssistantMessage(
                           message,
                           // 没有默认模型时和发送一样不能用，否则会先删掉回复再报错。
@@ -316,7 +321,7 @@ class _UserMessage extends ConsumerWidget {
                 alignment: WrapAlignment.end,
                 children: [
                   for (final name in message.images)
-                    _Thumbnail(store.file(name)),
+                    ImageThumbnail(store.file(name)),
                 ],
               ),
             if (message.content.isNotEmpty) Text(message.content),
@@ -325,38 +330,6 @@ class _UserMessage extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// 消息里的图片，点开全屏看，可以双指缩放，点一下关掉。
-class _Thumbnail extends StatelessWidget {
-  const _Thumbnail(this.file);
-
-  final File file;
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: () => showDialog<void>(
-      context: context,
-      builder: (context) => Dialog.fullscreen(
-        backgroundColor: Colors.black,
-        child: GestureDetector(
-          onTap: () => Navigator.pop(context),
-          child: InteractiveViewer(child: Center(child: Image.file(file))),
-        ),
-      ),
-    ),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      // cacheWidth：按显示大小解码，几千像素的照片不用整张放进内存。
-      child: Image.file(
-        file,
-        width: 120,
-        height: 120,
-        fit: BoxFit.cover,
-        cacheWidth: 360,
-      ),
-    ),
-  );
 }
 
 /// 选好还没发出去的图片，点右上角的叉去掉。
@@ -446,7 +419,8 @@ class _AssistantMessage extends StatelessWidget {
             ),
           if (error != null)
             Text(error, style: TextStyle(color: theme.colorScheme.error)),
-          if (!streaming)
+          // 要求操作手机的那条回复后面还有任务卡片和最后的回复，不用显示模型和按钮。
+          if (!streaming && message.toolCalls.isEmpty)
             Row(
               children: [
                 Text(

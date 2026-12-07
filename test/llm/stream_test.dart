@@ -77,6 +77,32 @@ void main() {
     expect(deltas.last.usage?.cachedPromptTokens, 3);
   });
 
+  test('工具调用按 index 把分片的参数拼起来，最后一次给出', () async {
+    String part(String call) =>
+        'data: {"choices":[{"delta":{"tool_calls":[$call]}}]}';
+    final deltas = await parseChatStream(
+      Stream.value(
+        utf8.encode(
+          [
+            part('{"index":0,"id":"a","function":{"name":"f","arguments":""}}'),
+            part(r'{"index":0,"function":{"arguments":"{\"x\":"}}'),
+            part(r'{"index":0,"function":{"arguments":"1}"}}'),
+            part(
+              '{"index":1,"id":"b","function":{"name":"g","arguments":"{}"}}',
+            ),
+            'data: [DONE]',
+          ].join('\n'),
+        ),
+      ),
+    ).toList();
+
+    expect(deltas.take(4).expand((d) => d.toolCalls), isEmpty);
+    expect(
+      deltas.last.toolCalls.map((c) => '${c.id} ${c.name} ${c.arguments}'),
+      ['a f {"x":1}', 'b g {}'],
+    );
+  });
+
   test('没读到 [DONE] 连接就关了，已收到的内容照常给出，最后报连接中断', () async {
     final deltas = <ChatDelta>[];
     final stream = parseChatStream(

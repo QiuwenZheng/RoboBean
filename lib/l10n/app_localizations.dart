@@ -242,6 +242,30 @@ abstract class AppLocalizations {
   /// **'去设置'**
   String get goToSettings;
 
+  /// No description provided for @phoneTask.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机任务'**
+  String get phoneTask;
+
+  /// No description provided for @taskStarting.
+  ///
+  /// In zh, this message translates to:
+  /// **'准备中…'**
+  String get taskStarting;
+
+  /// No description provided for @taskSteps.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 步'**
+  String taskSteps(int count);
+
+  /// No description provided for @taskOutcome.
+  ///
+  /// In zh, this message translates to:
+  /// **'{outcome, select, succeeded{已完成} failed{没做成} needsUser{需要你处理} cancelled{已停止} stepLimit{步数太多，已停下} timeLimit{超时，已停下} interrupted{已中断} other{出错了}}'**
+  String taskOutcome(String outcome);
+
   /// No description provided for @searchConversations.
   ///
   /// In zh, this message translates to:

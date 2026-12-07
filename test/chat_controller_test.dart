@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:andrent/core/llm/model_catalog.dart';
+import 'package:andrent/core/platform/automation.dart';
 import 'package:andrent/core/storage/database.dart';
 import 'package:andrent/core/storage/image_store.dart';
 import 'package:andrent/features/chat/chat_controller.dart';
@@ -12,13 +13,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
 import 'support/fake_chat.dart';
+import 'support/fake_host.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   late AppDatabase database;
   late StreamModel model;
   late ProviderContainer container;
   late ImageStore images;
   late FakeCatalog catalog;
+  late FakeHost host;
+  late Automation automation;
 
   ChatController controller() =>
       container.read(chatControllerProvider.notifier);
@@ -37,9 +43,18 @@ void main() {
         .firstWhere((m) => m.last.status != MessageStatus.streaming);
   }
 
+  /// 发消息，等到请求发给模型，或者没走到请求就结束了。
+  Future<void> send(String text, {List<XFile> images = const []}) {
+    final requested = model.requested.future;
+    return Future.any([controller().send(text, images: images), requested]);
+  }
+
   String describe(ChatMessage m) => switch (m) {
     UserMessage(:final content) => 'user:$content',
-    AssistantMessage(:final content) => 'assistant:$content',
+    AssistantMessage(:final content, :final toolCalls) =>
+      'assistant:$content${toolCalls.map((c) => c.name).join()}',
+    ToolMessage(:final toolCallId, :final content) =>
+      'tool:$toolCallId:$content',
     _ => '$m',
   };
 
@@ -50,11 +65,14 @@ void main() {
     model = StreamModel();
     images = ImageStore(await Directory.systemTemp.createTemp('andrent'));
     catalog = FakeCatalog(database, model);
+    host = FakeHost();
+    automation = Automation(host: host);
     container = ProviderContainer.test(
       overrides: [
         databaseProvider.overrideWithValue(database),
         modelCatalogProvider.overrideWithValue(catalog),
         imageStoreProvider.overrideWith((ref) async => images),
+        automationProvider.overrideWithValue(automation),
       ],
     );
   });
@@ -62,7 +80,7 @@ void main() {
   test('发图片：存进图片目录；能看图的模型收到图片，换成不能看图的模型后只收到文字说明', () async {
     model.vision = true;
 
-    await controller().send('这是什么', images: [await photo()]);
+    await send('这是什么', images: [await photo()]);
 
     final sent = model.requests.single.single as UserMessage;
     expect(sent.images.single, [0xFF, 0xD8, 0xFF, 1]);
@@ -71,7 +89,7 @@ void main() {
     expect(images.file(saved).readAsBytesSync(), [0xFF, 0xD8, 0xFF, 1]);
 
     model.vision = false;
-    await controller().send('再说说');
+    await send('再说说');
     expect(model.requests.last.map(describe), [
       'user:[1 张图片]\n这是什么',
       'user:再说说',
@@ -87,7 +105,7 @@ void main() {
     final current = container.read(currentConversationProvider.notifier);
     current.open(a);
 
-    final sending = controller().send('这是什么', images: [await photo()]);
+    final sending = send('这是什么', images: [await photo()]);
     current.open(b);
     await sending;
 
@@ -103,7 +121,7 @@ void main() {
       throwsA(isA<FileSystemException>()),
     );
 
-    await controller().send('在吗');
+    await send('在吗');
     expect(model.requests.single.map(describe), ['user:在吗']);
   });
 
@@ -128,12 +146,12 @@ void main() {
     expect((await settled()).last.status, MessageStatus.stopped);
 
     catalog.loading = () async {};
-    await controller().send('在吗');
+    await send('在吗');
     expect(model.requests, hasLength(1));
   });
 
   test('发送后流式生成，结束时把内容和思考写进数据库；下一轮带上历史', () async {
-    await controller().send('你好');
+    await send('你好');
     expect(
       container.read(chatControllerProvider)?.status,
       MessageStatus.streaming,
@@ -150,7 +168,7 @@ void main() {
     expect(messages.last.model, 'flash');
     expect(container.read(chatControllerProvider)?.status, MessageStatus.done);
 
-    await controller().send('讲个笑话');
+    await send('讲个笑话');
     expect(model.requests.last.map(describe), [
       'user:你好',
       'assistant:你好，有什么事？',
@@ -159,7 +177,7 @@ void main() {
   });
 
   test('停止时中断请求，保留已生成的部分', () async {
-    await controller().send('写一篇长文');
+    await send('写一篇长文');
     var cancelled = false;
     model.reply.onCancel = () => cancelled = true;
     model.reply.add(const ChatDelta(content: '第一段'));
@@ -174,7 +192,7 @@ void main() {
   });
 
   test('出错时保留已生成的部分并记下错误；出错的回复不进下一轮的历史', () async {
-    await controller().send('你好');
+    await send('你好');
     model.reply
       ..add(const ChatDelta(content: '半截'))
       ..addError(const LlmException('额度不足', statusCode: 402));
@@ -183,19 +201,20 @@ void main() {
     expect(failed.content, '半截');
     expect(failed.error, 'HTTP 402：额度不足');
 
-    await controller().send('在吗');
+    await send('在吗');
     expect(model.requests.last.map(describe), ['user:你好', 'user:在吗']);
   });
 
   test('重新生成删掉原回复再请求；连点只生成一条', () async {
-    await controller().send('你好');
+    await send('你好');
     await model.reply.close();
     final first = (await settled()).last;
 
-    await Future.wait([
-      controller().regenerate(first),
-      controller().regenerate(first),
-    ]);
+    final requested = model.requested.future;
+    unawaited(controller().regenerate(first));
+    unawaited(controller().regenerate(first));
+    await requested;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
     expect(model.requests, hasLength(2));
     expect(model.requests.last.map(describe), ['user:你好']);
     model.reply.add(const ChatDelta(content: '你好！'));
@@ -205,16 +224,126 @@ void main() {
     expect(messages.map((m) => m.content), ['你好', '你好！']);
   });
 
+  test('模型调用 operate_phone：执行任务、逐步存库，把结果交给模型写最后的回复', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '显示和亮度')]),
+      screen(2, [button(1, '深色模式')]),
+    ]);
+    final replies = [
+      toolReply('tap', {'element': 1, 'purpose': '打开显示设置'}),
+      toolReply('finish', {'success': true, 'summary': '深色模式已打开'}),
+    ];
+    model.onChat = () async => replies.removeAt(0);
+
+    await send('打开深色模式');
+    final again = model.requested.future;
+    model.reply
+      ..add(const ChatDelta(reasoning: '要操作手机'))
+      ..add(operatePhone('打开深色模式'));
+    await model.reply.close();
+    await again;
+
+    expect(model.requests.last.map(describe), [
+      'user:打开深色模式',
+      'assistant:operate_phone',
+      'tool:call_1:成功：深色模式已打开',
+    ]);
+    // 请求带工具时，DeepSeek 要求把思考传回去。
+    expect(model.requests.last[1].toJson()['reasoning_content'], '要操作手机');
+    // 最后的回复还没写完，前台服务要留着。
+    expect(host.calls, isNot(contains('stopForegroundRun')));
+    expect(
+      container.read(chatControllerProvider)?.status,
+      MessageStatus.streaming,
+    );
+
+    model.reply.add(const ChatDelta(content: '好了'));
+    await model.reply.close();
+    final messages = await settled();
+    expect(messages.map((m) => m.role.name), [
+      'user',
+      'assistant',
+      'tool',
+      'assistant',
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      host.calls,
+      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
+    );
+
+    final run = (await database.watchRun(messages[2].id).first)!;
+    expect(run.outcome, AgentOutcome.succeeded);
+    final steps = await database.watchSteps(run.id).first;
+    expect(steps.map((s) => '${s.purpose} ${s.result} ${s.changed}'), [
+      '打开显示设置 成功（控件动作） true',
+      '深色模式已打开 null null',
+    ]);
+    // 只有结束那一步补了截图，删会话时一起删。
+    expect(host.calls.where((c) => c.contains('screenshot')), [
+      'clean screenshot',
+    ]);
+    expect(steps.first.screenshot, isNull);
+    expect(await images.read(steps.last.screenshot!), hasLength(1));
+    expect(await database.deleteConversation(messages.first.conversationId), [
+      steps.last.screenshot,
+    ]);
+    expect(await database.watchSteps(run.id).first, isEmpty);
+  });
+
+  test('任务执行中在悬浮条上点停止：停掉任务，不再请求模型；下一轮历史仍然完整', () async {
+    final acting = Completer<void>();
+    model.onChat = () {
+      acting.complete();
+      return Completer<ChatResponse>().future;
+    };
+    await send('打开深色模式');
+    model.reply.add(operatePhone('打开深色模式'));
+    await model.reply.close();
+    await acting.future;
+
+    automation.onStopRequested();
+
+    final stopped = (await settled()).last;
+    expect(stopped.role, MessageRole.tool);
+    expect(stopped.status, MessageStatus.stopped);
+    expect(
+      (await database.watchRun(stopped.id).first)?.outcome,
+      AgentOutcome.cancelled,
+    );
+    expect(model.requests, hasLength(1));
+
+    await send('算了');
+    expect(model.requests.last.map(describe), [
+      'user:打开深色模式',
+      'assistant:operate_phone',
+      'tool:call_1:已停止：用户停止了任务',
+      'user:算了',
+    ]);
+  });
+
+  test('无障碍服务没开时不启动任务，把原因告诉模型', () async {
+    host.connected = false;
+    await send('打开深色模式');
+    final again = model.requested.future;
+    model.reply.add(operatePhone('打开深色模式'));
+    await model.reply.close();
+    await again;
+
+    expect(describe(model.requests.last.last), contains('无障碍服务没有开启'));
+    expect(host.calls, isEmpty);
+  });
+
   test('没有默认模型时记成出错的回复，加上模型后还能接着发', () async {
     await database.deleteModel((await database.defaultModel())!.model.id);
 
-    await controller().send('你好');
+    await send('你好');
     final failed = (await settled()).last;
     expect(failed.status, MessageStatus.error);
     expect(failed.error, '还没有默认模型，先到设置里添加服务商和模型');
 
     await addDefaultModel(database);
-    await controller().send('再试一次');
+    await send('再试一次');
     expect(model.requests.single.map(describe), ['user:你好', 'user:再试一次']);
   });
 }

@@ -1,21 +1,33 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:andrent/core/llm/model_catalog.dart';
 import 'package:andrent/core/storage/database.dart';
 
-/// 每次请求返回一个由测试控制的流，记下发给模型的历史。
+/// 每次请求返回一个由测试控制的流，记下发给模型的历史（不含系统提示词）。
 class StreamModel implements ChatModel {
   final requests = <List<ChatMessage>>[];
   late StreamController<ChatDelta> reply;
+
+  /// 下一次流式请求发出时完成。
+  var requested = Completer<void>();
+
+  /// 手机子 Agent 的每一步怎么回复。
+  Future<ChatResponse> Function()? onChat;
 
   @override
   bool vision = false;
 
   @override
-  Stream<ChatDelta> stream(List<ChatMessage> messages) {
-    requests.add(messages);
+  Stream<ChatDelta> stream(
+    List<ChatMessage> messages, {
+    List<ToolSpec> tools = const [],
+  }) {
+    requests.add(messages.skip(1).toList());
     reply = StreamController();
+    requested.complete();
+    requested = Completer();
     return reply.stream;
   }
 
@@ -25,8 +37,27 @@ class StreamModel implements ChatModel {
     List<ToolSpec> tools = const [],
     bool requireTool = false,
     Future<void>? cancel,
-  }) => throw UnimplementedError();
+  }) => onChat!();
 }
+
+/// 模型要求用 operate_phone 做 [goal]。
+ChatDelta operatePhone(String goal, {String id = 'call_1'}) => ChatDelta(
+  toolCalls: [
+    ToolCall(
+      id: id,
+      name: 'operate_phone',
+      arguments: jsonEncode({'goal': goal}),
+    ),
+  ],
+);
+
+/// 手机子 Agent 调用一个工具。
+ChatResponse toolReply(String name, Map<String, dynamic> args) => ChatResponse(
+  message: AssistantMessage(
+    toolCalls: [ToolCall(id: 'call', name: name, arguments: jsonEncode(args))],
+  ),
+  usage: const ChatUsage(promptTokens: 100, completionTokens: 10),
+);
 
 /// 不管选的是哪个模型，都返回给定的假模型。
 class FakeCatalog extends ModelCatalog {

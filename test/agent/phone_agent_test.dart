@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math';
 
 import 'package:andrent/core/agent/phone_agent.dart';
@@ -8,6 +7,7 @@ import 'package:andrent/core/platform/automation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/fake_chat.dart';
 import '../support/fake_host.dart';
 
 /// 按顺序给出预先写好的回复，用完后一直重复最后一个，并记下每次收到的提示词和图片张数。
@@ -39,16 +39,13 @@ class FakeModel implements ChatModel {
   }
 
   @override
-  Stream<ChatDelta> stream(List<ChatMessage> messages) =>
-      throw UnimplementedError();
+  Stream<ChatDelta> stream(
+    List<ChatMessage> messages, {
+    List<ToolSpec> tools = const [],
+  }) => throw UnimplementedError();
 }
 
-ChatResponse call(String name, Map<String, dynamic> args) => ChatResponse(
-  message: AssistantMessage(
-    toolCalls: [ToolCall(id: 'call', name: name, arguments: jsonEncode(args))],
-  ),
-  usage: const ChatUsage(promptTokens: 100, completionTokens: 10),
-);
+const call = toolReply;
 
 ChatResponse finish() => call('finish', {'success': true, 'summary': '完成了'});
 
@@ -97,10 +94,6 @@ void main() {
     expect(tap.observationId, 1);
     expect(model.prompts.first, contains('当前时间：2026-11-19 21:30（晚上）星期四'));
     expect(model.prompts[1], contains('步骤 1｜tap [1]「显示和亮度」 → 成功（控件动作），界面已变化'));
-    expect(
-      host.calls,
-      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
-    );
   });
 
   test('屏幕上没有的元素编号不会执行，并告诉模型', () async {
@@ -221,10 +214,11 @@ void main() {
   });
 
   test('输入时按了停止，后面的回车不再发出', () async {
+    late final PhoneAgent phoneAgent;
     host
       ..screens.add(screen(1, [button(1, '搜索框')]))
       ..onPerform = (request) {
-        if (request.type == ActionType.setText) automation.onStopRequested();
+        if (request.type == ActionType.setText) phoneAgent.cancel();
       };
     final model = FakeModel([
       call('type_text', {
@@ -235,7 +229,8 @@ void main() {
       }),
     ]);
 
-    final result = await agent(model).run('发一句你好');
+    phoneAgent = agent(model);
+    final result = await phoneAgent.run('发一句你好');
 
     expect(result.outcome, AgentOutcome.cancelled);
     expect(host.performed.map((r) => r.type), [ActionType.setText]);
@@ -270,21 +265,17 @@ void main() {
     expect(host.systemCalls, ['insertCalendarEvent 组会 $begin $end']);
   });
 
-  test('等模型回复时按停止，立即结束并清理', () async {
+  test('等模型回复时按停止，立即结束', () async {
     final model = FakeModel([])
       ..onChat = () => Completer<ChatResponse>().future;
     final phoneAgent = agent(model);
 
     final run = phoneAgent.run('打开设置');
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    automation.onStopRequested();
+    phoneAgent.cancel();
     final result = await run.timeout(const Duration(seconds: 1));
 
     expect(result.outcome, AgentOutcome.cancelled);
-    expect(
-      host.calls,
-      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
-    );
   });
 
   test('调用 look_at_screen 后，下一步附上截图', () async {
@@ -334,9 +325,10 @@ void main() {
     host.onScreenshot = () => Completer<Screenshot>().future;
     final model = FakeModel([finish()]);
 
-    final run = agent(model, screenshots: ScreenshotMode.always).run('打开设置');
+    final phoneAgent = agent(model, screenshots: ScreenshotMode.always);
+    final run = phoneAgent.run('打开设置');
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    automation.onStopRequested();
+    phoneAgent.cancel();
     final result = await run.timeout(const Duration(seconds: 1));
 
     expect(result.outcome, AgentOutcome.cancelled);

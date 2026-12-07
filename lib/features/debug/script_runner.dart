@@ -148,12 +148,10 @@ class ScriptRunner {
           _ => ScreenshotMode.auto,
         };
       case CommandKind.agent:
-        // 前台服务和悬浮条由脚本统一负责，Agent 不自己管。
         final agent = _agent = PhoneAgent(
           automation: _automation,
           model: await _model(),
           log: _log,
-          manageSession: false,
           screenshots: _screenshotMode,
         );
         try {
@@ -203,7 +201,7 @@ class ScriptRunner {
     final watch = Stopwatch()..start();
     final Screenshot shot;
     try {
-      shot = await _host.screenshot();
+      shot = await _host.screenshot(true);
     } on PlatformException catch (e) {
       // 只记日志不中断脚本，方便连着截几张测系统的最短截图间隔。
       _log('  ✖ ${e.message}');

@@ -11,6 +11,9 @@ class FakeHost extends AutomationHostApi {
   Future<Screenshot> Function()? onScreenshot;
   final calls = <String>[];
 
+  /// 无障碍服务是否连着。
+  var connected = true;
+
   /// observe() 依次返回的屏幕，用完后一直返回最后一个；为空时返回空屏幕。
   final screens = <Observation>[];
   var _observed = 0;
@@ -25,7 +28,7 @@ class FakeHost extends AutomationHostApi {
   @override
   Future<ServiceStatus> getStatus() async => ServiceStatus(
     enabled: true,
-    connected: true,
+    connected: connected,
     ignoringBatteryOptimizations: true,
     notificationsAllowed: true,
     autoRestoreGranted: false,
@@ -69,8 +72,8 @@ class FakeHost extends AutomationHostApi {
   }
 
   @override
-  Future<Screenshot> screenshot() {
-    calls.add('screenshot');
+  Future<Screenshot> screenshot(bool marks) {
+    calls.add(marks ? 'screenshot' : 'clean screenshot');
     return onScreenshot?.call() ??
         Future.value(
           Screenshot(

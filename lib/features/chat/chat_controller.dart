@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show Value;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
+import '../../core/agent/operate_phone.dart';
 import '../../core/llm/chat_types.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
@@ -20,8 +21,8 @@ class CurrentConversation extends AsyncNotifier<int?> {
   void open(int? id) => state = AsyncData(id);
 }
 
-/// 正在生成（或刚生成完）的那条回复。界面上这条消息显示这里的内容：
-/// 生成中的内容只在内存里，结束时才写进数据库。同一时间只生成一条。
+/// 正在生成（或刚生成完）的那条回复，或者正在执行的工具。界面上这条消息显示这里的内容：
+/// 生成中的内容只在内存里，结束时才写进数据库。同一时间只有一条。
 final chatControllerProvider = NotifierProvider<ChatController, Message?>(
   ChatController.new,
 );
@@ -39,8 +40,8 @@ class ChatController extends Notifier<Message?> {
   /// 这时发送会被忽略，界面就不清空输入框。
   bool get busy => _busy;
 
-  /// 准备阶段（读 API Key 和图片）点了停止。这时还没有请求可以取消，准备完就不发了。
-  var _stopRequested = false;
+  /// 点停止时完成。每轮回复换一个新的。
+  var _stop = Completer<void>();
 
   AppDatabase get _db => ref.read(databaseProvider);
 
@@ -85,8 +86,8 @@ class ChatController extends Notifier<Message?> {
     await _reply(conversationId);
   }
 
-  /// 删掉这条回复，用当前的默认模型重新生成。失败时原回复不恢复，
-  /// 出错信息显示在新的回复上，可以再点重新生成。
+  /// 删掉这条回复，用当前的默认模型重新生成。前面的手机任务和它的结果留在历史里，不用重做。
+  /// 失败时原回复不恢复，出错信息显示在新的回复上，可以再点重新生成。
   Future<void> regenerate(Message reply) async {
     if (_busy) return;
     _busy = true;
@@ -94,19 +95,21 @@ class ChatController extends Notifier<Message?> {
     await _reply(reply.conversationId);
   }
 
+  /// 停掉正在生成的回复，或者正在执行的手机任务。
   void stop() {
-    final subscription = _subscription;
-    if (subscription == null) {
-      // 还在准备，或者刚好在点停止的同时生成完了（这时标记留到下次生成开始时清掉）。
-      _stopRequested = true;
-      return;
-    }
-    subscription.cancel();
-    _finish(MessageStatus.stopped);
+    if (!_stop.isCompleted) _stop.complete();
   }
 
   Future<void> _reply(int conversationId) async {
-    _stopRequested = false;
+    _stop = Completer<void>();
+    final phone = OperatePhone(ref, stop: stop, stopped: _stop.future);
+    // 模型要求操作手机就去执行，把结果交给它再问一次，直到它直接回答。
+    while (await _generate(conversationId, phone)) {}
+    await phone.end();
+  }
+
+  /// 请求一次模型，并执行它要求的工具。返回 true 表示工具执行完了，还要再请求一次。
+  Future<bool> _generate(int conversationId, OperatePhone phone) async {
     // 先读历史再插入这条空回复，它不会进历史。
     final rows = await _db.messagesOf(conversationId);
     state = await _db.addMessage(
@@ -119,7 +122,7 @@ class ChatController extends Notifier<Message?> {
     _content.clear();
     _reasoning.clear();
     final ChatModel model;
-    final List<ChatMessage> history;
+    final List<ToolCall> calls;
     try {
       final resolved = await _db.defaultModel();
       if (resolved == null) {
@@ -127,18 +130,66 @@ class ChatController extends Notifier<Message?> {
       }
       state = state!.copyWith(model: Value(resolved.model.modelId));
       model = await ref.read(modelCatalogProvider).chatModel(resolved);
-      history = await _history(rows, vision: model.vision);
+      calls = await _stream(model, await _history(rows, vision: model.vision));
     } catch (e) {
       // 读默认模型、API Key 或图片出错也记在这条回复上：界面上看得到，忙碌标志也会清掉。
-      return _finish(MessageStatus.error, error: '$e');
+      await _finish(MessageStatus.error, error: '$e');
+      return false;
     }
-    if (_stopRequested) return _finish(MessageStatus.stopped);
-    _subscription = model
-        .stream(history)
+    if (_stop.isCompleted || calls.isEmpty) {
+      await _finish(
+        _stop.isCompleted ? MessageStatus.stopped : MessageStatus.done,
+      );
+      return false;
+    }
+
+    final results = await _db.saveToolCalls(
+      state!.copyWith(
+        content: '$_content',
+        reasoning: '$_reasoning',
+        status: MessageStatus.done,
+        toolCalls: calls,
+      ),
+    );
+    for (final (i, call) in calls.indexed) {
+      // 执行完也先不改 state 里的状态，下一条消息会接上：中间闪一下"已完成"，发送按钮就露出来了。
+      state = results[i];
+      String content;
+      try {
+        content = _stop.isCompleted
+            ? '用户停止了，没有执行'
+            : await phone.call(call, results[i].id, model);
+      } catch (e) {
+        content = '失败：$e';
+      }
+      results[i] = results[i].copyWith(
+        content: content,
+        status: _stop.isCompleted ? MessageStatus.stopped : MessageStatus.done,
+      );
+      await _db.saveMessage(results[i]);
+    }
+    if (!_stop.isCompleted) return true;
+    _busy = false;
+    state = results.last;
+    return false;
+  }
+
+  /// 流式生成，返回模型要求调用的工具。点了停止就中断请求，提前返回。
+  Future<List<ToolCall>> _stream(
+    ChatModel model,
+    List<ChatMessage> history,
+  ) async {
+    // 准备阶段（读 API Key 和图片）就点了停止，不发请求。
+    if (_stop.isCompleted) return const [];
+    var calls = const <ToolCall>[];
+    final done = Completer<void>();
+    final subscription = _subscription = model
+        .stream(history, tools: const [OperatePhone.spec])
         .listen(
           (delta) {
             _content.write(delta.content);
             _reasoning.write(delta.reasoning);
+            if (delta.toolCalls.isNotEmpty) calls = delta.toolCalls;
             // 每个分片都刷新界面太频繁，攒 50 毫秒刷新一次。
             _refresh ??= Timer(const Duration(milliseconds: 50), () {
               _refresh = null;
@@ -148,17 +199,22 @@ class ChatController extends Notifier<Message?> {
               );
             });
           },
-          onError: (Object e) => _finish(MessageStatus.error, error: '$e'),
-          onDone: () => _finish(MessageStatus.done),
+          onError: done.completeError,
+          onDone: done.complete,
           cancelOnError: true,
         );
+    try {
+      await Future.any([done.future, _stop.future]);
+    } finally {
+      unawaited(subscription.cancel());
+      _refresh?.cancel();
+      _refresh = null;
+    }
+    return calls;
   }
 
   Future<void> _finish(MessageStatus status, {String? error}) async {
     _busy = false;
-    _subscription = null;
-    _refresh?.cancel();
-    _refresh = null;
     final message = state!.copyWith(
       content: '$_content',
       reasoning: '$_reasoning',
@@ -169,7 +225,7 @@ class ChatController extends Notifier<Message?> {
     await _db.saveMessage(message);
   }
 
-  /// 发给模型的历史。之前的图片每次都要重新发：接口是无状态的。
+  /// 发给模型的系统提示词和历史。之前的图片每次都要重新发：接口是无状态的。
   /// 模型不能看图时（比如中途换了默认模型）不发图片，只在文字前注明有几张，免得发出空消息。
   Future<List<ChatMessage>> _history(
     List<Message> rows, {
@@ -177,8 +233,15 @@ class ChatController extends Notifier<Message?> {
   }) async {
     final store = await ref.read(imageStoreProvider.future);
     return [
+      const SystemMessage(chatSystemPrompt),
       for (final m in rows)
-        if (m.role == MessageRole.user)
+        if (m.role == MessageRole.tool)
+          // 没有内容说明执行到一半时进程被杀了。
+          ToolMessage(
+            m.toolCallId!,
+            m.content.isEmpty ? '任务中断了，不知道做到了哪一步' : m.content,
+          )
+        else if (m.role == MessageRole.user)
           vision || m.images.isEmpty
               ? UserMessage(
                   m.content,
@@ -188,8 +251,13 @@ class ChatController extends Notifier<Message?> {
                   '[${m.images.length} 张图片]${m.content.isEmpty ? '' : '\n${m.content}'}',
                 )
         // 出错的回复不发（可能有半截内容）；停止的回复把已生成的部分发过去。
-        else if (m.status != MessageStatus.error && m.content.isNotEmpty)
-          AssistantMessage(content: m.content),
+        else if (m.status != MessageStatus.error &&
+            (m.content.isNotEmpty || m.toolCalls.isNotEmpty))
+          AssistantMessage(
+            content: m.content,
+            reasoning: m.reasoning,
+            toolCalls: m.toolCalls,
+          ),
     ];
   }
 

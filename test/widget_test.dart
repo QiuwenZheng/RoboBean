@@ -15,6 +15,7 @@ import 'package:andrent/core/llm/model_catalog.dart';
 import 'package:andrent/core/storage/database.dart';
 import 'package:andrent/core/storage/image_store.dart';
 import 'package:andrent/features/chat/chat_page.dart';
+import 'package:andrent/features/chat/task_card.dart';
 import 'package:andrent/features/debug/debug_page.dart';
 import 'package:andrent/features/settings/settings_page.dart';
 
@@ -121,6 +122,66 @@ void main() {
     await tester.pump();
     expect(find.byTooltip('重新生成'), findsOneWidget);
     expect(find.byTooltip('发送'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('手机任务显示成卡片：执行中能停止，结束后显示结果，点开看每一步', (tester) async {
+    final database = AppDatabase(NativeDatabase.memory());
+    late int runId;
+    await tester.runAsync(() async {
+      await addDefaultModel(database);
+      final conversation = await database.createConversation('深色模式');
+      final reply = await database.addMessage(
+        MessagesCompanion.insert(
+          conversationId: conversation,
+          role: MessageRole.assistant,
+          status: MessageStatus.streaming,
+        ),
+      );
+      final results = await database.saveToolCalls(
+        reply.copyWith(
+          status: MessageStatus.done,
+          toolCalls: operatePhone('打开深色模式').toolCalls,
+        ),
+      );
+      runId = await database.startRun(results.single.id, '打开深色模式');
+      await database.addStep(
+        AgentStepsCompanion.insert(
+          runId: runId,
+          number: 1,
+          action: 'open_settings',
+          purpose: const Value('打开显示设置'),
+          screen: '',
+          modelOutput: '',
+        ),
+      );
+    });
+    await pumpApp(tester, database: database);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump();
+    }
+    expect(find.widgetWithText(TaskCard, '打开深色模式'), findsOneWidget);
+    expect(find.text('1. 打开显示设置'), findsOneWidget);
+    expect(find.byTooltip('停止'), findsOneWidget);
+
+    // 放进一个事务：第一次写入后界面就会在测试的假时钟里重新查询并占住数据库，
+    // runAsync 里后面的查询会一直等下去。
+    await tester.runAsync(
+      () => database.transaction(() async {
+        await database.finishRun(runId, AgentOutcome.succeeded, '好了');
+        final id = (await database.latestConversationId())!;
+        final task = (await database.messagesOf(id)).last;
+        await database.saveMessage(task.copyWith(status: MessageStatus.done));
+      }),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('已完成 · 1 步'), findsOneWidget);
+    expect(find.byTooltip('停止'), findsNothing);
+    expect(find.text('1. 打开显示设置'), findsNothing);
+
+    await tester.tap(find.text('打开深色模式'));
+    await tester.pumpAndSettle();
+    expect(find.text('1. 打开显示设置'), findsOneWidget);
     await unmountApp(tester);
   });
 

@@ -33,9 +33,12 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
         )
     }
 
-    /** 原尺寸截图，画好框和编号后存成 PNG。不缩放、不有损压缩，图片怎么缩交给模型服务商。 */
-    suspend fun capture(): Screenshot {
-        val snapshot = service.collector.latest
+    /**
+     * 原尺寸截图，存成 PNG；[marks] 为 true 时先画好框和编号。
+     * 不缩放、不有损压缩，图片怎么缩交给模型服务商。
+     */
+    suspend fun capture(marks: Boolean): Screenshot {
+        val snapshot = if (marks) service.collector.latest else null
         val result = takeScreenshot()
         // 系统给的是显存里的硬件位图，不能在上面画，所以复制一份可修改的普通位图。
         val image = result.hardwareBuffer.use { buffer ->

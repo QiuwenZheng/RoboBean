@@ -85,6 +85,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get goToSettings => 'Open Settings';
 
   @override
+  String get phoneTask => 'Phone task';
+
+  @override
+  String get taskStarting => 'Starting…';
+
+  @override
+  String taskSteps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count steps',
+      one: '1 step',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String taskOutcome(String outcome) {
+    String _temp0 = intl.Intl.selectLogic(outcome, {
+      'succeeded': 'Done',
+      'failed': 'Couldn\'t do it',
+      'needsUser': 'Needs you',
+      'cancelled': 'Stopped',
+      'stepLimit': 'Stopped after too many steps',
+      'timeLimit': 'Timed out',
+      'interrupted': 'Interrupted',
+      'other': 'Error',
+    });
+    return '$_temp0';
+  }
+
+  @override
   String get searchConversations => 'Search titles and messages';
 
   @override

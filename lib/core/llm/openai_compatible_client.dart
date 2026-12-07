@@ -106,7 +106,10 @@ class OpenAiCompatibleClient implements ChatModel {
   /// 还在等响应头、或者服务端排队时只发 keep-alive，请求就会一直挂着，服务端也接着生成。
   /// 这里取消订阅（用户点停止）时立刻中断请求。
   @override
-  Stream<ChatDelta> stream(List<ChatMessage> messages) {
+  Stream<ChatDelta> stream(
+    List<ChatMessage> messages, {
+    List<ToolSpec> tools = const [],
+  }) {
     final cancelToken = CancelToken();
     final controller = StreamController<ChatDelta>();
     // 不用 addStream：addStream 进行中被取消时，要等源流结束才调 onCancel，
@@ -114,7 +117,7 @@ class OpenAiCompatibleClient implements ChatModel {
     late StreamSubscription<ChatDelta> source;
     controller
       ..onListen = () {
-        source = _stream(messages, cancelToken).listen(
+        source = _stream(messages, tools, cancelToken).listen(
           controller.add,
           onError: controller.addError,
           onDone: controller.close,
@@ -129,13 +132,14 @@ class OpenAiCompatibleClient implements ChatModel {
 
   Stream<ChatDelta> _stream(
     List<ChatMessage> messages,
+    List<ToolSpec> tools,
     CancelToken cancelToken,
   ) async* {
     try {
       final response = await _dio.post<ResponseBody>(
         '$_baseUrl/chat/completions',
         data: {
-          ...buildChatRequest(model: model, messages: messages),
+          ...buildChatRequest(model: model, messages: messages, tools: tools),
           'stream': true,
           'stream_options': {'include_usage': true},
         },

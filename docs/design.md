@@ -1,6 +1,6 @@
 # Andrent 设计文档
 
-> 状态：草案 v0.2，已按 M1、M2 真机实测修订 ｜ 更新：2026-11-30 ｜ 配套：[工程计划](plan.md)
+> 状态：草案 v0.2，已按 M1、M2 真机实测修订 ｜ 更新：2026-12-07 ｜ 配套：[工程计划](plan.md)
 
 Andrent 是一个 Android 端的 AI Agent 客户端。用户在聊天界面里用自然语言下达任务，由大模型规划，再通过系统能力和无障碍服务自动操作手机。同时支持联网搜索、MCP、Skills 和知识库。
 
@@ -68,11 +68,12 @@ Kotlin（Android 原生）
 Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Activity，默认绑定在它上面的 FlutterEngine 也会被销毁，Dart 里的执行循环就断了。对策如下：
 
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
-2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"正在执行：xxx"（带停止按钮），任务结束时停止。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
+2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"执行任务"（带停止按钮）。聊天里的任务要等主对话写完最后的回复才停止服务、收起悬浮窗：任务做完时 Andrent 多半还在后台，这时停掉服务，进程可能在模型回复途中被冻结或清理。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
 3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；悬浮窗会被截进截图里（实测），所以截图时临时隐藏它。
 4. **停止**：悬浮窗、通知、App 内三处的停止按钮发出同一个停止请求，Dart 侧的 `PhoneAgent`（或调试脚本）收到后立即停下：正在等的模型回复和界面稳定不再等，还没发出的动作不再发。已经发出的单个手势会执行完，通常不到 1 秒。实测从按下停止到结束 73 ms。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
-6. **进程被杀**：任务状态每一步都写入数据库。下次启动时，把未结束的任务标记为"已中断"。第一版不做自动续跑。
+6. **进程被杀**：每一步执行前先写入数据库，执行完补上结果。下次打开数据库时，把未结束的任务标记为"已中断"，主对话的历史里写明"任务中断了，不知道做到了哪一步"。第一版不做自动续跑。
+7. **同一时间只有一个任务**：聊天里的手机任务和调试脚本共用观察快照、悬浮条和前台服务，用 `phoneTaskProvider` 互斥，在调试页也能停掉聊天里的任务。
 
 ## 5. 手机控制
 
@@ -161,6 +162,7 @@ M1 先实现了"上一步执行后界面没有变化"和"模型调用了 `look_a
 - 用 `AccessibilityService.takeScreenshot()`（API 30+）截图，不需要 MediaProjection 授权。系统对两次截图的间隔有下限：实测紧接着截第二张（两次调用相隔约 0.16 秒）会被拒绝，报"间隔太短"；中间再等 200 ms（相隔约 0.4 秒）就成功。Agent 每步至少隔一秒多，碰不到这个限制。
 - 在截图上给 UI 树里的可交互元素（可点击、长按、编辑、勾选）画框，左上角标上与 UI 树相同的编号（Set-of-Mark），相邻的框用不同颜色。这样模型看图后同样回答"点第几个"。滚动区域不画框：它们常常占满大半个屏幕，框上去只会挡住内容。
 - 原尺寸截图存成 PNG（无损），用 base64 发送，客户端不缩放、不做有损压缩：服务商会按模型自己的规则处理图片，客户端再缩一遍等于缩两次，JPEG 还会让小字和编号变糊。框和编号在 Kotlin 侧画好：元素位置本来就在原生侧的观察快照里，跨通道只传一张图。以后接入按图片尺寸计费、或者限制图片大小的服务商时，再按模型能力配置决定要不要缩（8.2）。
+- 截图接口有个 `marks` 开关：给模型的画框标号，给用户看的（任务结束时补的那张，见第 10 节）不画。
 - 截图时临时隐藏悬浮窗（见第 4 节），等 50 ms 让画面更新后再截。用透明度隐藏：最初设成 `INVISIBLE`，实测有时仍会被截到（推测要等窗口管理器隐藏整个窗口，耗时不固定）；改透明度后连续 6 张都没有。
 - 实测（设置首页，原尺寸 PNG）：1280×2800，每张 281 KB，连同隐藏悬浮窗每张 0.3–0.5 秒。框和列表行对得很准；搜索栏这种几个元素挤在一起的地方，编号会叠在一起（搜索栏 `[1]` 里套着 `[2]`、`[3]`）。最初的版本缩到长边 1280、存成质量 80 的 JPEG：585×1280，每张 74–80 KB，约 0.16 秒。
 - 实测看图（DeepSeek V4.1 Flash，只给截图、不给 UI 树）：在设置首页问"要打开显示和亮度应该点几号"，原尺寸 PNG 答对 15 号，截图加一句问题输入共 1,060 tokens，模型用时 1.4 秒。缩到 585×1280 的 JPEG 也答对 15 号，输入 510 tokens、用时 2.7 秒。原尺寸每张图约多 550 tokens，DeepSeek 按 token 计费，单张图的成本大约翻倍。作为对照，Agent 一步的完整请求（系统提示词、工具定义、任务和历史步骤、UI 树）约 2,400–2,600 tokens（第 16 节）。
@@ -218,9 +220,12 @@ M1 先实现了"上一步执行后界面没有变化"和"模型调用了 `look_a
 - **主对话 Agent**：就是聊天本身。工具包括系统能力、联网搜索、MCP、知识库检索，以及 `operate_phone(goal)`。
 - **手机子 Agent**：由 `operate_phone` 启动，有独立的执行循环和上下文，只能使用 5.4 的动作和 5.6 的系统能力。结束后把结果摘要（必要时加最后一帧截图）返回给主 Agent。
 - 主 Agent 负责把任务需要的信息（比如聊天里提到的手机号）写进 `goal`。子 Agent 拿不到完整的聊天历史，被网页、聊天内容污染的面也就小了。
-- 简单任务不必进入子 Agent，比如设闹钟直接调 `set_alarm` 即可。
+- 主对话目前只有 `operate_phone` 一个工具（`lib/core/agent/operate_phone.dart`），设闹钟、打开设置页也交给子 Agent：荣耀上 `set_alarm` 会先弹"选择用哪个应用打开"（5.6），主对话直接调的话没人去点。不碰界面的 `search_contacts`、`list_apps` 做好后再直接给主对话。
+- 主对话的系统提示词不写当前时间，免得每分钟都让上下文缓存失效；`goal` 里的"明天"照原话写，子 Agent 自己知道时间。
+- 模型可以接连调用几次 `operate_phone`，执行完把结果交给它再问，直到它直接回答。用户点停止（聊天里、卡片上、悬浮条、通知）时整轮都停，不再请求模型。
+- 工具失败（无障碍没开、参数不对）也作为结果交给模型，由它告诉用户。
 - 两者默认用同一个模型，也可以分别配置（例如子 Agent 用支持视觉的模型）。
-- 聊天里用"任务卡片"展示子 Agent 的进度：当前步骤、截图缩略图、停止按钮。
+- 聊天里用"任务卡片"展示子 Agent 的进度：当前步骤、停止按钮；点开看每一步和最后一张截图。
 
 ### 6.2 子 Agent 的上下文
 
@@ -272,7 +277,7 @@ abstract class Tool {
 - `ToolResult` 支持文本和图片。
 - 所有调用都经过同一个执行器：风险判定 → 确认 → 执行 → 记录。
 
-M1 还没有 `ToolRegistry`：手机子 Agent 的工具直接定义在 `lib/core/agent/phone_tools.dart`，在 `PhoneAgent` 里执行。M3 接入主 Agent 时再抽出来。
+M1 还没有 `ToolRegistry`：手机子 Agent 的工具直接定义在 `lib/core/agent/phone_tools.dart`，在 `PhoneAgent` 里执行。主对话也只有一个工具，等 M3 第二部分加确认机制和更多工具时再抽出来。
 
 ## 8. 模型层
 
@@ -282,7 +287,7 @@ M1 还没有 `ToolRegistry`：手机子 Agent 的工具直接定义在 `lib/core
 abstract interface class ChatModel {
   Future<ChatResponse> chat(List<ChatMessage> messages,
       {List<ToolSpec> tools, bool requireTool, Future<void>? cancel});
-  Stream<ChatDelta> stream(List<ChatMessage> messages);
+  Stream<ChatDelta> stream(List<ChatMessage> messages, {List<ToolSpec> tools});
 }
 ```
 
@@ -290,7 +295,7 @@ abstract interface class ChatModel {
 
 - `chat` 一次返回完整回复（包括工具调用），手机子 Agent 用。
 - `stream` 按 SSE 流式返回 `ChatDelta`（正文、思考、用量），聊天用。请求带 `stream_options.include_usage`，最后一段里有用量。取消订阅就立刻中断 HTTP 请求（没用 `async*`：它要等走到下一个 `yield` 才结束，等响应头时会一直挂着）。没读到 `[DONE]` 连接就关了，按出错处理，已收到的内容保留。流式请求出错时，错误响应体也是流，要先读出来才能拿到服务商的错误信息（例如余额不足）。
-- 流式还不支持工具调用，M3 主 Agent 用到时再加。
+- 流式的工具调用：参数分成很多片传来，按 `index` 拼完整，在最后一个 `ChatDelta` 里一次给出。界面不需要看拼到一半的参数。
 - 消息：角色 + 内容片段（文本、图片）+ 工具调用 + 工具结果
 
 ### 8.2 模型能力配置
@@ -310,7 +315,8 @@ abstract interface class ChatModel {
 - 内置一份常见模型的默认配置，用户可以修改。
 - `vision=false` 时，手机子 Agent 只用 UI 树。目前能力配置只有这一项，就是设置页里模型的"能看图"开关，默认关；它随模型客户端传给 Agent（`ChatModel.vision`）。
 - `maxImageEdge` 默认为空，表示发原尺寸截图（5.3）；只有服务商限制图片大小、或者按图片尺寸计费太贵时才填。不让模型给坐标，所以不需要坐标格式的配置。
-- `reasoningReplay` 表示多轮工具调用时思考内容是否要回传。各家规则不同，按服务商文档填写。
+- `reasoningReplay` 没有做成配置，一律回传：历史里的回复有思考内容就带上 `reasoning_content`。[DeepSeek 的规则](https://api-docs.deepseek.com/guides/thinking_mode)（2026-12 查到）：请求带 `tools` 时，之前每一轮的思考都要传回去，没调用工具的那几轮也要，否则返回 400；不带 `tools` 时传了会被忽略。代价是历史更长；个别严格的服务商不认识这个字段，同一个会话中途换过去可能报错，新开对话即可。
+- 聊天请求总是带 `operate_phone`，不支持工具调用的模型会报错。以后自动识别模型能力时（工程计划"之后"）一起处理。
 - DeepSeek：据目前查到的资料，只有 V4.1 Flash 支持图片输入，Pro 只支持文本。不同来源给出的模型 ID 不一致，以 `/models` 接口返回的为准。实测 V4.1 Flash 走 OpenAI 兼容接口能看图：图片放在用户消息的多段内容里，`image_url` 填 base64 的 data URL。
 
 ### 8.3 Provider 支持顺序
@@ -321,8 +327,8 @@ abstract interface class ChatModel {
 ### 8.4 聊天
 
 - 回复生成时先插一条状态为 `streaming` 的空消息；生成中的内容只放在内存里（`ChatController`），每 50 毫秒刷新一次界面，结束（完成、停止、出错）时才写进数据库。进程在生成中被杀，下次打开数据库时这条消息改为 `stopped`。
-- 发给模型的历史：用户消息，加上有内容的回复。停止的回复带上已生成的部分，出错的回复不带，思考内容不回传。
-- 重新生成：删掉最后一条回复，用当前的默认模型重新请求。同一时间只生成一条。
+- 发给模型的历史：用户消息，加上有内容的回复。停止的回复带上已生成的部分，出错的回复不带，思考内容一起回传（8.2）。最前面是系统提示词（6.1）。
+- 重新生成：删掉最后一条回复，用当前的默认模型重新请求。前面的手机任务和结果留在历史里，所以只是重写回复，不会把任务再做一遍。同一时间只生成一条。
 - 新会话在发第一条消息时才建，标题取第一行的前 30 个字。启动时打开最近的会话。顶栏显示当前会话的标题。
 - 会话列表在左侧抽屉里，最近有消息的排在前面。搜索同时查标题和消息正文，用 SQL 的 `LIKE`：不分英文大小写，`%`、`_` 按原样匹配。每个会话可以重命名、删除；正在生成回复的会话不能删（生成结束时还要把回复写回去），删掉当前会话后回到新对话。
 - 图片输入：用 `image_picker` 拍照或从相册多选，选好的图先显示在输入框上方，可以去掉，和文字一起发（也可以只发图）。只有默认模型标记了"能看图"（8.2）时才能选图。
@@ -376,7 +382,7 @@ abstract interface class ChatModel {
 
 ## 10. 数据存储
 
-drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 3 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表，第 3 版给消息表加了 images 列，真机上两次升级都实测正常。发布前旧数据库只有测试机上那一份，升完的步骤就从代码里删掉，现在没有 `onUpgrade`；`schemaVersion` 不能往回改，否则 drift 会当成降级而报错。发布以后每一步升级都要一直保留，用户可能跳过几个版本才更新。
+drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 4 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表，第 3 版给消息表加了 images 列，真机上两次升级都实测正常；第 4 版加了工具调用的两列和任务、步骤两张表，升级在电脑上用手写的第 3 版数据库验证过，测试机还没升。发布前旧数据库只有测试机上那一份，升完的步骤就从代码里删掉，现在 `onUpgrade` 里只有 3 升 4；`schemaVersion` 不能往回改，否则 drift 会当成降级而报错。发布以后每一步升级都要一直保留，用户可能跳过几个版本才更新。
 
 | 表 | 主要字段 | 状态 |
 |---|---|---|
@@ -384,13 +390,13 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
 | `provider_models` | id、providerId、modelId、vision | M2 已建。同一服务商下 modelId 不重复；删除服务商时连带删除（要打开 SQLite 的外键约束） |
 | `app_settings` | key、value | M2 已建。存默认模型 `defaultModelId`、主题 `themeMode`（light/dark）、语言 `locale`（zh/en），后两项跟随系统时不存（8.5）。还没有默认模型（或原来的已被删掉）时，加进来的第一个模型自动成为默认。界面监听默认模型时连同设置表、模型表、服务商表一起查，删模型、删服务商后会立刻变成"未选择" |
 | `conversations` | id、title、createdAt | M2 已建。没有 updatedAt：会话的先后按最后一条消息的 id 排，drift 默认把时间存到秒，同一秒里的先后分不出来。会话不绑定模型，一律用默认模型。删除会话时消息连带删除 |
-| `messages` | id、conversationId、role（user/assistant）、content、reasoning、status（streaming/done/stopped/error）、error、model、createdAt、images | M2 已建。model 记下生成这条回复的模型 ID；images 是图片文件名的 JSON 列表，图片文件存在 App 私有目录的 `images/` 下（`ImageStore`）；删除会话时消息连带删除，图片文件由删除会话的地方一起删 |
-| `agent_runs` | id、conversationId、goal、modelId、status、stepCount、startedAt、endedAt、summary | M3 |
-| `agent_steps` | id、runId、index、action(JSON)、risk、result、screenChanged、uiTreePath、screenshotPath、modelOutput、durationMs | M3 |
+| `messages` | id、conversationId、role（user/assistant/tool）、content、reasoning、status（streaming/done/stopped/error）、error、model、createdAt、images、toolCalls、toolCallId | M2 已建，M3 加了最后两列。toolCalls 是这条回复要求调用的工具（JSON）；每个调用后面跟一条 role 为 tool 的消息，content 是结果，用 toolCallId 对应，两者在一个事务里写入（接口要求每个调用都有结果）。model 记下生成这条回复的模型 ID；images 是图片文件名的 JSON 列表，图片文件存在 App 私有目录的 `images/` 下（`ImageStore`）；删除会话时消息连带删除，图片文件由删除会话的地方一起删 |
+| `agent_runs` | id、messageId、goal、outcome、summary、startedAt、endedAt | M3 已建。messageId 指向聊天里 role 为 tool 的消息，任务卡片就显示在那里；outcome 为空表示还在执行 |
+| `agent_steps` | runId、number、action、purpose、screen、modelOutput、screenshot、result、changed | M3 已建。action 是 `tap [12]「显示和亮度」` 这样的一行；screen 是发给模型的屏幕描述，直接存文本，不另存文件 |
 
 模型能力目前只存 `vision` 一项（8.2 的其他字段用到时再加）。
 
-截图和 UI 树存成文件：`files/runs/<runId>/step_<n>.png|json`。默认保留最近 50 次任务或 7 天，可在设置里调整。
+任务截图和聊天图片放在一起（`ImageStore`），删会话时一起删。只存发给模型的截图，加上任务结束时补的一张（不画框）：每步都截要多花 0.3–0.5 秒，原尺寸 PNG 也占地方。自动清理旧任务（默认保留最近 50 次或 7 天）和回放页一起做。
 
 ## 11. 后续模块概要
 

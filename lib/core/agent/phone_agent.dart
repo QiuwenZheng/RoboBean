@@ -5,24 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../llm/chat_types.dart';
 import '../platform/automation.dart';
+import '../storage/database.dart' show AgentOutcome;
 import 'phone_tools.dart';
+import 'run_recorder.dart';
 import 'screen_formatter.dart';
 
+export '../storage/database.dart' show AgentOutcome;
+
 typedef AgentLog = void Function(String message);
-
-enum AgentOutcome {
-  succeeded('成功'),
-  failed('失败'),
-  needsUser('需要用户处理'),
-  cancelled('已停止'),
-  stepLimit('超出步数'),
-  timeLimit('超时'),
-  error('出错');
-
-  const AgentOutcome(this.label);
-
-  final String label;
-}
 
 /// 什么时候给模型附截图（设计文档 5.2）。
 enum ScreenshotMode {
@@ -53,13 +43,15 @@ class AgentResult {
 }
 
 /// 手机操作子 Agent（设计文档 6.1–6.3）。每一步：观察屏幕，问模型下一步做什么，执行，
-/// 等界面稳定，直到模型调用 finish 或触发停止条件。M1 版本没有风险确认，也不持久化。
+/// 等界面稳定，直到模型调用 finish 或触发停止条件。还没有风险确认。
+///
+/// 无障碍服务是否连着、前台服务、收起悬浮条、停止请求都由调用方负责。
 class PhoneAgent {
   PhoneAgent({
     required this._automation,
     required this._model,
-    required this._log,
-    this.manageSession = true,
+    this._log = _noLog,
+    this._recorder,
     this.maxSteps = 30,
     this.maxDuration = const Duration(minutes: 10),
     this.maxModelErrors = 3,
@@ -70,10 +62,10 @@ class PhoneAgent {
   final Automation _automation;
   final ChatModel _model;
   final AgentLog _log;
-  final DateTime Function() _clock;
 
-  /// 为 false 时由调用方负责前台服务、悬浮条和停止请求（调试脚本里的 agent 命令就是这样）。
-  final bool manageSession;
+  /// 把每一步存进数据库；调试脚本只看日志，不存。
+  final RunRecorder? _recorder;
+  final DateTime Function() _clock;
   final int maxSteps;
   final Duration maxDuration;
 
@@ -101,8 +93,8 @@ class PhoneAgent {
   /// 下一步要附截图：模型调用了 look_at_screen，或者上一步之后界面没变化。
   bool _wantScreenshot = false;
 
-  /// 这一步发给模型的请求里附了截图，提示词里要说明。
-  bool _screenshotShown = false;
+  /// 这一步发给模型的截图，没附图时为空。
+  Uint8List? _attached;
 
   AutomationHostApi get _host => _automation.host;
 
@@ -117,7 +109,6 @@ class PhoneAgent {
     final watch = Stopwatch()..start();
     var steps = 0;
     var modelErrors = 0;
-    StreamSubscription<void>? stopRequests;
 
     AgentResult end(AgentOutcome outcome, String summary) {
       final seconds = (watch.elapsedMilliseconds / 1000).toStringAsFixed(1);
@@ -140,13 +131,6 @@ class PhoneAgent {
       _log('  模型没有标记"能看图"，这次只用 UI 树');
     }
     try {
-      if (manageSession) {
-        stopRequests = _automation.stopRequests.listen((_) => cancel());
-        if (!(await _host.getStatus()).connected) {
-          return end(AgentOutcome.error, '无障碍服务未连接');
-        }
-        await _host.startForegroundRun('执行任务');
-      }
       await _observe();
 
       while (true) {
@@ -179,11 +163,11 @@ class PhoneAgent {
           ScreenshotMode.auto => _wantScreenshot,
           ScreenshotMode.always => true,
         };
-        final image = attach ? await _screenshot() : null;
+        final image = attach ? await _screenshot(marks: true) : null;
         // 截图期间可能按了停止，这时不能再去请求模型。
         if (_cancelled) continue;
         _wantScreenshot = false;
-        _screenshotShown = image != null;
+        _attached = image;
         final messages = [
           const SystemMessage(phoneAgentSystemPrompt),
           UserMessage(_buildPrompt(goal), images: [?image]),
@@ -243,17 +227,16 @@ class PhoneAgent {
         }
 
         steps++;
-        final stop = await _runTool(steps, call!.name, args!);
+        final stop = await _runTool(
+          steps,
+          call!.name,
+          args!,
+          [?response.message.reasoning, ?response.message.content].join('\n\n'),
+        );
         if (stop != null) return end(stop.$1, stop.$2);
       }
     } catch (e) {
       return end(AgentOutcome.error, '出错：$e');
-    } finally {
-      await stopRequests?.cancel();
-      if (manageSession) {
-        await _cleanUp('隐藏悬浮条', _host.hideOverlay);
-        await _cleanUp('停止前台服务', _host.stopForegroundRun);
-      }
     }
   }
 
@@ -262,15 +245,33 @@ class PhoneAgent {
     int step,
     String name,
     Map<String, dynamic> args,
+    String modelOutput,
   ) async {
     final description = _describeCall(name, args);
-    final purpose = _string(args['purpose']);
+    // finish 和 ask_user 没有 purpose，用它们给用户的话。
+    final purpose = _string(
+      args['purpose'] ?? args['summary'] ?? args['question'],
+    );
     final signature = '$name ${jsonEncode(_withoutCommentary(args))}';
     // 动作之前的界面 + 动作本身，用来发现在几个界面之间来回兜圈子。
     final visitKey = '${_screen.hashCode} $signature';
     _log('▶ 步骤 $step：$description${purpose == null ? '' : '（$purpose）'}');
     await _showOverlay('步骤 $step：${purpose ?? description}');
-    // 等悬浮条更新期间用户可能按了停止。
+    final recorder = _recorder;
+    if (recorder != null) {
+      // 任务结束时补一张截图，用户能看到最后停在哪；这一步发给模型的截图就是同一屏，有就不用补。
+      final ending = name == 'finish' || name == 'ask_user';
+      await recorder.start(
+        step,
+        action: description,
+        purpose: purpose,
+        screen: _screen,
+        modelOutput: modelOutput,
+        screenshot:
+            _attached ?? (ending ? await _screenshot(marks: false) : null),
+      );
+    }
+    // 更新悬浮条、存步骤期间用户可能按了停止。
     if (_cancelled) return null;
 
     final String result;
@@ -329,6 +330,7 @@ class PhoneAgent {
       '${note == null ? '' : '｜记录：$note'}',
     );
     _log('  $result · ${changed ? '界面已变化' : '界面无变化'}');
+    await recorder?.finish(step, result: result, changed: changed);
 
     // 等待本来就可能连续几次没变化，不算重复。
     if (name == 'wait') return null;
@@ -504,7 +506,7 @@ class PhoneAgent {
     if (_observation!.packageName == andrentPackage) {
       prompt.writeln('（这是 Andrent 自己的界面，不要在这里操作）');
     }
-    if (_screenshotShown) {
+    if (_attached != null) {
       prompt.writeln('（附图是这一屏的截图，可交互元素画了框，框上的编号和下面一致）');
     }
     prompt.write(_screen);
@@ -547,19 +549,19 @@ class PhoneAgent {
     _screen = formatObservation(observation);
   }
 
-  /// 按当前这次观察截一张带编号的图；任务被停止或截图失败时返回 null。
+  /// 截一张图，[marks] 为 true 时按当前这次观察标上编号；任务被停止或截图失败时返回 null。
   /// 截图只是补充信息：失败时这一步照常只用文字描述，不让本来能做的任务出错结束。
-  Future<Uint8List?> _screenshot() async {
+  Future<Uint8List?> _screenshot({required bool marks}) async {
     try {
-      final shot = await _unlessCancelled(_host.screenshot());
+      final shot = await _unlessCancelled(_host.screenshot(marks));
       if (shot != null) {
         _log(
-          '  附截图 ${shot.width}×${shot.height} · ${shot.png.length ~/ 1024} KB',
+          '  截图 ${shot.width}×${shot.height} · ${shot.png.length ~/ 1024} KB',
         );
       }
       return shot?.png;
     } on PlatformException catch (e) {
-      _log('  ✖ ${e.message}，这一步只用文字描述');
+      _log('  ✖ ${e.message}，这一步没有截图');
       return null;
     }
   }
@@ -587,15 +589,9 @@ class PhoneAgent {
       _log('  悬浮条显示失败: $e');
     }
   }
-
-  Future<void> _cleanUp(String what, Future<void> Function() step) async {
-    try {
-      await step();
-    } catch (e) {
-      _log('✖ $what失败: $e');
-    }
-  }
 }
+
+void _noLog(String message) {}
 
 /// Andrent 自己的包名：Agent 不应该操作它自己的界面。
 const andrentPackage = 'io.github.qiuwenzheng.andrent';

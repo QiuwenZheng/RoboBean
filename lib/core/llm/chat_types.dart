@@ -71,7 +71,8 @@ class AssistantMessage extends ChatMessage {
 
   final String? content;
 
-  /// 思考内容（DeepSeek 等返回的 `reasoning_content`）。只用于日志，不回传给模型。
+  /// 思考内容（DeepSeek 等返回的 `reasoning_content`）。历史里有就原样回传：
+  /// 请求带工具时，DeepSeek 要求把之前每一轮的思考都传回去，否则返回 400（设计文档 8.2）。
   final String? reasoning;
   final List<ToolCall> toolCalls;
 
@@ -79,8 +80,24 @@ class AssistantMessage extends ChatMessage {
   Map<String, dynamic> toJson() => {
     'role': 'assistant',
     'content': content,
+    if (reasoning?.isNotEmpty ?? false) 'reasoning_content': reasoning,
     if (toolCalls.isNotEmpty)
       'tool_calls': [for (final call in toolCalls) call.toJson()],
+  };
+}
+
+/// 一个工具的执行结果。模型一次要求调用几个工具，后面就要紧跟几条，用 [toolCallId] 对应。
+class ToolMessage extends ChatMessage {
+  const ToolMessage(this.toolCallId, this.content);
+
+  final String toolCallId;
+  final String content;
+
+  @override
+  Map<String, dynamic> toJson() => {
+    'role': 'tool',
+    'tool_call_id': toolCallId,
+    'content': content,
   };
 }
 
@@ -91,6 +108,16 @@ class ToolCall {
     required this.name,
     required this.arguments,
   });
+
+  /// 从接口返回的格式读取，[toJson] 的逆过程。
+  factory ToolCall.fromJson(Map<String, dynamic> json) {
+    final function = json['function'] as Map?;
+    return ToolCall(
+      id: json['id'] as String? ?? '',
+      name: function?['name'] as String? ?? '',
+      arguments: function?['arguments'] as String? ?? '',
+    );
+  }
 
   final String id;
   final String name;
@@ -156,10 +183,18 @@ class ChatUsage {
 
 /// 流式响应里的一小段增量。
 class ChatDelta {
-  const ChatDelta({this.content = '', this.reasoning = '', this.usage});
+  const ChatDelta({
+    this.content = '',
+    this.reasoning = '',
+    this.toolCalls = const [],
+    this.usage,
+  });
 
   final String content;
   final String reasoning;
+
+  /// 只在最后一段里有：参数是一片片传来的，拼完整了才给出来。
+  final List<ToolCall> toolCalls;
 
   /// 只在最后一段里有（请求时带了 `stream_options.include_usage`）。
   final ChatUsage? usage;
@@ -205,7 +240,10 @@ abstract interface class ChatModel {
   });
 
   /// 流式返回回复，聊天用。取消订阅就会中断请求。
-  Stream<ChatDelta> stream(List<ChatMessage> messages);
+  Stream<ChatDelta> stream(
+    List<ChatMessage> messages, {
+    List<ToolSpec> tools = const [],
+  });
 }
 
 /// 组装 `/chat/completions` 的请求体。
@@ -231,12 +269,7 @@ ChatResponse parseChatResponse(Map<String, dynamic> json) {
   final message = (choice['message'] as Map<String, dynamic>?) ?? const {};
   final toolCalls = <ToolCall>[
     for (final raw in (message['tool_calls'] as List?) ?? const [])
-      if (raw is Map<String, dynamic>)
-        ToolCall(
-          id: raw['id'] as String? ?? '',
-          name: (raw['function'] as Map?)?['name'] as String? ?? '',
-          arguments: (raw['function'] as Map?)?['arguments'] as String? ?? '',
-        ),
+      if (raw is Map<String, dynamic>) ToolCall.fromJson(raw),
   ];
 
   final usage = json['usage'] as Map<String, dynamic>?;
@@ -257,10 +290,16 @@ ChatResponse parseChatResponse(Map<String, dynamic> json) {
 Stream<ChatDelta> parseChatStream(Stream<List<int>> bytes) async* {
   // 用 bind 而不是 transform：dio 给的是 Stream<Uint8List>，transform 在运行时会类型不匹配。
   final lines = const LineSplitter().bind(utf8.decoder.bind(bytes));
+  final toolCalls = <int, ToolCall>{};
   await for (final line in lines) {
     if (!line.startsWith('data:')) continue;
     final data = line.substring(5).trim();
-    if (data == '[DONE]') return;
+    if (data == '[DONE]') {
+      if (toolCalls.isNotEmpty) {
+        yield ChatDelta(toolCalls: [...toolCalls.values]);
+      }
+      return;
+    }
     final json = jsonDecode(data) as Map<String, dynamic>;
     // 有的服务在流中途出错时发一个 error 事件。
     final error = json['error'];
@@ -271,6 +310,19 @@ Stream<ChatDelta> parseChatStream(Stream<List<int>> bytes) async* {
     final delta = choices.isEmpty
         ? null
         : (choices.first as Map<String, dynamic>)['delta'] as Map?;
+    // 第一片带 id 和名字，后面的只带参数的一段，按 index 拼起来。
+    for (final raw in delta?['tool_calls'] as List? ?? const []) {
+      final part = ToolCall.fromJson(raw as Map<String, dynamic>);
+      toolCalls.update(
+        raw['index'] as int? ?? 0,
+        (call) => ToolCall(
+          id: call.id,
+          name: call.name,
+          arguments: call.arguments + part.arguments,
+        ),
+        ifAbsent: () => part,
+      );
+    }
     final usage = json['usage'] as Map<String, dynamic>?;
     yield ChatDelta(
       content: delta?['content'] as String? ?? '',

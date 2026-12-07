@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:path_provider/path_provider.dart';
 
-/// 聊天图片存成 App 私有目录里的文件，数据库里只存文件名（设计文档第 10 节）。
+/// 聊天图片和手机任务的截图存成 App 私有目录里的文件，数据库里只存文件名（设计文档第 10 节）。
 class ImageStore {
   ImageStore(this.directory);
 
@@ -17,12 +17,20 @@ class ImageStore {
   /// 把选好的图片复制进来，返回文件名。
   Future<String> save(XFile image) async {
     final dot = image.name.lastIndexOf('.');
-    final extension = dot < 0 ? '' : image.name.substring(dot);
-    final name =
-        '${DateTime.now().microsecondsSinceEpoch}_${_saved++}$extension';
+    final name = _newName(dot < 0 ? '' : image.name.substring(dot));
     await image.saveTo(file(name).path);
     return name;
   }
+
+  /// 存手机任务的截图，返回文件名。
+  Future<String> saveScreenshot(Uint8List png) async {
+    final name = _newName('.png');
+    await file(name).writeAsBytes(png);
+    return name;
+  }
+
+  String _newName(String extension) =>
+      '${DateTime.now().microsecondsSinceEpoch}_${_saved++}$extension';
 
   Future<Uint8List> read(String name) => file(name).readAsBytes();
 

@@ -1046,8 +1046,9 @@ class AutomationHostApi {
     return pigeonVar_replyValue! as bool;
   }
 
-  /// 截全屏原尺寸，按最近一次观察给可交互元素画框、标编号。
-  Future<Screenshot> screenshot() async {
+  /// 截全屏原尺寸。[marks] 为 true 时按最近一次观察给可交互元素画框、标编号（给模型看），
+  /// 为 false 时是干净的画面（给用户看）。
+  Future<Screenshot> screenshot(bool marks) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.andrent.AutomationHostApi.screenshot$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1055,7 +1056,9 @@ class AutomationHostApi {
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[marks],
+    );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(

@@ -4,6 +4,8 @@ import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../llm/chat_types.dart';
+
 part 'database.g.dart';
 
 /// 模型服务商。API Key 不进数据库，存在加密存储里（见 ModelCatalog）。
@@ -52,10 +54,16 @@ class Conversations extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 }
 
-enum MessageRole { user, assistant }
+enum MessageRole {
+  user,
+  assistant,
+
+  /// 一个工具的执行结果，排在要求调用它的回复后面。
+  tool,
+}
 
 enum MessageStatus {
-  /// 正在生成。生成中的内容只在内存里（ChatController），结束时才写进数据库。
+  /// 正在生成，或者工具正在执行。生成中的内容只在内存里（ChatController），结束时才写进数据库。
   streaming,
   done,
 
@@ -71,7 +79,7 @@ class Messages extends Table {
   TextColumn get role => textEnum<MessageRole>()();
   TextColumn get content => text().withDefault(const Constant(''))();
 
-  /// 思考内容，只显示，不回传给模型。
+  /// 思考内容，默认折叠显示；下一轮随历史回传给模型（设计文档 8.2）。
   TextColumn get reasoning => text().withDefault(const Constant(''))();
   TextColumn get status => textEnum<MessageStatus>()();
   TextColumn get error => text().nullable()();
@@ -84,6 +92,84 @@ class Messages extends Table {
   TextColumn get images => text()
       .map(const _StringListConverter())
       .withDefault(const Constant('[]'))();
+
+  /// 这条回复要求调用的工具（第 4 版加的，下一列也是）。
+  TextColumn get toolCalls => text()
+      .map(const _ToolCallsConverter())
+      .withDefault(const Constant('[]'))();
+
+  /// role 是 tool 时，对应哪个工具调用。
+  TextColumn get toolCallId => text().nullable()();
+}
+
+/// 手机任务的结果。
+enum AgentOutcome {
+  succeeded('成功'),
+  failed('失败'),
+  needsUser('需要用户处理'),
+  cancelled('已停止'),
+  stepLimit('超出步数'),
+  timeLimit('超时'),
+  error('出错'),
+
+  /// 进程在任务中途被杀，下次打开数据库时标记。
+  interrupted('已中断');
+
+  const AgentOutcome(this.label);
+
+  /// 给模型和日志看的；界面上的文字在 ARB 里。
+  final String label;
+}
+
+/// 手机子 Agent 的一次任务（设计文档第 10 节）。
+class AgentRuns extends Table {
+  IntColumn get id => integer().autoIncrement()();
+
+  /// 聊天里这次工具调用的消息（role 是 tool），任务卡片就显示在它的位置上。
+  IntColumn get messageId => integer().unique().references(
+    Messages,
+    #id,
+    onDelete: KeyAction.cascade,
+  )();
+  TextColumn get goal => text()();
+
+  /// 还在执行时为空。
+  TextColumn get outcome => textEnum<AgentOutcome>().nullable()();
+  TextColumn get summary => text().withDefault(const Constant(''))();
+  DateTimeColumn get startedAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get endedAt => dateTime().nullable()();
+}
+
+/// 任务里的一步。执行前先存一次，执行完再补上结果。
+class AgentSteps extends Table {
+  IntColumn get runId =>
+      integer().references(AgentRuns, #id, onDelete: KeyAction.cascade)();
+
+  /// 第几步，从 1 开始。
+  IntColumn get number => integer()();
+
+  /// 执行的动作，例如 `tap [12]「显示和亮度」`。
+  TextColumn get action => text()();
+
+  /// 模型说这一步要做什么；finish 和 ask_user 是它给用户的话。
+  TextColumn get purpose => text().nullable()();
+
+  /// 执行前的屏幕，就是发给模型的文字描述。
+  TextColumn get screen => text()();
+
+  /// 模型的思考和说的话。
+  TextColumn get modelOutput => text()();
+
+  /// 执行前的截图，ImageStore 里的文件名。发给了模型的才有，任务结束那一步总是有。
+  TextColumn get screenshot => text().nullable()();
+
+  TextColumn get result => text().nullable()();
+
+  /// 执行后界面有没有变化。
+  BoolColumn get changed => boolean().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {runId, number};
 }
 
 /// 字符串列表存成 JSON 文本。
@@ -96,6 +182,19 @@ class _StringListConverter extends TypeConverter<List<String>, String> {
 
   @override
   String toSql(List<String> value) => jsonEncode(value);
+}
+
+class _ToolCallsConverter extends TypeConverter<List<ToolCall>, String> {
+  const _ToolCallsConverter();
+
+  @override
+  List<ToolCall> fromSql(String fromDb) => [
+    for (final call in jsonDecode(fromDb) as List)
+      ToolCall.fromJson(call as Map<String, dynamic>),
+  ];
+
+  @override
+  String toSql(List<ToolCall> value) => jsonEncode(value);
 }
 
 /// 一个能直接用的模型：模型本身加上它所属的服务商。
@@ -115,26 +214,37 @@ const _defaultModelKey = 'defaultModelId';
     AppSettings,
     Conversations,
     Messages,
+    AgentRuns,
+    AgentSteps,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'andrent'));
 
-  /// 还没发布，旧数据库只有测试机上那一份，已经是第 3 版，所以不留升级代码。
-  /// 改表结构时加一，写上让测试机升上去的那一步，升完再删（设计文档第 10 节）。
+  /// 改表结构时加一。还没发布，旧数据库只有测试机上那一份，所以 onUpgrade 只写让它升上去的
+  /// 那一步，升完再删（设计文档第 10 节）。
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, _, _) async {
+      await m.addColumn(messages, messages.toolCalls);
+      await m.addColumn(messages, messages.toolCallId);
+      await m.createTable(agentRuns);
+      await m.createTable(agentSteps);
+    },
     beforeOpen: (_) async {
       // SQLite 默认不执行外键约束，不打开的话删服务商时不会连带删掉它的模型。
       await customStatement('PRAGMA foreign_keys = ON');
-      // 上次生成到一半时进程被杀，那条回复就停在 streaming 了。
+      // 上次生成或执行任务到一半时进程被杀，状态就停在那里了。
       await (update(messages)
             ..where((t) => t.status.equalsValue(MessageStatus.streaming)))
           .write(const MessagesCompanion(status: Value(MessageStatus.stopped)));
+      await (update(agentRuns)..where((t) => t.outcome.isNull())).write(
+        const AgentRunsCompanion(outcome: Value(AgentOutcome.interrupted)),
+      );
     },
   );
 
@@ -276,9 +386,18 @@ class AppDatabase extends _$AppDatabase {
         ConversationsCompanion(title: Value(title.trim())),
       );
 
-  /// 删除会话，它的消息随外键连带删除。返回这些消息带的图片文件名，图片文件由调用方删。
+  /// 删除会话，它的消息和手机任务随外键连带删除。返回消息里的图片和任务截图的文件名，
+  /// 文件由调用方删。
   Future<List<String>> deleteConversation(int id) => transaction(() async {
-    final images = [for (final m in await messagesOf(id)) ...m.images];
+    final screenshots = select(agentSteps).join([
+      innerJoin(agentRuns, agentRuns.id.equalsExp(agentSteps.runId)),
+      innerJoin(messages, messages.id.equalsExp(agentRuns.messageId)),
+    ])..where(messages.conversationId.equals(id));
+    final images = [
+      for (final m in await messagesOf(id)) ...m.images,
+      for (final row in await screenshots.get())
+        ?row.readTable(agentSteps).screenshot,
+    ];
     await (delete(conversations)..where((t) => t.id.equals(id))).go();
     return images;
   });
@@ -306,6 +425,54 @@ class AppDatabase extends _$AppDatabase {
 
   Future<void> deleteMessage(int id) =>
       (delete(messages)..where((t) => t.id.equals(id))).go();
+
+  /// 存下要求调用工具的回复，并给每个调用插一条等待结果的消息，返回这些消息。
+  /// 放在一个事务里：接口要求每个工具调用后面都有结果，不能只存下一半。
+  Future<List<Message>> saveToolCalls(Message reply) => transaction(() async {
+    await saveMessage(reply);
+    return [
+      for (final call in reply.toolCalls)
+        await addMessage(
+          MessagesCompanion.insert(
+            conversationId: reply.conversationId,
+            role: MessageRole.tool,
+            status: MessageStatus.streaming,
+            toolCallId: Value(call.id),
+          ),
+        ),
+    ];
+  });
+
+  Future<int> startRun(int messageId, String goal) =>
+      into(agentRuns)
+          .insert(AgentRunsCompanion.insert(messageId: messageId, goal: goal));
+
+  Future<void> finishRun(int id, AgentOutcome outcome, String summary) =>
+      (update(agentRuns)..where((t) => t.id.equals(id))).write(
+        AgentRunsCompanion(
+          outcome: Value(outcome),
+          summary: Value(summary),
+          endedAt: Value(DateTime.now()),
+        ),
+      );
+
+  Future<void> addStep(AgentStepsCompanion step) =>
+      into(agentSteps).insert(step);
+
+  Future<void> updateStep(int runId, int number, AgentStepsCompanion changes) =>
+      (update(agentSteps)
+            ..where((t) => t.runId.equals(runId) & t.number.equals(number)))
+          .write(changes);
+
+  Stream<AgentRun?> watchRun(int messageId) => (select(
+    agentRuns,
+  )..where((t) => t.messageId.equals(messageId))).watchSingleOrNull();
+
+  Stream<List<AgentStep>> watchSteps(int runId) =>
+      (select(agentSteps)
+            ..where((t) => t.runId.equals(runId))
+            ..orderBy([(t) => OrderingTerm(expression: t.number)]))
+          .watch();
 
   SimpleSelectStatement<$MessagesTable, Message> _messages(
     int conversationId,

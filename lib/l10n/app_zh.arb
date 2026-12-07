@@ -32,6 +32,21 @@
   "addProviderInSettings": "先到设置里添加服务商和模型",
   "goToSettings": "去设置",
 
+  "phoneTask": "手机任务",
+  "taskStarting": "准备中…",
+  "taskSteps": "{count} 步",
+  "@taskSteps": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "taskOutcome": "{outcome, select, succeeded{已完成} failed{没做成} needsUser{需要你处理} cancelled{已停止} stepLimit{步数太多，已停下} timeLimit{超时，已停下} interrupted{已中断} other{出错了}}",
+  "@taskOutcome": {
+    "placeholders": {
+      "outcome": {"type": "String"}
+    }
+  },
+
   "searchConversations": "搜索标题和消息",
   "noConversations": "还没有会话",
   "noResults": "没有找到",
