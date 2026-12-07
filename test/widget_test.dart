@@ -141,7 +141,7 @@ void main() {
       final results = await database.saveToolCalls(
         reply.copyWith(
           status: MessageStatus.done,
-          toolCalls: operatePhone('打开深色模式').toolCalls,
+          toolCalls: operatePhone().toolCalls,
         ),
       );
       runId = await database.startRun(results.single.id, '打开深色模式');

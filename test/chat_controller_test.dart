@@ -240,7 +240,7 @@ void main() {
     final again = model.requested.future;
     model.reply
       ..add(const ChatDelta(reasoning: '要操作手机'))
-      ..add(operatePhone('打开深色模式'));
+      ..add(operatePhone());
     await model.reply.close();
     await again;
 
@@ -294,12 +294,35 @@ void main() {
     expect(await database.watchSteps(run.id).first, isEmpty);
   });
 
+  test('子 Agent 拿到的是用户原话，加上模型的补充和这一轮已经做过的事', () async {
+    model.onChat = () async =>
+        toolReply('finish', {'success': true, 'summary': '闹钟已设好'});
+    await send('设 7 点的闹钟，再给他发短信');
+    for (final delta in [operatePhone(), operatePhone(context: '他是小王')]) {
+      final again = model.requested.future;
+      model.reply.add(delta);
+      await model.reply.close();
+      await again;
+    }
+    await model.reply.close();
+
+    final goals = [
+      for (final m in await settled())
+        if (m.role == MessageRole.tool)
+          (await database.watchRun(m.id).first)!.goal,
+    ];
+    expect(goals, [
+      '设 7 点的闹钟，再给他发短信',
+      '设 7 点的闹钟，再给他发短信\n补充信息：他是小王\n前面已经操作过，做好的不要再做：成功：闹钟已设好',
+    ]);
+  });
+
   test('模型调用 stay_in_app：回复写完后留在当前页面；这时点停止还是回聊天', () async {
     model.onChat = () async =>
         toolReply('finish', {'success': true, 'summary': '视频已打开'});
     Future<void> openVideo() async {
       await send('打开第一个视频');
-      for (final delta in [operatePhone('打开第一个视频'), stayInApp]) {
+      for (final delta in [operatePhone(), stayInApp]) {
         final again = model.requested.future;
         model.reply.add(delta);
         await model.reply.close();
@@ -329,7 +352,7 @@ void main() {
       return Completer<ChatResponse>().future;
     };
     await send('打开深色模式');
-    model.reply.add(operatePhone('打开深色模式'));
+    model.reply.add(operatePhone());
     await model.reply.close();
     await acting.future;
 
@@ -359,7 +382,7 @@ void main() {
     host.connected = false;
     await send('打开深色模式');
     final again = model.requested.future;
-    model.reply.add(operatePhone('打开深色模式'));
+    model.reply.add(operatePhone());
     await model.reply.close();
     await again;
 

@@ -17,8 +17,8 @@ const chatSystemPrompt = '''
 你是 Andrent，Android 手机上的 AI 助手。平时正常聊天、回答问题，用用户使用的语言回复。
 
 用户要你在手机上做事时（设闹钟、加日程、改设置、打开或操作某个应用、看看手机上的内容），调用 operate_phone。它会让另一个助手看着屏幕一步步操作。
-- goal 尽量用用户的原话。执行的助手看不到聊天记录，只补上它需要的信息，例如聊天里提到的号码、地点。"明天""下周一"这类时间照原话写，它知道现在的时间。
-- 不要替它拆步骤，也不要加用户没提的要求，例如"确认正在播放""最后检查一遍"。信息不够时先问用户。
+- 用户这条消息的原话会自动交给它，一次调用就会做完里面所有要操作手机的事，不要拆成几次。
+- 它看不到之前的聊天。只有要用到之前聊过的信息时才写 context。信息不够时先问用户。
 - 用户只是问怎么操作时，直接回答，不要动手。
 - 任务结束后，用一两句话把结果告诉用户。没做成就如实说明原因，不要自己反复重试。
 - 需要用户处理的（登录、验证码、支付、同意协议等），告诉用户要做什么，等用户回复后再继续。
@@ -35,13 +35,17 @@ class OperatePhone {
   static const tools = [
     ToolSpec(
       name: 'operate_phone',
-      description: '在用户的手机上完成一项任务，结束后返回结果。会打开别的应用，用户能看到每一步，也能随时停止。',
+      description: '按用户这条消息的原话操作手机，结束后返回结果。用户能看到每一步，也能随时停止。',
       parameters: {
         'type': 'object',
         'properties': {
-          'goal': {'type': 'string', 'description': '要完成的任务，写全需要的信息'},
+          'context': {
+            'type': 'string',
+            'description':
+                '可选：原话里没有、但之前聊到过的必要信息，例如号码、地点、"继续"指的是哪件事。'
+                '不要复述任务，不要加步骤和要求',
+          },
         },
-        'required': ['goal'],
       },
     ),
     ToolSpec(
@@ -62,18 +66,35 @@ class OperatePhone {
   /// 占用手机期间监听悬浮条和通知上的停止；没占用时为空。
   StreamSubscription<void>? _stopRequests;
 
+  /// 这轮回复里前几次操作的结果。每次都把用户的原话交给子 Agent，不说明的话已经做过的事会再做一遍。
+  final _done = <String>[];
+
   /// 模型决定结束后留在当前页面。
   var _stay = false;
 
   Automation get _automation => _ref.read(automationProvider);
 
-  /// 执行一次工具调用，返回给模型的结果。[messageId] 是聊天里这次调用的消息。
-  Future<String> call(ToolCall call, int messageId, ChatModel model) async {
+  /// 执行一次工具调用，返回给模型的结果。[request] 是用户的原话：由代码直接交给子 Agent，
+  /// 让主 Agent 复述的话，它会自己加要求（设计文档 16.2）。[messageId] 是聊天里这次调用的消息。
+  Future<String> call(
+    ToolCall call, {
+    required String request,
+    required int messageId,
+    required ChatModel model,
+  }) async {
     switch (call.name) {
       case 'operate_phone':
-        final goal = call.decodeArguments()['goal'];
-        if (goal is! String) return '失败：缺少 goal';
-        return await _begin() ?? await _operate(goal, messageId, model);
+        final context = call.decodeArguments()['context'] ?? '';
+        final goal = [
+          request,
+          if (context != '') '补充信息：$context',
+          if (_done.isNotEmpty) '前面已经操作过，做好的不要再做：${_done.join('；')}',
+        ].join('\n');
+        final problem = await _begin();
+        if (problem != null) return problem;
+        final result = await _operate(goal, messageId, model);
+        _done.add(result);
+        return result;
       case 'stay_in_app':
         _stay = true;
         return '好，你回复之后手机留在当前页面';

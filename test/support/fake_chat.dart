@@ -40,13 +40,13 @@ class StreamModel implements ChatModel {
   }) => onChat!();
 }
 
-/// 模型要求用 operate_phone 做 [goal]。
-ChatDelta operatePhone(String goal, {String id = 'call_1'}) => ChatDelta(
+/// 模型要求操作手机。
+ChatDelta operatePhone({String? context}) => ChatDelta(
   toolCalls: [
     ToolCall(
-      id: id,
+      id: 'call_1',
       name: 'operate_phone',
-      arguments: jsonEncode({'goal': goal}),
+      arguments: jsonEncode({'context': ?context}),
     ),
   ],
 );

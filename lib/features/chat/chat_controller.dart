@@ -161,7 +161,14 @@ class ChatController extends Notifier<Message?> {
       try {
         content = _stop.isCompleted
             ? '用户停止了，没有执行'
-            : await phone.call(call, results[i].id, model);
+            : await phone.call(
+                call,
+                request: rows
+                    .lastWhere((m) => m.role == MessageRole.user)
+                    .content,
+                messageId: results[i].id,
+                model: model,
+              );
       } catch (e) {
         content = '失败：$e';
       }
