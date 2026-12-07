@@ -51,6 +51,11 @@ ChatDelta operatePhone(String goal, {String id = 'call_1'}) => ChatDelta(
   ],
 );
 
+/// 模型决定留在当前页面。
+const stayInApp = ChatDelta(
+  toolCalls: [ToolCall(id: 'call_2', name: 'stay_in_app', arguments: '')],
+);
+
 /// 手机子 Agent 调用一个工具。
 ChatResponse toolReply(String name, Map<String, dynamic> args) => ChatResponse(
   message: AssistantMessage(

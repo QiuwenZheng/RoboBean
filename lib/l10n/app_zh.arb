@@ -32,7 +32,6 @@
   "addProviderInSettings": "先到设置里添加服务商和模型",
   "goToSettings": "去设置",
 
-  "phoneTask": "手机任务",
   "taskStarting": "准备中…",
   "taskSteps": "{count} 步",
   "@taskSteps": {

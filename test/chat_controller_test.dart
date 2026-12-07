@@ -251,12 +251,9 @@ void main() {
     ]);
     // 请求带工具时，DeepSeek 要求把思考传回去。
     expect(model.requests.last[1].toJson()['reasoning_content'], '要操作手机');
-    // 做完就回到聊天，收起悬浮条，再写最后的回复。
-    expect(host.launched, [andrentPackage]);
-    expect(
-      host.calls,
-      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
-    );
+    // 模型可能接着操作或者决定留在当前页面，所以还占着手机。
+    expect(host.launched, isEmpty);
+    expect(host.calls, isNot(contains('stopForegroundRun')));
     expect(
       container.read(chatControllerProvider)?.status,
       MessageStatus.streaming,
@@ -271,6 +268,12 @@ void main() {
       'tool',
       'assistant',
     ]);
+    await Future<void>.delayed(Duration.zero);
+    expect(host.launched, [andrentPackage]);
+    expect(
+      host.calls,
+      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
+    );
 
     final run = (await database.watchRun(messages[2].id).first)!;
     expect(run.outcome, AgentOutcome.succeeded);
@@ -289,6 +292,34 @@ void main() {
       steps.last.screenshot,
     ]);
     expect(await database.watchSteps(run.id).first, isEmpty);
+  });
+
+  test('模型调用 stay_in_app：回复写完后留在当前页面；这时点停止还是回聊天', () async {
+    model.onChat = () async =>
+        toolReply('finish', {'success': true, 'summary': '视频已打开'});
+    Future<void> openVideo() async {
+      await send('打开第一个视频');
+      for (final delta in [operatePhone('打开第一个视频'), stayInApp]) {
+        final again = model.requested.future;
+        model.reply.add(delta);
+        await model.reply.close();
+        await again;
+      }
+    }
+
+    await openVideo();
+    model.reply.add(const ChatDelta(content: '打开了'));
+    await model.reply.close();
+    expect((await settled()).last.content, '打开了');
+    await Future<void>.delayed(Duration.zero);
+    expect(host.launched, isEmpty);
+    expect(host.calls.last, 'stopForegroundRun');
+
+    await openVideo();
+    automation.onStopRequested();
+    expect((await settled()).last.status, MessageStatus.stopped);
+    await Future<void>.delayed(Duration.zero);
+    expect(host.launched, [andrentPackage]);
   });
 
   test('任务执行中在悬浮条上点停止：停掉任务，不再请求模型；下一轮历史仍然完整', () async {
@@ -312,6 +343,7 @@ void main() {
       AgentOutcome.cancelled,
     );
     expect(model.requests, hasLength(1));
+    await Future<void>.delayed(Duration.zero);
     expect(host.launched, [andrentPackage]);
 
     await send('算了');

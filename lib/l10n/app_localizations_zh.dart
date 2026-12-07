@@ -84,9 +84,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get goToSettings => '去设置';
 
   @override
-  String get phoneTask => '手机任务';
-
-  @override
   String get taskStarting => '准备中…';
 
   @override

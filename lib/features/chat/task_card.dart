@@ -27,13 +27,13 @@ class TaskCard extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final run = ref.watch(_runProvider(message.id)).value;
-    final steps = run == null
-        ? const <AgentStep>[]
-        : ref.watch(_stepsProvider(run.id)).value ?? const [];
+    // stay_in_app，或者没能开始的任务（例如无障碍服务没开），后面的回复会说明原因。
+    if (run == null) return const SizedBox();
+    final steps = ref.watch(_stepsProvider(run.id)).value ?? const [];
     final store = ref.watch(imageStoreProvider).value;
     final screenshot = steps.map((s) => s.screenshot).nonNulls.lastOrNull;
     final running = message.status == MessageStatus.streaming;
-    final outcome = run?.outcome;
+    final outcome = run.outcome;
 
     final String status;
     if (outcome != null) {
@@ -44,8 +44,7 @@ class TaskCard extends ConsumerWidget {
     } else if (steps.isNotEmpty) {
       status = _describe(steps.last);
     } else {
-      // 没有开始的任务只有一句原因，例如无障碍服务没开。
-      status = running ? l.taskStarting : message.content;
+      status = l.taskStarting;
     }
 
     return Card.outlined(
@@ -80,7 +79,7 @@ class TaskCard extends ConsumerWidget {
           ),
           _ => Icon(Icons.error_outline, color: theme.colorScheme.error),
         },
-        title: Text(run?.goal ?? l.phoneTask),
+        title: Text(run.goal),
         subtitle: Text(status),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         expandedCrossAxisAlignment: CrossAxisAlignment.start,

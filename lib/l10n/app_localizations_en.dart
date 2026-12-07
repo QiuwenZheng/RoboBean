@@ -85,9 +85,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get goToSettings => 'Open Settings';
 
   @override
-  String get phoneTask => 'Phone task';
-
-  @override
   String get taskStarting => 'Starting…';
 
   @override

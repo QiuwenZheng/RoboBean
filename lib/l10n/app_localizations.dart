@@ -242,12 +242,6 @@ abstract class AppLocalizations {
   /// **'去设置'**
   String get goToSettings;
 
-  /// No description provided for @phoneTask.
-  ///
-  /// In zh, this message translates to:
-  /// **'手机任务'**
-  String get phoneTask;
-
   /// No description provided for @taskStarting.
   ///
   /// In zh, this message translates to:

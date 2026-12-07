@@ -104,7 +104,11 @@ class ChatController extends Notifier<Message?> {
     _stop = Completer<void>();
     final phone = OperatePhone(ref, stop: stop, stopped: _stop.future);
     // 模型要求操作手机就去执行，把结果交给它再问一次，直到它直接回答。
-    while (await _generate(conversationId, phone)) {}
+    try {
+      while (await _generate(conversationId, phone)) {}
+    } finally {
+      await phone.end();
+    }
   }
 
   /// 请求一次模型，并执行它要求的工具。返回 true 表示工具执行完了，还要再请求一次。
@@ -183,7 +187,7 @@ class ChatController extends Notifier<Message?> {
     var calls = const <ToolCall>[];
     final done = Completer<void>();
     final subscription = _subscription = model
-        .stream(history, tools: const [OperatePhone.spec])
+        .stream(history, tools: OperatePhone.tools)
         .listen(
           (delta) {
             _content.write(delta.content);

@@ -68,7 +68,7 @@ Kotlin（Android 原生）
 Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Activity，默认绑定在它上面的 FlutterEngine 也会被销毁，Dart 里的执行循环就断了。对策如下：
 
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
-2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"执行任务"（带停止按钮）。任务做完、出错或被停止后，Andrent 自己回到前台的聊天界面，再收起悬浮窗、停止服务：用户直接看到结果，主对话也是在前台写回复，进程不会被清理。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
+2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"执行任务"（带停止按钮）。聊天里的任务要等主对话写完最后的回复，才决定停在哪个界面、收起悬浮窗、停止服务（6.1）：这期间 Andrent 还在后台，提前停掉服务，进程可能被冻结或清理。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
 3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；悬浮窗会被截进截图里（实测），所以截图时临时隐藏它。
 4. **停止**：悬浮窗、通知、App 内三处的停止按钮发出同一个停止请求，Dart 侧的 `PhoneAgent`（或调试脚本）收到后立即停下：正在等的模型回复和界面稳定不再等，还没发出的动作不再发。已经发出的单个手势会执行完，通常不到 1 秒。实测从按下停止到结束 73 ms。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
@@ -220,9 +220,11 @@ M1 先实现了"上一步执行后界面没有变化"和"模型调用了 `look_a
 - **主对话 Agent**：就是聊天本身。工具包括系统能力、联网搜索、MCP、知识库检索，以及 `operate_phone(goal)`。
 - **手机子 Agent**：由 `operate_phone` 启动，有独立的执行循环和上下文，只能使用 5.4 的动作和 5.6 的系统能力。结束后把结果摘要（必要时加最后一帧截图）返回给主 Agent。
 - 主 Agent 负责把任务需要的信息（比如聊天里提到的手机号）写进 `goal`。子 Agent 拿不到完整的聊天历史，被网页、聊天内容污染的面也就小了。
-- 主对话目前只有 `operate_phone` 一个工具（`lib/core/agent/operate_phone.dart`），设闹钟、打开设置页也交给子 Agent：荣耀上 `set_alarm` 会先弹"选择用哪个应用打开"（5.6），主对话直接调的话没人去点。不碰界面的 `search_contacts`、`list_apps` 做好后再直接给主对话。
+- 主对话目前有 `operate_phone` 和 `stay_in_app`（见下）两个工具（`lib/core/agent/operate_phone.dart`），设闹钟、打开设置页也交给子 Agent：荣耀上 `set_alarm` 会先弹"选择用哪个应用打开"（5.6），主对话直接调的话没人去点。不碰界面的 `search_contacts`、`list_apps` 做好后再直接给主对话。
 - 主对话的系统提示词不写当前时间，免得每分钟都让上下文缓存失效；`goal` 里的"明天"照原话写，子 Agent 自己知道时间。
 - 模型可以接连调用几次 `operate_phone`，执行完把结果交给它再问，直到它直接回答。用户点停止（聊天里、卡片上、悬浮条、通知）时整轮都停，不再请求模型。
+- **结束后停在哪个界面，由主 Agent 决定**：用户接下来要在哪里看、在哪里操作，没法用代码预设，而主 Agent 看得到完整对话和任务结果，也知道后面还有没有下一步（子 Agent 只知道这一次的目标）。默认在回复写完后回到聊天；主 Agent 判断用户要接着看或亲手操作当前页面时（打开视频、导航、需要登录），先调用没有参数的 `stay_in_app` 再回复。只有例外才要调用，所以常见任务不多花一次请求；连续几次 `operate_phone` 之间也不会来回跳。用户点停止时一律马上回聊天，不等模型。
+- 等整条回复写完再跳转，而不是一出现文字就跳：有的模型会在同一条消息里先说话再调用工具，提前跳走就违背了它的决定。代价是回聊天晚一两秒，期间悬浮条显示任务结果。
 - 工具失败（无障碍没开、参数不对）也作为结果交给模型，由它告诉用户。
 - 两者默认用同一个模型，也可以分别配置（例如子 Agent 用支持视觉的模型）。
 - 聊天里用"任务卡片"展示子 Agent 的进度：当前步骤、停止按钮；点开看每一步和最后一张截图。
@@ -277,7 +279,7 @@ abstract class Tool {
 - `ToolResult` 支持文本和图片。
 - 所有调用都经过同一个执行器：风险判定 → 确认 → 执行 → 记录。
 
-M1 还没有 `ToolRegistry`：手机子 Agent 的工具直接定义在 `lib/core/agent/phone_tools.dart`，在 `PhoneAgent` 里执行。主对话也只有一个工具，等 M3 第二部分加确认机制和更多工具时再抽出来。
+M1 还没有 `ToolRegistry`：手机子 Agent 的工具直接定义在 `lib/core/agent/phone_tools.dart`，在 `PhoneAgent` 里执行。主对话的工具也不多，等 M3 第二部分加确认机制和更多工具时再抽出来。
 
 ## 8. 模型层
 
