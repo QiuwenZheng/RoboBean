@@ -15,6 +15,11 @@ const _roleLabels = {
 
 const _maxIndent = 6;
 
+/// 微信这样的应用读不到元素，看得见截图也点不了。告诉模型怎么办，免得它反复截图、返回、滑动。
+const _emptyScreen =
+    '（没有读到任何元素。可能还在加载，先 wait 一次；还是这样就说明读不到这个应用的界面，'
+    '在里面点不了也输入不了，不要再试，直接 finish 如实告诉用户做不到）';
+
 /// 把一次观察渲染成给模型阅读的精简文本（设计文档 5.2）。
 String formatObservation(Observation observation) {
   final out = StringBuffer('app: ${observation.packageName}\n');
@@ -45,7 +50,7 @@ String formatObservation(Observation observation) {
     );
   }
 
-  if (observation.elements.isEmpty) out.writeln('（没有读到任何元素）');
+  if (observation.elements.isEmpty) out.writeln(_emptyScreen);
   return out.toString();
 }
 

@@ -177,6 +177,6 @@ app: com.android.permissioncontroller
         WindowSummary(index: 0, packageName: 'com.example', active: true),
       ], []),
     );
-    expect(text, 'app: com.example\n（没有读到任何元素）\n');
+    expect(text, startsWith('app: com.example\n（没有读到任何元素。'));
   });
 }
