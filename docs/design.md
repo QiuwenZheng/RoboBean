@@ -68,7 +68,7 @@ Kotlin（Android 原生）
 Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Activity，默认绑定在它上面的 FlutterEngine 也会被销毁，Dart 里的执行循环就断了。对策如下：
 
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
-2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"执行任务"（带停止按钮）。聊天里的任务要等主对话写完最后的回复才停止服务、收起悬浮窗：任务做完时 Andrent 多半还在后台，这时停掉服务，进程可能在模型回复途中被冻结或清理。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
+2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"执行任务"（带停止按钮）。任务做完、出错或被停止后，Andrent 自己回到前台的聊天界面，再收起悬浮窗、停止服务：用户直接看到结果，主对话也是在前台写回复，进程不会被清理。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
 3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。读取 UI 树时过滤掉 Andrent 自己的窗口；悬浮窗会被截进截图里（实测），所以截图时临时隐藏它。
 4. **停止**：悬浮窗、通知、App 内三处的停止按钮发出同一个停止请求，Dart 侧的 `PhoneAgent`（或调试脚本）收到后立即停下：正在等的模型回复和界面稳定不再等，还没发出的动作不再发。已经发出的单个手势会执行完，通常不到 1 秒。实测从按下停止到结束 73 ms。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
@@ -315,7 +315,7 @@ abstract interface class ChatModel {
 - 内置一份常见模型的默认配置，用户可以修改。
 - `vision=false` 时，手机子 Agent 只用 UI 树。目前能力配置只有这一项，就是设置页里模型的"能看图"开关，默认关；它随模型客户端传给 Agent（`ChatModel.vision`）。
 - `maxImageEdge` 默认为空，表示发原尺寸截图（5.3）；只有服务商限制图片大小、或者按图片尺寸计费太贵时才填。不让模型给坐标，所以不需要坐标格式的配置。
-- `reasoningReplay` 没有做成配置，一律回传：历史里的回复有思考内容就带上 `reasoning_content`。[DeepSeek 的规则](https://api-docs.deepseek.com/guides/thinking_mode)（2026-12 查到）：请求带 `tools` 时，之前每一轮的思考都要传回去，没调用工具的那几轮也要，否则返回 400；不带 `tools` 时传了会被忽略。代价是历史更长；个别严格的服务商不认识这个字段，同一个会话中途换过去可能报错，新开对话即可。
+- `reasoningReplay` 没有做成配置，一律回传：历史里的回复有思考内容就带上 `reasoning_content`。[DeepSeek 的规则](https://api-docs.deepseek.com/guides/thinking_mode)（2026-12 查到）：请求带 `tools` 时，之前每一轮的思考都要传回去，没调用工具的那几轮也要，否则返回 400；不带 `tools` 时传了会被忽略。实测（12-07）旧会话接着聊、任务前后几轮都回传，没有报错。代价是历史更长；个别严格的服务商不认识这个字段，同一个会话中途换过去可能报错，新开对话即可。
 - 聊天请求总是带 `operate_phone`，不支持工具调用的模型会报错。以后自动识别模型能力时（工程计划"之后"）一起处理。
 - DeepSeek：据目前查到的资料，只有 V4.1 Flash 支持图片输入，Pro 只支持文本。不同来源给出的模型 ID 不一致，以 `/models` 接口返回的为准。实测 V4.1 Flash 走 OpenAI 兼容接口能看图：图片放在用户消息的多段内容里，`image_url` 填 base64 的 data URL。
 
@@ -382,7 +382,7 @@ abstract interface class ChatModel {
 
 ## 10. 数据存储
 
-drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 4 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表，第 3 版给消息表加了 images 列，真机上两次升级都实测正常；第 4 版加了工具调用的两列和任务、步骤两张表，升级在电脑上用手写的第 3 版数据库验证过，测试机还没升。发布前旧数据库只有测试机上那一份，升完的步骤就从代码里删掉，现在 `onUpgrade` 里只有 3 升 4；`schemaVersion` 不能往回改，否则 drift 会当成降级而报错。发布以后每一步升级都要一直保留，用户可能跳过几个版本才更新。
+drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 4 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表，第 3 版给消息表加了 images 列，第 4 版给消息表加了工具调用的两列，并加了任务、步骤两张表，真机上三次升级都实测正常。发布前旧数据库只有测试机上那一份，升完的步骤就从代码里删掉，现在没有 `onUpgrade`；`schemaVersion` 不能往回改，否则 drift 会当成降级而报错。发布以后每一步升级都要一直保留，用户可能跳过几个版本才更新。
 
 | 表 | 主要字段 | 状态 |
 |---|---|---|

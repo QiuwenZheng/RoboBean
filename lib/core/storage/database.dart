@@ -222,19 +222,13 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'andrent'));
 
-  /// 改表结构时加一。还没发布，旧数据库只有测试机上那一份，所以 onUpgrade 只写让它升上去的
-  /// 那一步，升完再删（设计文档第 10 节）。
+  /// 还没发布，旧数据库只有测试机上那一份，已经是第 4 版，所以不留升级代码。
+  /// 改表结构时加一，写上让测试机升上去的那一步，升完再删（设计文档第 10 节）。
   @override
   int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onUpgrade: (m, _, _) async {
-      await m.addColumn(messages, messages.toolCalls);
-      await m.addColumn(messages, messages.toolCallId);
-      await m.createTable(agentRuns);
-      await m.createTable(agentSteps);
-    },
     beforeOpen: (_) async {
       // SQLite 默认不执行外键约束，不打开的话删服务商时不会连带删掉它的模型。
       await customStatement('PRAGMA foreign_keys = ON');

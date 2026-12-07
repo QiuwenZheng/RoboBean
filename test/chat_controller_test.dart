@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:andrent/core/agent/phone_agent.dart' show andrentPackage;
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:andrent/core/llm/model_catalog.dart';
 import 'package:andrent/core/platform/automation.dart';
@@ -250,8 +251,12 @@ void main() {
     ]);
     // 请求带工具时，DeepSeek 要求把思考传回去。
     expect(model.requests.last[1].toJson()['reasoning_content'], '要操作手机');
-    // 最后的回复还没写完，前台服务要留着。
-    expect(host.calls, isNot(contains('stopForegroundRun')));
+    // 做完就回到聊天，收起悬浮条，再写最后的回复。
+    expect(host.launched, [andrentPackage]);
+    expect(
+      host.calls,
+      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
+    );
     expect(
       container.read(chatControllerProvider)?.status,
       MessageStatus.streaming,
@@ -266,11 +271,6 @@ void main() {
       'tool',
       'assistant',
     ]);
-    await Future<void>.delayed(Duration.zero);
-    expect(
-      host.calls,
-      containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
-    );
 
     final run = (await database.watchRun(messages[2].id).first)!;
     expect(run.outcome, AgentOutcome.succeeded);
@@ -312,6 +312,7 @@ void main() {
       AgentOutcome.cancelled,
     );
     expect(model.requests, hasLength(1));
+    expect(host.launched, [andrentPackage]);
 
     await send('算了');
     expect(model.requests.last.map(describe), [
