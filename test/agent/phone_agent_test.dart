@@ -341,7 +341,23 @@ void main() {
 
     await agent(model).run('打开设置');
 
+    expect(model.prompts[1], contains('已打开 设置'));
     expect(model.prompts[1], contains('显示和亮度'));
+  });
+
+  test('应用一直没到前台，如实告诉模型', () async {
+    host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
+    host.screens.add(
+      screen(1, [button(1, '播放')], packageName: 'tv.danmaku.bili'),
+    );
+    final model = FakeModel([
+      call('open_app', {'app': '设置', 'purpose': '打开设置'}),
+      finish(),
+    ]);
+
+    await agent(model).run('打开设置');
+
+    expect(model.prompts[1], contains('设置 没有到前台，现在前台是 tv.danmaku.bili'));
   });
 
   test('锁屏时直接停下交给用户，不请求模型', () async {

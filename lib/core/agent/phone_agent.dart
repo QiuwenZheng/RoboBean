@@ -361,10 +361,9 @@ class PhoneAgent {
     if (_confirmed) result = '用户点了执行，$result';
 
     await _settleAndObserve();
-    // 应用启动要一会儿，这时读到的还是原来的界面、Andrent 自己，或者什么都没有。
+    // 页面打开要一会儿，这时读到的还是原来的界面、Andrent 自己，或者什么都没有。
     final opening =
         const {
-          'open_app',
           'open_settings',
           'set_alarm',
           'create_calendar_event',
@@ -570,10 +569,15 @@ class PhoneAgent {
     final apps = _apps ??= await _host.listLaunchableApps();
     final app = matchApp(apps, query);
     if (app == null) return '失败：已安装的应用里找不到"$query"';
-    final launched = await _host.launchApp(app.packageName);
-    return launched
-        ? '已打开 ${app.label}（${app.packageName}）'
-        : '失败：无法启动 ${app.label}';
+    if (!await _host.launchApp(app.packageName)) return '失败：无法启动 ${app.label}';
+    // 启动要一会儿，也可能被系统拦下，或者弹出来的是别的应用，看到它在前台才算打开。
+    for (var i = 0; i < 6 && !_cancelled; i++) {
+      await _settleAndObserve();
+      if (_observation!.packageName == app.packageName) {
+        return '已打开 ${app.label}（${app.packageName}）';
+      }
+    }
+    return '失败：${app.label} 没有到前台，现在前台是 ${_observation!.packageName}。再试一次还不行就告诉用户';
   }
 
   Future<String> _searchContacts(Map<String, dynamic> args) async {
