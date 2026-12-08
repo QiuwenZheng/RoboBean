@@ -30,6 +30,9 @@ class ScriptRunner {
   bool _overlayFailed = false;
   int _screenshots = 0;
 
+  /// 每个 agent 任务历次运行的结果，脚本结束时汇总。
+  final _results = <String, List<AgentResult>>{};
+
   /// `vision` 命令设置，之后创建的 Agent 按它附截图。
   ScreenshotMode _screenshotMode = ScreenshotMode.auto;
 
@@ -70,6 +73,7 @@ class ScriptRunner {
         if (_cancelled) break;
         await _execute(command);
       }
+      _logResults();
       final cancelledAt = _cancelledAt;
       _log(
         cancelledAt != null
@@ -155,13 +159,32 @@ class ScriptRunner {
           screenshots: _screenshotMode,
         );
         try {
-          if (!_cancelled) await agent.run(argument!);
+          if (!_cancelled) {
+            final result = await agent.run(argument!);
+            (_results[argument] ??= []).add(result);
+          }
         } finally {
           _agent = null;
         }
         // Agent 操作过屏幕，之前的观察已经过时。
         _last = null;
         _lastText = null;
+    }
+  }
+
+  /// 成功与否是模型自己说的，真正做没做对还要看日志或手机。
+  void _logResults() {
+    for (final MapEntry(key: goal, value: results) in _results.entries) {
+      String average(num Function(AgentResult r) of) =>
+          (results.map(of).reduce((a, b) => a + b) / results.length)
+              .toStringAsFixed(1);
+      final outcomes = results.map((r) => r.outcome.label).join('、');
+      _log(
+        '◆ 汇总「$goal」：$outcomes · 平均 ${average((r) => r.steps)} 步'
+        ' · ${average((r) => r.elapsed.inMilliseconds / 1000)} s'
+        ' · 输入 ${average((r) => r.usage.promptTokens)} tokens'
+        '（缓存命中 ${average((r) => r.usage.cachedPromptTokens)}）',
+      );
     }
   }
 

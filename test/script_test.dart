@@ -27,6 +27,19 @@ observe''');
     ]);
   });
 
+  test('repeat 重复后面的全部命令', () {
+    final commands = parseScript('home;repeat 2;back;observe');
+
+    expect(commands.map((c) => c.source), [
+      'home',
+      'back',
+      'observe',
+      'back',
+      'observe',
+    ]);
+    expect(() => parseScript('repeat'), throwsA(isA<ScriptParseException>()));
+  });
+
   test('command names are case-insensitive', () {
     expect(parseScript('LongPress 5').single.kind, CommandKind.longPress);
   });

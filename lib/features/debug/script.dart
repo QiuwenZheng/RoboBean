@@ -59,8 +59,21 @@ heartbeat <秒>           每 5 秒读一次屏幕，测试后台存活
 ask <问题>               截图后只把图片和问题发给模型（不带 UI 树），测试看图能力
 vision on|off|auto       之后的 agent：on 每步附截图（强制视觉模式），off 从不附图、
                          只用 UI 树，auto 按需附图（默认）
-agent <任务>             让模型执行一个任务（ask 和 agent 都要先在"模型"里配置好）
+agent <任务>             让模型执行一个任务（ask 和 agent 都要先在"模型"里配置好）。
+                         脚本结束时按任务汇总成功率、步数、用时和 tokens
+repeat <次数>            把后面的全部命令重复这么多遍
 # 开头的行是注释；命令也可以用 ; 分隔''';
+
+/// 第一版任务集 T1–T5（设计文档第 13 节）。前面加一行 vision on 就是强制视觉模式。
+const evaluationScript = '''
+# 会真的设闹钟、加日程、发短信：先把下面的号码换成自己的
+repeat 5
+agent 明天早上 7 点叫我起床
+agent 打开深色模式
+agent 关闭深色模式
+agent 在日历里加一个明天下午 3 点的"组会"
+agent 给我自己（手机号）发短信"测试"
+agent 在哔哩哔哩搜"Flutter 教程"，打开第一个视频''';
 
 const _kinds = {
   'open': CommandKind.open,
@@ -102,6 +115,8 @@ const _needNumber = {
 
 List<ScriptCommand> parseScript(String script) {
   final commands = <ScriptCommand>[];
+  // repeat 从第几条命令开始、重复几遍。
+  var (repeatFrom, times) = (0, 1);
   for (final raw in script.split(RegExp(r'[\n;]'))) {
     final line = raw.trim();
     if (line.isEmpty || line.startsWith('#')) continue;
@@ -109,6 +124,13 @@ List<ScriptCommand> parseScript(String script) {
     final space = line.indexOf(' ');
     final name = (space < 0 ? line : line.substring(0, space)).toLowerCase();
     final argument = space < 0 ? null : line.substring(space + 1).trim();
+    if (name == 'repeat') {
+      repeatFrom = commands.length;
+      times =
+          int.tryParse(argument ?? '') ??
+          (throw ScriptParseException(line, '参数必须是整数'));
+      continue;
+    }
     final kind = _kinds[name];
     if (kind == null) throw ScriptParseException(line, '未知命令 "$name"');
     if (_needArgument.contains(kind) &&
@@ -125,6 +147,10 @@ List<ScriptCommand> parseScript(String script) {
       throw ScriptParseException(line, '参数只能是 on、off 或 auto');
     }
     commands.add(ScriptCommand(kind, line, argument: argument));
+  }
+  final repeated = commands.sublist(repeatFrom);
+  for (var i = 1; i < times; i++) {
+    commands.addAll(repeated);
   }
   return commands;
 }

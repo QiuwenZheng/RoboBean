@@ -183,18 +183,24 @@ class _DebugPageState extends ConsumerState<DebugPage> {
             decoration: const InputDecoration(border: OutlineInputBorder()),
           ),
           const SizedBox(height: 8),
-          Row(
+          Wrap(
+            spacing: 8,
             children: [
               FilledButton.icon(
                 onPressed: running ? null : _run,
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('运行'),
               ),
-              const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: stop,
                 icon: const Icon(Icons.stop),
                 label: const Text('停止'),
+              ),
+              TextButton(
+                onPressed: running
+                    ? null
+                    : () => _script.text = evaluationScript,
+                child: const Text('填入 T1–T5'),
               ),
             ],
           ),

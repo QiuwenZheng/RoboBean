@@ -498,6 +498,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Debu
 - `screenshot` 命令把带编号的截图存进同一个目录，二进制文件要用 `exec-out` 取：`adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.png > shot.png`
 - `ask <问题>` 只把截图和问题发给模型（不带 UI 树），用来单独测模型看图的能力，会花模型额度。
 - `vision on|off|auto` 决定之后的 `agent` 怎么附截图（见 5.2），例如 `vision on;agent 打开深色模式`。
+- 批量评估：`repeat 5` 把后面的命令重复 5 遍，脚本结束时按任务汇总结果、平均步数、用时和 tokens。调试页的"填入 T1–T5"给出第 13 节任务集的脚本，前面加 `vision on` 就是强制视觉模式。结果是模型自己报的，做没做对还要看日志或手机。
 - 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动 Andrent 操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 - `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。`agent` 和 `ask` 用设置里的默认模型（调试页顶部显示是哪个），API Key 存在手机的加密存储里。默认模型没有标记"能看图"时，`agent` 不附截图，`ask` 照样发图：它本来就是用来测模型能不能看图的。
