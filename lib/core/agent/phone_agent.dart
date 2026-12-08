@@ -79,7 +79,10 @@ class PhoneAgent {
       _model.vision ? screenshots : ScreenshotMode.never;
 
   final _stop = Completer<void>();
-  final _history = <String>[];
+
+  /// 整个操作过程：每一屏、模型的思考和动作、执行结果，每一步都全部发给模型。
+  /// 只追加，前面的内容能命中服务商的上下文缓存（设计文档 6.2）。
+  final _messages = <ChatMessage>[const SystemMessage(phoneAgentSystemPrompt)];
   Observation? _observation;
   String _screen = '';
   String? _feedback;
@@ -168,10 +171,8 @@ class PhoneAgent {
         if (_cancelled) continue;
         _wantScreenshot = false;
         _attached = image;
-        final messages = [
-          const SystemMessage(phoneAgentSystemPrompt),
-          UserMessage(_buildPrompt(goal), images: [?image]),
-        ];
+        _dropOldScreenshots();
+        final prompt = UserMessage(_buildPrompt(goal), images: [?image]);
         _feedback = null;
 
         final modelWatch = Stopwatch()..start();
@@ -179,7 +180,7 @@ class PhoneAgent {
         try {
           response = await _unlessCancelled(
             _model.chat(
-              messages,
+              [..._messages, prompt],
               tools: phoneTools,
               requireTool: true,
               cancel: _stop.future,
@@ -227,11 +228,22 @@ class PhoneAgent {
         }
 
         steps++;
+        final AssistantMessage(:content, :reasoning) = response.message;
+        // 每个工具调用都要有对应的结果，没执行的就不留在过程里。
+        _messages
+          ..add(prompt)
+          ..add(
+            AssistantMessage(
+              content: content,
+              reasoning: reasoning,
+              toolCalls: [call!],
+            ),
+          );
         final stop = await _runTool(
           steps,
-          call!.name,
+          call,
           args!,
-          [?response.message.reasoning, ?response.message.content].join('\n\n'),
+          [?reasoning, ?content].join('\n\n'),
         );
         if (stop != null) return end(stop.$1, stop.$2);
       }
@@ -243,16 +255,17 @@ class PhoneAgent {
   /// 执行一个工具。返回非 null 表示任务到此结束。
   Future<(AgentOutcome, String)?> _runTool(
     int step,
-    String name,
+    ToolCall call,
     Map<String, dynamic> args,
     String modelOutput,
   ) async {
+    final name = call.name;
     final description = _describeCall(name, args);
     // finish 和 ask_user 没有 purpose，用它们给用户的话。
     final purpose = _string(
       args['purpose'] ?? args['summary'] ?? args['question'],
     );
-    final signature = '$name ${jsonEncode(_withoutCommentary(args))}';
+    final signature = '$name ${jsonEncode(_withoutPurpose(args))}';
     // 动作之前的界面 + 动作本身，用来发现在几个界面之间来回兜圈子。
     final visitKey = '${_screen.hashCode} $signature';
     _log('▶ 步骤 $step：$description${purpose == null ? '' : '（$purpose）'}');
@@ -326,14 +339,9 @@ class PhoneAgent {
     final changed = _screen != before;
     // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。
     if (!changed) _wantScreenshot = true;
-    final note = _string(args['note']);
-    // 每一步只看得到最新一屏，不记得之前怎么想的。带上 purpose，它才知道自己已经确认过什么。
-    _history.add(
-      '步骤 $step｜$description${purpose == null ? '' : '（$purpose）'} → $result，'
-      '${changed ? '界面已变化' : '文字描述没变化'}'
-      '${note == null ? '' : '｜记录：$note'}',
-    );
-    _log('  $result · ${changed ? '界面已变化' : '文字描述没变化'}');
+    final outcome = '$result，${changed ? '界面已变化' : '文字描述没变化'}';
+    _messages.add(ToolMessage(call.id, outcome));
+    _log('  $outcome');
     await recorder?.finish(step, result: result, changed: changed);
 
     // 等待本来就可能连续几次没变化，不算重复。
@@ -487,26 +495,28 @@ class PhoneAgent {
         : '失败：${result.error ?? '原因不明'}';
   }
 
+  /// 请求体有大小上限（DeepSeek 是 48 MiB），旧截图也要每步重传。一张一般 0.5 MB，
+  /// 照片、视频画面实测有 5 MB。总共超过 10 MB 时，从最早的开始去掉。
+  void _dropOldScreenshots() {
+    var bytes = 0;
+    for (var i = _messages.length - 1; i >= 0; i--) {
+      final message = _messages[i];
+      if (message is! UserMessage || message.images.isEmpty) continue;
+      bytes += message.images.single.length;
+      if (bytes > 10 * 1024 * 1024) {
+        _messages[i] = UserMessage('${message.content}\n（这张旧截图已经去掉）');
+      }
+    }
+  }
+
   String _buildPrompt(String goal) {
-    final prompt = StringBuffer()
-      ..writeln('任务：$goal')
-      ..writeln('当前时间：${formatAgentTime(_clock())}')
-      ..writeln()
-      ..writeln('已执行的步骤：');
-    if (_history.isEmpty) {
-      prompt.writeln('（还没有）');
-    } else {
-      _history.forEach(prompt.writeln);
-    }
+    final prompt = StringBuffer();
+    // 任务只在最前面写一次，后面每一步都能看到。
+    if (_messages.length == 1) prompt.writeln('任务：$goal');
+    prompt.writeln('当前时间：${formatAgentTime(_clock())}');
     final feedback = _feedback;
-    if (feedback != null) {
-      prompt
-        ..writeln()
-        ..writeln('注意：$feedback');
-    }
-    prompt
-      ..writeln()
-      ..writeln('当前屏幕（观察 #${_observation!.observationId}）：');
+    if (feedback != null) prompt.writeln('注意：$feedback');
+    prompt.writeln('当前屏幕（观察 #${_observation!.observationId}）：');
     if (_observation!.packageName == andrentPackage) {
       prompt.writeln('（这是 Andrent 自己的界面，不要在这里操作）');
     }
@@ -519,7 +529,7 @@ class PhoneAgent {
 
   /// 日志里的一行，例如 `tap [12]「显示和亮度」`。
   String _describeCall(String name, Map<String, dynamic> args) {
-    final rest = _withoutCommentary(args);
+    final rest = _withoutPurpose(args);
     final id = _int(rest.remove('element'));
     final target = id == null ? '' : ' [$id]${_elementLabel(id)}';
     return '$name$target${rest.isEmpty ? '' : ' ${jsonEncode(rest)}'}';
@@ -642,8 +652,6 @@ int? _int(Object? value) => switch (value) {
   _ => null,
 };
 
-/// 去掉只用于说明的 purpose 和 note，剩下的才是真正决定动作的参数。
-Map<String, dynamic> _withoutCommentary(Map<String, dynamic> args) =>
-    Map.of(args)
-      ..remove('purpose')
-      ..remove('note');
+/// 去掉只用于说明的 purpose，剩下的才是真正决定动作的参数。
+Map<String, dynamic> _withoutPurpose(Map<String, dynamic> args) =>
+    Map.of(args)..remove('purpose');

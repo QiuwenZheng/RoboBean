@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:andrent/core/agent/phone_agent.dart';
@@ -10,13 +11,24 @@ import 'package:flutter_test/flutter_test.dart';
 import '../support/fake_chat.dart';
 import '../support/fake_host.dart';
 
-/// 按顺序给出预先写好的回复，用完后一直重复最后一个，并记下每次收到的提示词和图片张数。
+/// 按顺序给出预先写好的回复，用完后一直重复最后一个，并记下每次收到的消息。
 class FakeModel implements ChatModel {
   FakeModel(this.replies);
 
   final List<ChatResponse> replies;
-  final prompts = <String>[];
-  final imageCounts = <int>[];
+  final requests = <List<ChatMessage>>[];
+
+  /// 每次请求里系统提示词之后的全部文字。
+  List<String> get prompts => [
+    for (final messages in requests)
+      messages.skip(1).map((m) => jsonEncode(m.toJson())).join('\n'),
+  ];
+
+  /// 每次请求的最后一条消息，也就是当前这一屏，带了几张图。
+  List<int> get imageCounts => [
+    for (final messages in requests)
+      (messages.last as UserMessage).images.length,
+  ];
   Future<ChatResponse> Function()? onChat;
   var _next = 0;
 
@@ -30,9 +42,7 @@ class FakeModel implements ChatModel {
     bool requireTool = false,
     Future<void>? cancel,
   }) async {
-    final last = messages.last as UserMessage;
-    prompts.add(last.content);
-    imageCounts.add(last.images.length);
+    requests.add(messages);
     final onChat = this.onChat;
     if (onChat != null) return onChat();
     return replies[min(_next++, replies.length - 1)];
@@ -73,13 +83,22 @@ void main() {
     clock: () => DateTime(2026, 11, 19, 21, 30),
   );
 
-  test('点击模型选中的元素，界面变化后记进历史，再按 finish 结束', () async {
+  test('点击模型选中的元素，下一步带上整个过程，再按 finish 结束', () async {
     host.screens.addAll([
       screen(1, [button(1, '显示和亮度')]),
       screen(2, [button(1, '深色模式')]),
     ]);
     final model = FakeModel([
-      call('tap', {'element': 1, 'purpose': '打开显示设置'}),
+      ChatResponse(
+        message: AssistantMessage(
+          reasoning: '深色模式在显示设置里',
+          toolCalls: call('tap', {
+            'element': 1,
+            'purpose': '打开显示设置',
+          }).message.toolCalls,
+        ),
+        usage: const ChatUsage(promptTokens: 100),
+      ),
       finish(),
     ]);
 
@@ -93,10 +112,15 @@ void main() {
     expect(tap.elementId, 1);
     expect(tap.observationId, 1);
     expect(model.prompts.first, contains('当前时间：2026-11-19 21:30（晚上）星期四'));
-    expect(
-      model.prompts[1],
-      contains('步骤 1｜tap [1]「显示和亮度」（打开显示设置） → 成功（控件动作），界面已变化'),
-    );
+    // 上一次请求原样保留在前面，才能命中服务商的缓存。
+    expect(model.prompts[1], startsWith(model.prompts[0]));
+    final [assistant as AssistantMessage, tool as ToolMessage, last] = model
+        .requests[1]
+        .sublist(2);
+    expect(assistant.reasoning, '深色模式在显示设置里');
+    expect(tool.toolCallId, assistant.toolCalls.single.id);
+    expect(tool.content, '成功（控件动作），界面已变化');
+    expect((last as UserMessage).content, contains('[1] 按钮 "深色模式"'));
   });
 
   test('屏幕上没有的元素编号不会执行，并告诉模型', () async {
@@ -124,21 +148,20 @@ void main() {
     expect(host.performed, hasLength(3));
   });
 
-  test('反复看截图确认：告诉模型已经附过截图、之前为什么看；先提醒，第 3 次没变化才停', () async {
+  test('反复看截图确认：告诉模型已经附过截图；先提醒，第 3 次没变化才停', () async {
     host.screens.addAll([
       screen(1, [button(1, '加载中')]),
       screen(2, [button(1, '视频')]),
     ]);
-    final look = call('look_at_screen', {'purpose': '确认视频在播放', 'note': '字幕在动'});
+    final look = call('look_at_screen', {'purpose': '确认视频在播放'});
     final model = FakeModel([look, look, look, finish()]);
 
     final result = await agent(model).run('打开第一个视频');
 
     // 第 1 次看时界面还在变，不算；后面两次没变化，提醒后模型自己结束。
     expect(result.outcome, AgentOutcome.succeeded);
-    expect(model.prompts[1], contains('look_at_screen（确认视频在播放） → 下一步会附上截图'));
+    expect(model.prompts[1], contains('下一步会附上截图，界面已变化'));
     expect(model.prompts[2], contains('这一步已经附了截图'));
-    expect(model.prompts[2], contains('文字描述没变化｜记录：字幕在动'));
     expect(model.prompts[2], isNot(contains('完全相同的操作')));
     expect(model.prompts[3], contains('完全相同的操作'));
   });
@@ -341,6 +364,27 @@ void main() {
     await agent(model, screenshots: ScreenshotMode.always).run('点确定');
 
     expect(model.imageCounts, [1, 1]);
+  });
+
+  test('旧截图留在过程里，总共超过 10 MB 时从最早的开始去掉', () async {
+    host.onScreenshot = () async =>
+        Screenshot(png: Uint8List(4 * 1024 * 1024), width: 1280, height: 2800);
+    host.screens.addAll([
+      for (var i = 1; i <= 5; i++) screen(i, [button(1, '第 $i 页')]),
+    ]);
+    final tap = call('tap', {'element': 1, 'purpose': '下一页'});
+    final model = FakeModel([tap, tap, tap, tap, finish()]);
+
+    await agent(model, screenshots: ScreenshotMode.always).run('翻页');
+
+    // 当前这一屏总是带图，前面的最多留 10 MB，也就是 2 张。
+    expect(
+      [
+        for (final message in model.requests.last.whereType<UserMessage>())
+          message.images.length,
+      ],
+      [0, 0, 1, 1, 1],
+    );
   });
 
   test('截图期间按停止，不再请求模型', () async {
