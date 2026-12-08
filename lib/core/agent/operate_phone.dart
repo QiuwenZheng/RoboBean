@@ -116,6 +116,7 @@ class OperatePhone {
     unawaited(_stopped.then((_) => agent.cancel()));
     final result = await agent.run(goal);
     await db.finishRun(runId, result.outcome, result.summary);
+    await images.delete(await db.clearOldSteps());
     return '${result.outcome.label}：${result.summary}';
   }
 

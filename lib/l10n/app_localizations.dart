@@ -254,6 +254,30 @@ abstract class AppLocalizations {
   /// **'{count} 步'**
   String taskSteps(int count);
 
+  /// No description provided for @taskSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 秒'**
+  String taskSeconds(int count);
+
+  /// No description provided for @taskReplay.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务过程'**
+  String get taskReplay;
+
+  /// No description provided for @modelOutput.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型的思考和回复'**
+  String get modelOutput;
+
+  /// No description provided for @screenText.
+  ///
+  /// In zh, this message translates to:
+  /// **'发给模型的屏幕描述'**
+  String get screenText;
+
   /// No description provided for @taskOutcome.
   ///
   /// In zh, this message translates to:

@@ -39,6 +39,15 @@
       "count": {"type": "int"}
     }
   },
+  "taskSeconds": "{count} 秒",
+  "@taskSeconds": {
+    "placeholders": {
+      "count": {"type": "int"}
+    }
+  },
+  "taskReplay": "任务过程",
+  "modelOutput": "模型的思考和回复",
+  "screenText": "发给模型的屏幕描述",
   "taskOutcome": "{outcome, select, succeeded{已完成} failed{没做成} needsUser{需要你处理} cancelled{已停止} stepLimit{步数太多，已停下} timeLimit{超时，已停下} interrupted{已中断} other{出错了}}",
   "@taskOutcome": {
     "placeholders": {

@@ -92,6 +92,20 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String taskSeconds(int count) {
+    return '$count 秒';
+  }
+
+  @override
+  String get taskReplay => '任务过程';
+
+  @override
+  String get modelOutput => '模型的思考和回复';
+
+  @override
+  String get screenText => '发给模型的屏幕描述';
+
+  @override
   String taskOutcome(String outcome) {
     String _temp0 = intl.Intl.selectLogic(outcome, {
       'succeeded': '已完成',

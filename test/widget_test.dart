@@ -182,6 +182,13 @@ void main() {
     await tester.tap(find.text('打开深色模式'));
     await tester.pumpAndSettle();
     expect(find.text('1. 打开显示设置'), findsOneWidget);
+
+    await tester.tap(find.text('任务过程'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已完成 · 1 步'), findsOneWidget);
+    await tester.tap(find.text('1. 打开显示设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('模型的思考和回复'), findsOneWidget);
     await unmountApp(tester);
   });
 

@@ -1,19 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/storage/database.dart';
 import '../../core/storage/image_store.dart';
 import '../../l10n/app_localizations.dart';
 import 'chat_controller.dart';
 import 'image_thumbnail.dart';
-
-final _runProvider = StreamProvider.autoDispose.family<AgentRun?, int>(
-  (ref, messageId) => ref.watch(databaseProvider).watchRun(messageId),
-);
-
-final _stepsProvider = StreamProvider.autoDispose.family<List<AgentStep>, int>(
-  (ref, runId) => ref.watch(databaseProvider).watchSteps(runId),
-);
+import 'run_page.dart';
 
 /// 聊天里的手机任务：任务、当前步骤或结果、最后一张截图，点开看每一步。
 class TaskCard extends ConsumerWidget {
@@ -26,10 +20,10 @@ class TaskCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final run = ref.watch(_runProvider(message.id)).value;
+    final run = ref.watch(runProvider(message.id)).value;
     // stay_in_app，或者没能开始的任务（例如无障碍服务没开），后面的回复会说明原因。
     if (run == null) return const SizedBox();
-    final steps = ref.watch(_stepsProvider(run.id)).value ?? const [];
+    final steps = ref.watch(runStepsProvider(run.id)).value ?? const [];
     final store = ref.watch(imageStoreProvider).value;
     final screenshot = steps.map((s) => s.screenshot).nonNulls.lastOrNull;
     final running = message.status == MessageStatus.streaming;
@@ -42,7 +36,7 @@ class TaskCard extends ConsumerWidget {
         if (steps.isNotEmpty) l.taskSteps(steps.length),
       ].join(' · ');
     } else if (steps.isNotEmpty) {
-      status = _describe(steps.last);
+      status = describeStep(steps.last);
     } else {
       status = l.taskStarting;
     }
@@ -87,15 +81,20 @@ class TaskCard extends ConsumerWidget {
           for (final step in steps)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
-              child: Text(_describe(step), style: theme.textTheme.bodySmall),
+              child: Text(describeStep(step), style: theme.textTheme.bodySmall),
             ),
           if (store != null && screenshot != null)
             ImageThumbnail(store.file(screenshot), width: 90, height: 196),
+          // 旧任务的步骤会被清理，只剩总结。
+          if (steps.isEmpty)
+            Text(run.summary, style: theme.textTheme.bodySmall)
+          else
+            TextButton(
+              onPressed: () => context.push('/run/${message.id}'),
+              child: Text(l.taskReplay),
+            ),
         ],
       ),
     );
   }
-
-  static String _describe(AgentStep step) =>
-      '${step.number}. ${step.purpose ?? step.action}';
 }

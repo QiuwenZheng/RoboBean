@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../features/chat/chat_page.dart';
+import '../features/chat/run_page.dart';
 import '../features/debug/debug_page.dart';
 import '../features/settings/provider_page.dart';
 import '../features/settings/settings_page.dart';
@@ -11,6 +12,11 @@ final appRouter = GoRouter(
       path: '/',
       builder: (context, state) => const ChatPage(),
       routes: [
+        GoRoute(
+          path: 'run/:messageId',
+          builder: (context, state) =>
+              RunPage(int.parse(state.pathParameters['messageId']!)),
+        ),
         GoRoute(path: 'debug', builder: (context, state) => const DebugPage()),
         GoRoute(
           path: 'settings',

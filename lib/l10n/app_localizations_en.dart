@@ -99,6 +99,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String taskSeconds(int count) {
+    return '$count s';
+  }
+
+  @override
+  String get taskReplay => 'Task replay';
+
+  @override
+  String get modelOutput => 'Model reasoning and reply';
+
+  @override
+  String get screenText => 'Screen description sent to the model';
+
+  @override
   String taskOutcome(String outcome) {
     String _temp0 = intl.Intl.selectLogic(outcome, {
       'succeeded': 'Done',
