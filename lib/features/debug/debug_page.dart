@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,10 +25,7 @@ home''';
 
 const _maxLogLines = 3000;
 
-const _grantCommand =
-    'adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS';
-
-/// M1 开发者页面：服务状态、调试脚本及其日志。
+/// M1 开发者页面：调试脚本及其日志。
 class DebugPage extends ConsumerStatefulWidget {
   const DebugPage({super.key});
 
@@ -42,10 +37,6 @@ class _DebugPageState extends ConsumerState<DebugPage> {
   final _script = TextEditingController(text: _defaultScript);
   final _task = TextEditingController();
   final _logs = <String>[];
-  late final AppLifecycleListener _lifecycle;
-  StreamSubscription<bool>? _serviceState;
-  ServiceStatus? _status;
-  String? _statusError;
 
   /// 日志的副本，供 adb 读取，因为有些 ROM（如 MagicOS）会丢弃 error 级别以下的 App 日志：
   /// `adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
@@ -64,8 +55,6 @@ class _DebugPageState extends ConsumerState<DebugPage> {
     _catalog = ref.read(modelCatalogProvider);
     _phoneTask = ref.read(phoneTaskProvider.notifier);
     _logFileReady = _openLogFile();
-    _lifecycle = AppLifecycleListener(onResume: _refreshStatus);
-    _serviceState = _automation.serviceState.listen((_) => _refreshStatus());
     ref.listenManual<String?>(pendingScriptProvider, (_, script) {
       if (script == null) return;
       // 这个回调可能在 initState 里触发，而 Riverpod 不允许在那时修改 provider。
@@ -75,29 +64,13 @@ class _DebugPageState extends ConsumerState<DebugPage> {
         _run();
       });
     }, fireImmediately: true);
-    _refreshStatus();
   }
 
   @override
   void dispose() {
-    _lifecycle.dispose();
-    _serviceState?.cancel();
     _script.dispose();
     _task.dispose();
     super.dispose();
-  }
-
-  Future<void> _refreshStatus() async {
-    try {
-      final status = await _automation.host.getStatus();
-      if (!mounted) return;
-      setState(() {
-        _status = status;
-        _statusError = null;
-      });
-    } on PlatformException catch (e) {
-      if (mounted) setState(() => _statusError = e.message ?? e.code);
-    }
   }
 
   Future<void> _openLogFile() async {
@@ -148,7 +121,6 @@ class _DebugPageState extends ConsumerState<DebugPage> {
       // 不管怎么结束都要复位，否则"运行"按钮会一直是禁用状态。页面可能已经关了，所以用保存好的 notifier。
       _phoneTask.set(null);
     }
-    if (mounted) await _refreshStatus();
   }
 
   void _runTask() {
@@ -171,15 +143,6 @@ class _DebugPageState extends ConsumerState<DebugPage> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _StatusCard(
-            status: _status,
-            error: _statusError,
-            onRefresh: _refreshStatus,
-            onAction: (action) async {
-              await action(_automation.host);
-            },
-          ),
-          const SizedBox(height: 16),
           _ModelTile(ref.watch(defaultModelProvider).value),
           const SizedBox(height: 16),
           Text('任务', style: Theme.of(context).textTheme.titleMedium),
@@ -276,110 +239,6 @@ class _DebugPageState extends ConsumerState<DebugPage> {
   }
 }
 
-class _StatusCard extends StatelessWidget {
-  const _StatusCard({
-    required this.status,
-    required this.error,
-    required this.onRefresh,
-    required this.onAction,
-  });
-
-  final ServiceStatus? status;
-  final String? error;
-  final VoidCallback onRefresh;
-  final Future<void> Function(Future<void> Function(AutomationHostApi host))
-  onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = this.status;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('服务状态', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 8),
-            if (status == null)
-              Text(error == null ? '读取中…' : '无法读取：$error')
-            else ...[
-              _StatusRow('无障碍服务已开启', status.enabled),
-              _StatusRow('无障碍服务已连接', status.connected),
-              _StatusRow('已忽略电池优化', status.ignoringBatteryOptimizations),
-              _StatusRow('允许通知', status.notificationsAllowed),
-              _StatusRow('自动恢复已授权', status.autoRestoreGranted),
-            ],
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                OutlinedButton(
-                  onPressed: () =>
-                      onAction((host) => host.openAccessibilitySettings()),
-                  child: const Text('无障碍设置'),
-                ),
-                OutlinedButton(
-                  onPressed: () =>
-                      onAction((host) => host.openAppDetailsSettings()),
-                  child: const Text('应用详情'),
-                ),
-                OutlinedButton(
-                  onPressed: () => onAction(
-                    (host) => host.requestIgnoreBatteryOptimizations(),
-                  ),
-                  child: const Text('忽略电池优化'),
-                ),
-                TextButton(onPressed: onRefresh, child: const Text('刷新')),
-              ],
-            ),
-            if (kDebugMode && status != null && !status.enabled)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  '在无障碍设置里找到"Andrent 手机操作"并开启。开关是灰色时，先到"应用详情"右上角菜单里允许受限设置。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            if (status != null && status.restoredThisLaunch)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  '无障碍服务之前被系统关掉了，这次打开时已自动重新开启。',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-            if (status != null && !status.autoRestoreGranted) ...[
-              const SizedBox(height: 8),
-              Text(
-                '可选：在电脑上运行下面这条命令授权一次。之后系统清理后台把无障碍关掉时，打开 App 就会自动重新开启。',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              Row(
-                children: [
-                  const Expanded(
-                    child: SelectableText(
-                      _grantCommand,
-                      style: TextStyle(fontFamily: 'monospace', fontSize: 12),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () => Clipboard.setData(
-                      const ClipboardData(text: _grantCommand),
-                    ),
-                    child: const Text('复制'),
-                  ),
-                ],
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// agent 和 ask 命令用的模型，就是设置里的默认模型。
 class _ModelTile extends StatelessWidget {
   const _ModelTile(this.model);
@@ -398,28 +257,6 @@ class _ModelTile extends StatelessWidget {
           onPressed: () => context.push('/settings'),
           child: const Text('设置'),
         ),
-      ),
-    );
-  }
-}
-
-class _StatusRow extends StatelessWidget {
-  const _StatusRow(this.label, this.ok);
-
-  final String label;
-  final bool ok;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = ok ? Colors.green : Theme.of(context).colorScheme.error;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Icon(ok ? Icons.check_circle : Icons.cancel, size: 18, color: color),
-          const SizedBox(width: 8),
-          Text(label),
-        ],
       ),
     );
   }

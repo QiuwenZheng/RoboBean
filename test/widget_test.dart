@@ -12,6 +12,7 @@ import 'package:andrent/app/app.dart';
 import 'package:andrent/app/router.dart';
 import 'package:andrent/core/llm/chat_types.dart';
 import 'package:andrent/core/llm/model_catalog.dart';
+import 'package:andrent/core/platform/automation.dart';
 import 'package:andrent/core/storage/database.dart';
 import 'package:andrent/core/storage/image_store.dart';
 import 'package:andrent/features/chat/chat_page.dart';
@@ -20,6 +21,7 @@ import 'package:andrent/features/debug/debug_page.dart';
 import 'package:andrent/features/settings/settings_page.dart';
 
 import 'support/fake_chat.dart';
+import 'support/fake_host.dart';
 
 Future<void> pumpApp(
   WidgetTester tester, {
@@ -27,6 +29,7 @@ Future<void> pumpApp(
   ChatModel? model,
   Locale systemLocale = const Locale('zh'),
   Future<ImageStore> Function()? imageStore,
+  FakeHost? host,
 }) async {
   // 测试环境的系统语言默认是英文，大多数测试按中文界面断言。
   tester.platformDispatcher.localesTestValue = [systemLocale];
@@ -44,6 +47,8 @@ Future<void> pumpApp(
       overrides: [
         databaseProvider.overrideWithValue(database),
         imageStoreProvider.overrideWith((ref) => imageStore?.call() ?? images),
+        if (host != null)
+          automationProvider.overrideWithValue(Automation(host: host)),
         if (model != null)
           modelCatalogProvider.overrideWithValue(FakeCatalog(database, model)),
       ],
@@ -70,6 +75,18 @@ void main() {
 
     expect(find.byType(DebugPage), findsOneWidget);
     expect(find.text('模型：未选择'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('手机操作没开启时，聊天顶部带用户去引导页', (tester) async {
+    await pumpApp(tester, host: FakeHost()..connected = false);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('去开启'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('会发送给你配置的模型服务商'), findsOneWidget);
+    expect(find.text('无障碍服务'), findsOneWidget);
+    expect(find.text('开关是灰色的？'), findsOneWidget);
     await unmountApp(tester);
   });
 

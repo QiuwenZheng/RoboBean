@@ -356,6 +356,126 @@ abstract class AppLocalizations {
   /// **'还没有模型，先添加服务商'**
   String get noModelsAddProviderFirst;
 
+  /// No description provided for @phoneControl.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机操作'**
+  String get phoneControl;
+
+  /// No description provided for @phoneControlSetup.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启和权限'**
+  String get phoneControlSetup;
+
+  /// No description provided for @phoneControlOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'开启后，在聊天里说一句话就能让 AI 操作手机。'**
+  String get phoneControlOff;
+
+  /// No description provided for @later.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍后'**
+  String get later;
+
+  /// No description provided for @turnOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'去开启'**
+  String get turnOn;
+
+  /// No description provided for @phonePrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\nAndrent 按应用名称识别支付、银行、密码类应用，不读取也不操作它们；名称里看不出来的可能漏掉。发送、删除这类操作会先问你，付款由你自己来。'**
+  String get phonePrivacy;
+
+  /// No description provided for @accessibilityService.
+  ///
+  /// In zh, this message translates to:
+  /// **'无障碍服务'**
+  String get accessibilityService;
+
+  /// No description provided for @accessibilityServiceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'必须开启。在列表里找到「Andrent 手机操作」并打开'**
+  String get accessibilityServiceHint;
+
+  /// No description provided for @restrictedSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'开关是灰色的？'**
+  String get restrictedSettings;
+
+  /// No description provided for @restrictedSettingsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'到应用详情，在右上角的菜单里允许受限设置，再回来开启'**
+  String get restrictedSettingsHint;
+
+  /// No description provided for @backgroundActivity.
+  ///
+  /// In zh, this message translates to:
+  /// **'允许后台运行'**
+  String get backgroundActivity;
+
+  /// No description provided for @backgroundActivityHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'系统清理后台时会关掉无障碍服务。荣耀手机：在「应用启动管理」里改成手动管理并允许后台活动，再到最近任务里锁定 Andrent'**
+  String get backgroundActivityHint;
+
+  /// No description provided for @batteryOptimization.
+  ///
+  /// In zh, this message translates to:
+  /// **'忽略电池优化'**
+  String get batteryOptimization;
+
+  /// No description provided for @batteryOptimizationHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务执行到一半不会被系统暂停'**
+  String get batteryOptimizationHint;
+
+  /// No description provided for @notifications.
+  ///
+  /// In zh, this message translates to:
+  /// **'通知'**
+  String get notifications;
+
+  /// No description provided for @notificationsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'任务执行时显示进度和停止按钮'**
+  String get notificationsHint;
+
+  /// No description provided for @contacts.
+  ///
+  /// In zh, this message translates to:
+  /// **'通讯录（可选）'**
+  String get contacts;
+
+  /// No description provided for @contactsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'说「给妈妈发短信」时按名字查号码。查到的姓名和号码会发给模型'**
+  String get contactsHint;
+
+  /// No description provided for @autoRestore.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动恢复无障碍服务（可选）'**
+  String get autoRestore;
+
+  /// No description provided for @autoRestoreHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在电脑上运行一次下面的命令，服务被系统清理掉后，打开 App 就会自动重新开启。点一下复制'**
+  String get autoRestoreHint;
+
   /// No description provided for @appearance.
   ///
   /// In zh, this message translates to:

@@ -167,6 +167,75 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noModelsAddProviderFirst => 'No models yet. Add a provider first.';
 
   @override
+  String get phoneControl => 'Phone control';
+
+  @override
+  String get phoneControlSetup => 'Setup and permissions';
+
+  @override
+  String get phoneControlOff =>
+      'Turn on phone control to let AI operate your phone from a chat message.';
+
+  @override
+  String get later => 'Later';
+
+  @override
+  String get turnOn => 'Turn on';
+
+  @override
+  String get phonePrivacy =>
+      'While a phone task runs, on-screen text and screenshots are sent to the model provider you configured. The screen is not read outside tasks.\n\nAndrent recognizes payment, banking and password apps by name, and neither reads nor operates them. Apps whose names don\'t give them away may be missed. It asks before sending or deleting anything, and leaves payments to you.';
+
+  @override
+  String get accessibilityService => 'Accessibility service';
+
+  @override
+  String get accessibilityServiceHint =>
+      'Required. Find the Andrent service in the list and turn it on';
+
+  @override
+  String get restrictedSettings => 'Is the switch greyed out?';
+
+  @override
+  String get restrictedSettingsHint =>
+      'Open app info, allow restricted settings from the top-right menu, then come back';
+
+  @override
+  String get backgroundActivity => 'Allow background activity';
+
+  @override
+  String get backgroundActivityHint =>
+      'The system turns the accessibility service off when it cleans up background apps. On Honor phones, set App launch to manual and allow background activity, then lock Andrent in recent apps';
+
+  @override
+  String get batteryOptimization => 'Ignore battery optimization';
+
+  @override
+  String get batteryOptimizationHint =>
+      'Keeps the system from pausing a running task';
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get notificationsHint =>
+      'Shows progress and a stop button while a task runs';
+
+  @override
+  String get contacts => 'Contacts (optional)';
+
+  @override
+  String get contactsHint =>
+      'Looks up numbers by name, as in \"text Mom\". Matching names and numbers are sent to the model';
+
+  @override
+  String get autoRestore => 'Restore the accessibility service (optional)';
+
+  @override
+  String get autoRestoreHint =>
+      'Run the command below once on a computer. If the system turns the service off, opening the app turns it back on. Tap to copy';
+
+  @override
   String get appearance => 'Appearance';
 
   @override

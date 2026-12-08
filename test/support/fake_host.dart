@@ -27,7 +27,7 @@ class FakeHost extends AutomationHostApi {
 
   @override
   Future<ServiceStatus> getStatus() async => ServiceStatus(
-    enabled: true,
+    enabled: connected,
     connected: connected,
     ignoringBatteryOptimizations: true,
     notificationsAllowed: true,

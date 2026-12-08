@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'automation_api.g.dart';
@@ -37,3 +38,15 @@ class Automation implements AutomationEventsApi {
 }
 
 final automationProvider = Provider<Automation>((ref) => Automation());
+
+/// 无障碍服务和各项权限的状态。用户从系统设置回来、服务连上或断开时重新读取。
+final serviceStatusProvider = FutureProvider<ServiceStatus>((ref) {
+  final automation = ref.watch(automationProvider);
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  final changes = automation.serviceState.listen((_) => ref.invalidateSelf());
+  ref.onDispose(() {
+    lifecycle.dispose();
+    changes.cancel();
+  });
+  return automation.host.getStatus();
+});

@@ -11,7 +11,7 @@ final _providersProvider = StreamProvider<List<ModelProvider>>(
   (ref) => ref.watch(databaseProvider).watchProviders(),
 );
 
-/// 设置页：默认模型、模型服务商、外观（主题和语言）。
+/// 设置页：默认模型、模型服务商、手机操作、外观（主题和语言）。
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
 
@@ -48,6 +48,12 @@ class SettingsPage extends ConsumerWidget {
             leading: const Icon(Icons.add),
             title: Text(l.addProvider),
             onTap: () => context.push('/settings/provider/new'),
+          ),
+          _SectionTitle(l.phoneControl),
+          ListTile(
+            leading: const Icon(Icons.smartphone),
+            title: Text(l.phoneControlSetup),
+            onTap: () => context.push('/settings/phone'),
           ),
           _SectionTitle(l.appearance),
           ListTile(

@@ -125,7 +125,7 @@ class OperatePhone {
     if (_stopRequests != null) return null;
     if (_ref.read(phoneTaskProvider) != null) return '失败：调试页正在运行脚本，先停掉它';
     if (!(await _automation.host.getStatus()).connected) {
-      return '失败：无障碍服务没有开启，请用户到系统的无障碍设置里开启"Andrent 手机操作"';
+      return '失败：无障碍服务没有开启，请用户到 Andrent 的设置 > 手机操作里开启';
     }
     _ref.read(phoneTaskProvider.notifier).set(_stop);
     _stopRequests = _automation.stopRequests.listen((_) {

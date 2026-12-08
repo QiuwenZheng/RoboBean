@@ -8,6 +8,7 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/llm/model_catalog.dart';
+import '../../core/platform/automation.dart';
 import '../../core/storage/database.dart';
 import '../../core/storage/image_store.dart';
 import '../../l10n/app_localizations.dart';
@@ -39,6 +40,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   /// 选好还没发出去的图片。
   final _pending = <XFile>[];
+
+  /// 这次打开 App 期间不再提示开启手机操作。
+  var _setupDismissed = false;
 
   @override
   void initState() {
@@ -134,6 +138,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         ? null
         : ref.watch(_conversationProvider(conversationId)).value?.title;
 
+    final phoneOff = ref.watch(serviceStatusProvider).value?.enabled == false;
+
     return Scaffold(
       drawer: const ConversationDrawer(),
       appBar: AppBar(
@@ -161,6 +167,20 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       ),
       body: Column(
         children: [
+          if (phoneOff && !_setupDismissed)
+            MaterialBanner(
+              content: Text(l.phoneControlOff),
+              actions: [
+                TextButton(
+                  onPressed: () => setState(() => _setupDismissed = true),
+                  child: Text(l.later),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/settings/phone'),
+                  child: Text(l.turnOn),
+                ),
+              ],
+            ),
           Expanded(
             child: messages.isEmpty
                 ? _EmptyHint(model)

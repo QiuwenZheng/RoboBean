@@ -159,6 +159,68 @@ class AppLocalizationsZh extends AppLocalizations {
   String get noModelsAddProviderFirst => '还没有模型，先添加服务商';
 
   @override
+  String get phoneControl => '手机操作';
+
+  @override
+  String get phoneControlSetup => '开启和权限';
+
+  @override
+  String get phoneControlOff => '开启后，在聊天里说一句话就能让 AI 操作手机。';
+
+  @override
+  String get later => '稍后';
+
+  @override
+  String get turnOn => '去开启';
+
+  @override
+  String get phonePrivacy =>
+      '执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\nAndrent 按应用名称识别支付、银行、密码类应用，不读取也不操作它们；名称里看不出来的可能漏掉。发送、删除这类操作会先问你，付款由你自己来。';
+
+  @override
+  String get accessibilityService => '无障碍服务';
+
+  @override
+  String get accessibilityServiceHint => '必须开启。在列表里找到「Andrent 手机操作」并打开';
+
+  @override
+  String get restrictedSettings => '开关是灰色的？';
+
+  @override
+  String get restrictedSettingsHint => '到应用详情，在右上角的菜单里允许受限设置，再回来开启';
+
+  @override
+  String get backgroundActivity => '允许后台运行';
+
+  @override
+  String get backgroundActivityHint =>
+      '系统清理后台时会关掉无障碍服务。荣耀手机：在「应用启动管理」里改成手动管理并允许后台活动，再到最近任务里锁定 Andrent';
+
+  @override
+  String get batteryOptimization => '忽略电池优化';
+
+  @override
+  String get batteryOptimizationHint => '任务执行到一半不会被系统暂停';
+
+  @override
+  String get notifications => '通知';
+
+  @override
+  String get notificationsHint => '任务执行时显示进度和停止按钮';
+
+  @override
+  String get contacts => '通讯录（可选）';
+
+  @override
+  String get contactsHint => '说「给妈妈发短信」时按名字查号码。查到的姓名和号码会发给模型';
+
+  @override
+  String get autoRestore => '自动恢复无障碍服务（可选）';
+
+  @override
+  String get autoRestoreHint => '在电脑上运行一次下面的命令，服务被系统清理掉后，打开 App 就会自动重新开启。点一下复制';
+
+  @override
   String get appearance => '外观';
 
   @override
