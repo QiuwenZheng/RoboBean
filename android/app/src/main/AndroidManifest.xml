@@ -43,6 +43,13 @@
             </intent-filter>
         </activity>
 
+        <!-- 有自己的任务栈，启动应用时不会把聊天界面带出来。 -->
+        <activity
+            android:name=".system.LaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".automation.AgentAccessibilityService"
             android:exported="false"

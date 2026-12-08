@@ -327,6 +327,23 @@ void main() {
     expect(model.prompts[1], contains('显示和亮度'));
   });
 
+  test('从别的应用里打开应用，还停在原来的界面时也多等一会儿', () async {
+    host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
+    host.screens.addAll([
+      screen(1, [button(1, '播放')], packageName: 'tv.danmaku.bili'),
+      screen(2, [button(1, '播放')], packageName: 'tv.danmaku.bili'),
+      screen(3, [button(1, '显示和亮度')], packageName: 'com.android.settings'),
+    ]);
+    final model = FakeModel([
+      call('open_app', {'app': '设置', 'purpose': '打开设置'}),
+      finish(),
+    ]);
+
+    await agent(model).run('打开设置');
+
+    expect(model.prompts[1], contains('显示和亮度'));
+  });
+
   test('锁屏时直接停下交给用户，不请求模型', () async {
     host.screens.add(
       screen(1, [], packageName: 'com.android.systemui', locked: true),

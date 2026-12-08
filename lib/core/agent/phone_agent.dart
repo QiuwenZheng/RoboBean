@@ -361,8 +361,21 @@ class PhoneAgent {
     if (_confirmed) result = '用户点了执行，$result';
 
     await _settleAndObserve();
-    // 应用启动要一会儿，这时读到的还是 Andrent 自己，或者什么都没有。
-    for (var i = 0; i < 5 && name == 'open_app' && _launching; i++) {
+    // 应用启动要一会儿，这时读到的还是原来的界面、Andrent 自己，或者什么都没有。
+    final opening =
+        const {
+          'open_app',
+          'open_settings',
+          'set_alarm',
+          'create_calendar_event',
+          'compose_sms',
+        }.contains(name) &&
+        !result.startsWith('失败');
+    for (
+      var i = 0;
+      i < 5 && opening && (_launching || _screen == before);
+      i++
+    ) {
       await _settleAndObserve();
     }
     final changed = _screen != before;

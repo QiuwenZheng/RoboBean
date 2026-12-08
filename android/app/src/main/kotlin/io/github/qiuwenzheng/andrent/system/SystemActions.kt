@@ -1,17 +1,15 @@
 package io.github.qiuwenzheng.andrent.system
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
 
-/**
- * 不经过界面、直接用 Intent 完成的系统能力（设计文档 5.6，执行通道的第 1 层）。
- * 传入已连接的无障碍服务作为 [Context]：绑定了无障碍服务的 App 允许从后台启动 Activity。
- */
+/** 不经过界面、直接用 Intent 完成的系统能力（设计文档 5.6，执行通道的第 1 层）。 */
 object SystemActions {
     private val SETTINGS_PAGES = mapOf(
         "main" to Settings.ACTION_SETTINGS,
@@ -62,13 +60,21 @@ object SystemActions {
     fun composeSms(context: Context, number: String, text: String): Boolean =
         start(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)).putExtra("sms_body", text))
 
-    /** 失败只返回 false，绝不抛出：原生层崩溃会让系统关掉无障碍服务。 */
-    private fun start(context: Context, intent: Intent): Boolean = try {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
-    } catch (e: ActivityNotFoundException) {
-        false
-    } catch (e: SecurityException) {
-        false
+    /**
+     * 没有应用能处理时返回 false。有多个、用户又没设默认的，系统会弹出选择框，选完会被 MagicOS
+     * 当成后台启动拦下，所以直接用系统自带的那个。
+     */
+    private fun start(context: Context, intent: Intent): Boolean {
+        val pm = context.packageManager
+        @Suppress("DEPRECATION")
+        val apps = pm.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)
+            .map { it.activityInfo.applicationInfo }
+        if (apps.isEmpty()) return false
+        val default = intent.resolveActivity(pm)?.packageName
+        if (apps.none { it.packageName == default }) {
+            intent.setPackage(apps.find { it.flags and ApplicationInfo.FLAG_SYSTEM != 0 }?.packageName)
+        }
+        LaunchActivity.start(context, intent)
+        return true
     }
 }
