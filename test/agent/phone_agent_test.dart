@@ -279,6 +279,7 @@ void main() {
 
     expect(host.prompted, ['要大份还是小份？']);
     expect(model.prompts[1], contains('用户回答：大份'));
+    expect(model.imageCounts, [0, 0]);
     expect(result.outcome, AgentOutcome.succeeded);
   });
 

@@ -365,8 +365,11 @@ class PhoneAgent {
       await _settleAndObserve();
     }
     final changed = _screen != before;
-    // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。
-    if (!changed) _wantScreenshot = true;
+    // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。提问和查询本来就不会改变界面。
+    if (!changed &&
+        !const {'ask_user', 'list_apps', 'search_contacts'}.contains(name)) {
+      _wantScreenshot = true;
+    }
     final outcome = '$result，${changed ? '界面已变化' : '文字描述没变化'}';
     _messages.add(ToolMessage(call.id, outcome));
     _log('  $outcome');
