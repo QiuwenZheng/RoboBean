@@ -61,7 +61,7 @@ class ScriptRunner {
       ..start();
     try {
       if (!(await _host.getStatus()).connected) {
-        _log('✖ 无障碍服务未连接，先到调试页开启');
+        _log('✖ 无障碍服务未连接，先到设置 > 手机操作里开启');
         return;
       }
       await _host.startForegroundRun('调试脚本');
