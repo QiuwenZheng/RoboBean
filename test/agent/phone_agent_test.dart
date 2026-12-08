@@ -136,19 +136,21 @@ void main() {
     expect(model.prompts[1], contains('没有编号为 99 的元素'));
   });
 
-  test('同一个动作连续 3 次界面都没变化，就停下来交给用户', () async {
+  test('同一个动作连续 3 次界面都没变化，就问用户，再按回答继续', () async {
     host.screens.add(screen(1, [button(1, '确定')]));
-    final model = FakeModel([
-      call('tap', {'element': 1, 'purpose': '点确定'}),
-    ]);
+    host.onPrompt = () async => '不用点了';
+    final tap = call('tap', {'element': 1, 'purpose': '点确定'});
+    final model = FakeModel([tap, tap, tap, finish()]);
 
     final result = await agent(model).run('点确定');
 
-    expect(result.outcome, AgentOutcome.needsUser);
-    expect(host.performed, hasLength(3));
+    expect(result.outcome, AgentOutcome.succeeded);
+    expect(host.prompted.single, contains('原地打转'));
+    expect(model.prompts[2], contains('先想想任务是不是已经做完了'));
+    expect(model.prompts[3], contains('用户说：不用点了'));
   });
 
-  test('反复看截图确认：告诉模型已经附过截图；先提醒，第 3 次没变化才停', () async {
+  test('反复看截图确认：告诉模型已经附过截图；先提醒，不急着问用户', () async {
     host.screens.addAll([
       screen(1, [button(1, '加载中')]),
       screen(2, [button(1, '视频')]),
@@ -162,24 +164,165 @@ void main() {
     expect(result.outcome, AgentOutcome.succeeded);
     expect(model.prompts[1], contains('下一步会附上截图，界面已变化'));
     expect(model.prompts[2], contains('这一步已经附了截图'));
-    expect(model.prompts[2], isNot(contains('完全相同的操作')));
-    expect(model.prompts[3], contains('完全相同的操作'));
+    expect(model.prompts[2], isNot(contains('先想想任务是不是已经做完了')));
+    expect(model.prompts[3], contains('先想想任务是不是已经做完了'));
+    expect(host.prompted, isEmpty);
   });
 
-  test('在两个界面之间来回兜圈子：第 3 次提醒模型，第 5 次停下', () async {
-    final a = screen(1, [button(1, '查看详情')]);
-    final b = screen(2, [button(1, '返回列表')]);
-    host.screens.addAll([for (var i = 0; i < 12; i++) i.isEven ? a : b]);
+  test('在两个界面之间来回兜圈子：第 3 次提醒模型，第 5 次问用户', () async {
+    // 界面上的时间一直在变，也要认得出是同一个界面。
+    host.screens.addAll([
+      for (var i = 0; i < 12; i++)
+        screen(i, [button(1, i.isEven ? '查看详情' : '返回列表'), button(2, '$i 分钟前')]),
+    ]);
+    late final PhoneAgent phoneAgent;
+    host.onPrompt = () async {
+      phoneAgent.cancel();
+      return null;
+    };
     final model = FakeModel([
       call('tap', {'element': 1, 'purpose': '来回点'}),
     ]);
 
-    final result = await agent(model).run('看一眼详情');
+    phoneAgent = agent(model);
+    final result = await phoneAgent.run('看一眼详情');
 
-    expect(result.outcome, AgentOutcome.needsUser);
+    expect(result.outcome, AgentOutcome.cancelled);
     // 在界面 a 上第 5 次点击发生在第 9 步。
     expect(host.performed, hasLength(9));
-    expect(model.prompts.any((p) => p.contains('完全相同的操作')), isTrue);
+    expect(model.prompts[4], isNot(contains('先想想任务是不是已经做完了')));
+    expect(model.prompts[5], contains('先想想任务是不是已经做完了'));
+  });
+
+  test('连续点同一个按钮、界面每次都变，不算兜圈子', () async {
+    host.screens.addAll([
+      for (var i = 0; i < 9; i++)
+        screen(i, [button(1, '增加'), button(2, '音量 $i')]),
+    ]);
+    final tap = call('tap', {'element': 1, 'purpose': '调大音量'});
+    final model = FakeModel([for (var i = 0; i < 8; i++) tap, finish()]);
+
+    await agent(model).run('音量调到 8');
+
+    expect(host.prompted, isEmpty);
+    expect(model.prompts.last, isNot(contains('先想想任务是不是已经做完了')));
+  });
+
+  test('发送前让用户确认，同意后才点', () async {
+    host.screens.add(screen(1, [button(1, '发送')]));
+    // 模型没标 needs_confirm，按钮文字也会触发确认。
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '发给妈妈'}),
+      finish(),
+    ]);
+
+    await agent(model).run('告诉妈妈晚点回家');
+
+    expect(host.prompted.single, contains('目的：发给妈妈'));
+    expect(host.prompted.single, contains('点击「发送」'));
+    expect(host.performed, hasLength(1));
+  });
+
+  test('用户不同意就不执行，并告诉模型', () async {
+    host
+      ..screens.add(screen(1, [button(1, '小猫表情')]))
+      ..onPrompt = () async => null;
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '发送表情', 'needs_confirm': true}),
+      finish(),
+    ]);
+
+    await agent(model).run('发个表情');
+
+    expect(host.performed, isEmpty);
+    expect(model.prompts[1], contains('用户不同意，没有执行'));
+  });
+
+  test('等确认时屏幕变了，同意了也不执行', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '发送'), button(2, '妈妈')]),
+      screen(2, [button(1, '发送'), button(2, '老板')]),
+    ]);
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '发给妈妈', 'needs_confirm': true}),
+      finish(),
+    ]);
+
+    await agent(model).run('告诉妈妈晚点回家');
+
+    expect(host.performed, isEmpty);
+    expect(model.prompts[1], contains('屏幕内容变了'));
+  });
+
+  test('付款按钮一律不点，也不问用户要不要点', () async {
+    host.screens.add(screen(1, [button(1, '立即支付 ¥25.00')]));
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '付款'}),
+      finish(),
+    ]);
+
+    await agent(model).run('点一杯奶茶');
+
+    expect(host.performed, isEmpty);
+    expect(host.prompted, isEmpty);
+    expect(model.prompts[1], contains('涉及付款'));
+  });
+
+  test('ask_user 暂停等用户，拿到回答后接着做', () async {
+    host.onPrompt = () async => '大份';
+    final model = FakeModel([
+      call('ask_user', {'question': '要大份还是小份？'}),
+      finish(),
+    ]);
+
+    final result = await agent(model).run('点一杯奶茶');
+
+    expect(host.prompted, ['要大份还是小份？']);
+    expect(model.prompts[1], contains('用户回答：大份'));
+    expect(result.outcome, AgentOutcome.succeeded);
+  });
+
+  test('用户一直不回应，任务结束并交给用户', () async {
+    host.onPrompt = () => Completer<String?>().future;
+    final model = FakeModel([
+      call('ask_user', {'question': '请登录'}),
+    ]);
+
+    final result = await PhoneAgent(
+      automation: automation,
+      model: model,
+      replyTimeout: const Duration(milliseconds: 20),
+    ).run('查快递');
+
+    expect(result.outcome, AgentOutcome.needsUser);
+    expect(result.summary, contains('用户没有回应'));
+  });
+
+  test('支付、银行类应用在屏幕上时，只告诉模型名字', () async {
+    host.screens.add(screen(1, [], sensitiveApp: '荣耀钱包'));
+    final model = FakeModel([finish()]);
+
+    await agent(model).run('打开钱包');
+
+    expect(model.prompts.single, contains('屏幕上是「荣耀钱包」'));
+  });
+
+  test('应用还没启动好时，多等一会儿再给模型看', () async {
+    host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
+    host.screens.addAll([
+      screen(1, [], packageName: andrentPackage),
+      screen(2, [], packageName: andrentPackage),
+      screen(3, [], packageName: ''),
+      screen(4, [button(1, '显示和亮度')], packageName: 'com.android.settings'),
+    ]);
+    final model = FakeModel([
+      call('open_app', {'app': '设置', 'purpose': '打开设置'}),
+      finish(),
+    ]);
+
+    await agent(model).run('打开设置');
+
+    expect(model.prompts[1], contains('显示和亮度'));
   });
 
   test('锁屏时直接停下交给用户，不请求模型', () async {

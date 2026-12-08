@@ -25,6 +25,14 @@ const _emptyScreen =
 String formatObservation(Observation observation) {
   final out = StringBuffer('app: ${observation.packageName}\n');
   if (observation.locked) out.writeln('（手机处于锁屏状态）');
+  final sensitiveApp = observation.sensitiveApp;
+  if (sensitiveApp != null) {
+    out.writeln(
+      '（屏幕上是「$sensitiveApp」。支付、银行、密码类应用 Andrent 不读屏，也不能操作。'
+      '任务只是打开它就 finish；它是中途弹出来的，或者要在里面操作，就用 ask_user 等用户处理完，不要切走）',
+    );
+    return out.toString();
+  }
   final windows = {for (final w in observation.windows) w.index: w};
   final multiWindow = observation.windows.length > 1;
   final depths = <int, int>{};

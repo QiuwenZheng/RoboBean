@@ -240,6 +240,7 @@ data class ServiceStatus (
   val connected: Boolean,
   val ignoringBatteryOptimizations: Boolean,
   val notificationsAllowed: Boolean,
+  val contactsAllowed: Boolean,
   /** 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。 */
   val autoRestoreGranted: Boolean,
   /** 这次 App 启动时，无障碍服务是自动恢复回来的。 */
@@ -252,9 +253,10 @@ data class ServiceStatus (
       val connected = pigeonVar_list[1] as Boolean
       val ignoringBatteryOptimizations = pigeonVar_list[2] as Boolean
       val notificationsAllowed = pigeonVar_list[3] as Boolean
-      val autoRestoreGranted = pigeonVar_list[4] as Boolean
-      val restoredThisLaunch = pigeonVar_list[5] as Boolean
-      return ServiceStatus(enabled, connected, ignoringBatteryOptimizations, notificationsAllowed, autoRestoreGranted, restoredThisLaunch)
+      val contactsAllowed = pigeonVar_list[4] as Boolean
+      val autoRestoreGranted = pigeonVar_list[5] as Boolean
+      val restoredThisLaunch = pigeonVar_list[6] as Boolean
+      return ServiceStatus(enabled, connected, ignoringBatteryOptimizations, notificationsAllowed, contactsAllowed, autoRestoreGranted, restoredThisLaunch)
     }
   }
   fun toList(): List<Any?> {
@@ -263,6 +265,7 @@ data class ServiceStatus (
       connected,
       ignoringBatteryOptimizations,
       notificationsAllowed,
+      contactsAllowed,
       autoRestoreGranted,
       restoredThisLaunch,
     )
@@ -275,7 +278,7 @@ data class ServiceStatus (
       return true
     }
     val other = other as ServiceStatus
-    return AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.connected, other.connected) && AutomationApiPigeonUtils.deepEquals(this.ignoringBatteryOptimizations, other.ignoringBatteryOptimizations) && AutomationApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && AutomationApiPigeonUtils.deepEquals(this.autoRestoreGranted, other.autoRestoreGranted) && AutomationApiPigeonUtils.deepEquals(this.restoredThisLaunch, other.restoredThisLaunch)
+    return AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.connected, other.connected) && AutomationApiPigeonUtils.deepEquals(this.ignoringBatteryOptimizations, other.ignoringBatteryOptimizations) && AutomationApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && AutomationApiPigeonUtils.deepEquals(this.contactsAllowed, other.contactsAllowed) && AutomationApiPigeonUtils.deepEquals(this.autoRestoreGranted, other.autoRestoreGranted) && AutomationApiPigeonUtils.deepEquals(this.restoredThisLaunch, other.restoredThisLaunch)
   }
 
   override fun hashCode(): Int {
@@ -284,12 +287,13 @@ data class ServiceStatus (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.connected)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.ignoringBatteryOptimizations)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.notificationsAllowed)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.contactsAllowed)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.autoRestoreGranted)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.restoredThisLaunch)
     return result
   }
   override fun toString(): String {
-    return "ServiceStatus(enabled=$enabled, connected=$connected, ignoringBatteryOptimizations=$ignoringBatteryOptimizations, notificationsAllowed=$notificationsAllowed, autoRestoreGranted=$autoRestoreGranted, restoredThisLaunch=$restoredThisLaunch)"
+    return "ServiceStatus(enabled=$enabled, connected=$connected, ignoringBatteryOptimizations=$ignoringBatteryOptimizations, notificationsAllowed=$notificationsAllowed, contactsAllowed=$contactsAllowed, autoRestoreGranted=$autoRestoreGranted, restoredThisLaunch=$restoredThisLaunch)"
   }
 }
 
@@ -497,7 +501,9 @@ data class Observation (
   val elements: List<UiElement>,
   val timestampMs: Long,
   /** 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。 */
-  val locked: Boolean
+  val locked: Boolean,
+  /** 屏幕上有支付、银行、密码类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。 */
+  val sensitiveApp: String? = null
 )
  {
   companion object {
@@ -510,7 +516,8 @@ data class Observation (
       val elements = pigeonVar_list[5] as List<UiElement>
       val timestampMs = pigeonVar_list[6] as Long
       val locked = pigeonVar_list[7] as Boolean
-      return Observation(observationId, packageName, screenWidth, screenHeight, windows, elements, timestampMs, locked)
+      val sensitiveApp = pigeonVar_list[8] as String?
+      return Observation(observationId, packageName, screenWidth, screenHeight, windows, elements, timestampMs, locked, sensitiveApp)
     }
   }
   fun toList(): List<Any?> {
@@ -523,6 +530,7 @@ data class Observation (
       elements,
       timestampMs,
       locked,
+      sensitiveApp,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -533,7 +541,7 @@ data class Observation (
       return true
     }
     val other = other as Observation
-    return AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.screenWidth, other.screenWidth) && AutomationApiPigeonUtils.deepEquals(this.screenHeight, other.screenHeight) && AutomationApiPigeonUtils.deepEquals(this.windows, other.windows) && AutomationApiPigeonUtils.deepEquals(this.elements, other.elements) && AutomationApiPigeonUtils.deepEquals(this.timestampMs, other.timestampMs) && AutomationApiPigeonUtils.deepEquals(this.locked, other.locked)
+    return AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.screenWidth, other.screenWidth) && AutomationApiPigeonUtils.deepEquals(this.screenHeight, other.screenHeight) && AutomationApiPigeonUtils.deepEquals(this.windows, other.windows) && AutomationApiPigeonUtils.deepEquals(this.elements, other.elements) && AutomationApiPigeonUtils.deepEquals(this.timestampMs, other.timestampMs) && AutomationApiPigeonUtils.deepEquals(this.locked, other.locked) && AutomationApiPigeonUtils.deepEquals(this.sensitiveApp, other.sensitiveApp)
   }
 
   override fun hashCode(): Int {
@@ -546,10 +554,11 @@ data class Observation (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.elements)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.timestampMs)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.locked)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.sensitiveApp)
     return result
   }
   override fun toString(): String {
-    return "Observation(observationId=$observationId, packageName=$packageName, screenWidth=$screenWidth, screenHeight=$screenHeight, windows=$windows, elements=$elements, timestampMs=$timestampMs, locked=$locked)"
+    return "Observation(observationId=$observationId, packageName=$packageName, screenWidth=$screenWidth, screenHeight=$screenHeight, windows=$windows, elements=$elements, timestampMs=$timestampMs, locked=$locked, sensitiveApp=$sensitiveApp)"
   }
 }
 
@@ -903,6 +912,12 @@ interface AutomationHostApi {
   fun showOverlay(text: String)
   fun hideOverlay()
   /**
+   * 在屏幕上弹出一块面板等用户回应，期间收起状态条；[hideOverlay] 会关掉它。
+   * [question] 为 false 时请用户确认一步操作：同意返回空字符串，不同意返回 null。
+   * 为 true 时是提问：用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
+   */
+  suspend fun prompt(text: String, question: Boolean): String?
+  /**
    * 通过 `adb shell am start ... --es script "..."` 传入的脚本（仅限 debug 包）。
    * 没有时返回 null。
    */
@@ -913,6 +928,11 @@ interface AutomationHostApi {
   fun openSettings(page: String): Boolean
   /** 打开日历的新建日程页面并预填内容；保存还要在界面上点。打不开时返回 false。 */
   fun insertCalendarEvent(title: String, beginMillis: Long, endMillis: Long, location: String?, description: String?): Boolean
+  /** 打开短信的编辑页面并预填内容；发送还要在界面上点。打不开时返回 false。 */
+  fun composeSms(number: String, text: String): Boolean
+  /** 名字里包含 [name] 的联系人，每项是"姓名 号码"。没有通讯录权限时返回 null。 */
+  fun searchContacts(name: String): List<String>?
+  fun requestContactsPermission()
 
   companion object {
     /** The codec used by AutomationHostApi. */
@@ -1162,6 +1182,26 @@ interface AutomationHostApi {
         }
       }
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.prompt$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val textArg = args[0] as String
+            val questionArg = args[1] as Boolean
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.prompt(textArg, questionArg))
+              } catch (exception: Throwable) {
+                AutomationApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.takePendingDebugScript$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
@@ -1224,6 +1264,57 @@ interface AutomationHostApi {
             val descriptionArg = args[4] as String?
             val wrapped: List<Any?> = try {
               listOf(api.insertCalendarEvent(titleArg, beginMillisArg, endMillisArg, locationArg, descriptionArg))
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.composeSms$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val numberArg = args[0] as String
+            val textArg = args[1] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.composeSms(numberArg, textArg))
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.searchContacts$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val nameArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              listOf(api.searchContacts(nameArg))
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.andrent.AutomationHostApi.requestContactsPermission$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.requestContactsPermission()
+              listOf(null)
             } catch (exception: Throwable) {
               AutomationApiPigeonUtils.wrapError(exception)
             }

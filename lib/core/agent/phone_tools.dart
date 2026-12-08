@@ -10,6 +10,10 @@ const phoneAgentSystemPrompt = '''
 - 每次只调用一个工具。
 - 任务是用户的原话。里面不用操作手机的部分（回答问题、做完回到聊天或留在哪个界面）由别的助手处理，你不用管。
 - 只做任务要求的事。任务没提到的设置、开关、选项一律不要改，哪怕你觉得改了更好。
+- 已经做过的不要重做，用户自己之前做的也算（例如今天已经发过同样的消息）。
+- 有的结果要等别人回应才会出现（对方回复、对方同意）。做完自己这部分就 finish，说明还在等什么，不要等，也不要反复查看。
+- 会给别人发消息、发布内容、删除东西、安装卸载、改安全设置，或者其他难以撤回的操作，把 needs_confirm 设为 true，系统会先让用户确认。看的是这一步的实际效果，不是按钮上的字：点一下就发出去的表情也算。只是打开聊天、填好内容还没发出，不算。
+- 拿不准该不该发、发给谁、发什么，用 ask_user 问，不要觉得"发了也没关系"。
 - 先看当前屏幕再决定。打开应用后它可能停在上次离开的页面，不一定是首页。
 - Andrent 自己的界面（包名 io.github.qiuwenzheng.andrent）不要操作。任务开始时如果停在它上面，直接打开需要的应用或设置页。
 - 能用系统工具直接完成的（设闹钟、打开某个设置页、新建日程），优先用系统工具，比在界面里一步步点更可靠。
@@ -24,6 +28,11 @@ const phoneAgentSystemPrompt = '''
 const _purpose = {'type': 'string', 'description': '这一步要做什么，一句话，会显示在悬浮条上给用户看'};
 
 const _element = {'type': 'integer', 'description': '当前屏幕上元素的编号'};
+
+const _needsConfirm = {
+  'type': 'boolean',
+  'description': '这一步执行后会不会立刻发出消息、发布、删除，或者造成其他难以撤回的结果',
+};
 
 Map<String, dynamic> _object(
   Map<String, Object> properties,
@@ -51,16 +60,24 @@ final phoneTools = <ToolSpec>[
     name: 'tap',
     description: '点击屏幕上的一个元素。',
     parameters: _object(
-      {'element': _element, 'purpose': _purpose},
-      ['element', 'purpose'],
+      {
+        'element': _element,
+        'purpose': _purpose,
+        'needs_confirm': _needsConfirm,
+      },
+      ['element', 'purpose', 'needs_confirm'],
     ),
   ),
   ToolSpec(
     name: 'long_press',
     description: '长按屏幕上的一个元素。',
     parameters: _object(
-      {'element': _element, 'purpose': _purpose},
-      ['element', 'purpose'],
+      {
+        'element': _element,
+        'purpose': _purpose,
+        'needs_confirm': _needsConfirm,
+      },
+      ['element', 'purpose', 'needs_confirm'],
     ),
   ),
   ToolSpec(
@@ -75,8 +92,9 @@ final phoneTools = <ToolSpec>[
         },
         'submit': {'type': 'boolean', 'description': '输入后是否按输入法的回车（搜索、发送、前往）键'},
         'purpose': _purpose,
+        'needs_confirm': _needsConfirm,
       },
-      ['text', 'purpose'],
+      ['text', 'purpose', 'needs_confirm'],
     ),
   ),
   ToolSpec(
@@ -185,8 +203,38 @@ final phoneTools = <ToolSpec>[
     ),
   ),
   ToolSpec(
+    name: 'list_apps',
+    description: '列出手机上能打开的应用名称。open_app 找不到应用时再用。',
+    parameters: _object({'purpose': _purpose}, ['purpose']),
+  ),
+  ToolSpec(
+    name: 'search_contacts',
+    description: '按名字在通讯录里找电话号码。找到几个人分不清是谁时，用 ask_user 问。',
+    parameters: _object(
+      {
+        'name': {'type': 'string'},
+        'purpose': _purpose,
+      },
+      ['name', 'purpose'],
+    ),
+  ),
+  ToolSpec(
+    name: 'compose_sms',
+    description: '打开短信编辑页面并填好号码和内容。之后还要在界面上点发送。',
+    parameters: _object(
+      {
+        'number': {'type': 'string', 'description': '收件人的电话号码'},
+        'text': {'type': 'string'},
+        'purpose': _purpose,
+      },
+      ['number', 'text', 'purpose'],
+    ),
+  ),
+  ToolSpec(
     name: 'ask_user',
-    description: '需要用户亲自处理（登录、验证码、支付、输入密码），或者信息不够没法继续时调用。任务会停下来，把问题交给用户。',
+    description:
+        '需要用户亲自处理（登录、验证码、支付、输入密码），或者信息不够没法继续时调用。'
+        '屏幕上会弹出你的问题，用户回答，或者处理好点继续之后，你接着做。',
     parameters: _object(
       {
         'question': {'type': 'string', 'description': '要用户做什么或回答什么'},

@@ -38,6 +38,7 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
      * 不缩放、不有损压缩，图片怎么缩交给模型服务商。
      */
     suspend fun capture(marks: Boolean): Screenshot {
+        service.collector.sensitiveApp()?.let { throw FlutterError("screenshot_failed", "屏幕上是「$it」，不截图") }
         val snapshot = if (marks) service.collector.latest else null
         val result = takeScreenshot()
         // 系统给的是显存里的硬件位图，不能在上面画，所以复制一份可修改的普通位图。

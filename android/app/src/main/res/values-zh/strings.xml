@@ -3,6 +3,10 @@
     <string name="accessibility_service_label">Andrent 手机操作</string>
     <string name="accessibility_service_description">允许 Andrent 读取屏幕内容，并为你在聊天中发起的任务执行点击、滑动和输入。屏幕内容会发送给你配置的 AI 模型。</string>
     <string name="stop">停止</string>
+    <string name="prompt_allow">执行</string>
+    <string name="prompt_deny">不执行</string>
+    <string name="prompt_continue">继续</string>
+    <string name="prompt_answer_hint">在这里回答，或者直接在手机上处理</string>
     <string name="run_channel_name">任务执行</string>
     <string name="run_notification_title">Andrent 正在执行任务</string>
 </resources>

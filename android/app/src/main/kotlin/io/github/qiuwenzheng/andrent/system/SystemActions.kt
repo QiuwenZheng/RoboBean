@@ -3,6 +3,7 @@ package io.github.qiuwenzheng.andrent.system
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.Settings
@@ -57,6 +58,9 @@ object SystemActions {
         if (description != null) intent.putExtra(CalendarContract.Events.DESCRIPTION, description)
         return start(context, intent)
     }
+
+    fun composeSms(context: Context, number: String, text: String): Boolean =
+        start(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", number, null)).putExtra("sms_body", text))
 
     /** 失败只返回 false，绝不抛出：原生层崩溃会让系统关掉无障碍服务。 */
     private fun start(context: Context, intent: Intent): Boolean = try {

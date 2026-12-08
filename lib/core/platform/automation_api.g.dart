@@ -131,6 +131,7 @@ class ServiceStatus {
     required this.connected,
     required this.ignoringBatteryOptimizations,
     required this.notificationsAllowed,
+    required this.contactsAllowed,
     required this.autoRestoreGranted,
     required this.restoredThisLaunch,
   });
@@ -145,6 +146,8 @@ class ServiceStatus {
 
   bool notificationsAllowed;
 
+  bool contactsAllowed;
+
   /// 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。
   bool autoRestoreGranted;
 
@@ -157,6 +160,7 @@ class ServiceStatus {
       connected,
       ignoringBatteryOptimizations,
       notificationsAllowed,
+      contactsAllowed,
       autoRestoreGranted,
       restoredThisLaunch,
     ];
@@ -173,8 +177,9 @@ class ServiceStatus {
       connected: result[1]! as bool,
       ignoringBatteryOptimizations: result[2]! as bool,
       notificationsAllowed: result[3]! as bool,
-      autoRestoreGranted: result[4]! as bool,
-      restoredThisLaunch: result[5]! as bool,
+      contactsAllowed: result[4]! as bool,
+      autoRestoreGranted: result[5]! as bool,
+      restoredThisLaunch: result[6]! as bool,
     );
   }
 
@@ -194,6 +199,7 @@ class ServiceStatus {
           other.ignoringBatteryOptimizations,
         ) &&
         _deepEquals(notificationsAllowed, other.notificationsAllowed) &&
+        _deepEquals(contactsAllowed, other.contactsAllowed) &&
         _deepEquals(autoRestoreGranted, other.autoRestoreGranted) &&
         _deepEquals(restoredThisLaunch, other.restoredThisLaunch);
   }
@@ -204,7 +210,7 @@ class ServiceStatus {
 
   @override
   String toString() {
-    return 'ServiceStatus(enabled: $enabled, connected: $connected, ignoringBatteryOptimizations: $ignoringBatteryOptimizations, notificationsAllowed: $notificationsAllowed, autoRestoreGranted: $autoRestoreGranted, restoredThisLaunch: $restoredThisLaunch)';
+    return 'ServiceStatus(enabled: $enabled, connected: $connected, ignoringBatteryOptimizations: $ignoringBatteryOptimizations, notificationsAllowed: $notificationsAllowed, contactsAllowed: $contactsAllowed, autoRestoreGranted: $autoRestoreGranted, restoredThisLaunch: $restoredThisLaunch)';
   }
 }
 
@@ -476,6 +482,7 @@ class Observation {
     required this.elements,
     required this.timestampMs,
     required this.locked,
+    this.sensitiveApp,
   });
 
   int observationId;
@@ -497,6 +504,9 @@ class Observation {
   /// 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。
   bool locked;
 
+  /// 屏幕上有支付、银行、密码类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。
+  String? sensitiveApp;
+
   List<Object?> _toList() {
     return <Object?>[
       observationId,
@@ -507,6 +517,7 @@ class Observation {
       elements,
       timestampMs,
       locked,
+      sensitiveApp,
     ];
   }
 
@@ -525,6 +536,7 @@ class Observation {
       elements: (result[5]! as List<Object?>).cast<UiElement>(),
       timestampMs: result[6]! as int,
       locked: result[7]! as bool,
+      sensitiveApp: result[8] as String?,
     );
   }
 
@@ -544,7 +556,8 @@ class Observation {
         _deepEquals(windows, other.windows) &&
         _deepEquals(elements, other.elements) &&
         _deepEquals(timestampMs, other.timestampMs) &&
-        _deepEquals(locked, other.locked);
+        _deepEquals(locked, other.locked) &&
+        _deepEquals(sensitiveApp, other.sensitiveApp);
   }
 
   @override
@@ -553,7 +566,7 @@ class Observation {
 
   @override
   String toString() {
-    return 'Observation(observationId: $observationId, packageName: $packageName, screenWidth: $screenWidth, screenHeight: $screenHeight, windows: $windows, elements: $elements, timestampMs: $timestampMs, locked: $locked)';
+    return 'Observation(observationId: $observationId, packageName: $packageName, screenWidth: $screenWidth, screenHeight: $screenHeight, windows: $windows, elements: $elements, timestampMs: $timestampMs, locked: $locked, sensitiveApp: $sensitiveApp)';
   }
 }
 
@@ -1186,6 +1199,30 @@ class AutomationHostApi {
     );
   }
 
+  /// 在屏幕上弹出一块面板等用户回应，期间收起状态条；[hideOverlay] 会关掉它。
+  /// [question] 为 false 时请用户确认一步操作：同意返回空字符串，不同意返回 null。
+  /// 为 true 时是提问：用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
+  Future<String?> prompt(String text, bool question) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.prompt$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[text, question],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return pigeonVar_replyValue as String?;
+  }
+
   /// 通过 `adb shell am start ... --es script "..."` 传入的脚本（仅限 debug 包）。
   /// 没有时返回 null。
   Future<String?> takePendingDebugScript() async {
@@ -1277,6 +1314,68 @@ class AutomationHostApi {
       isNullValid: false,
     );
     return pigeonVar_replyValue! as bool;
+  }
+
+  /// 打开短信的编辑页面并预填内容；发送还要在界面上点。打不开时返回 false。
+  Future<bool> composeSms(String number, String text) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.composeSms$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[number, text],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: false,
+    );
+    return pigeonVar_replyValue! as bool;
+  }
+
+  /// 名字里包含 [name] 的联系人，每项是"姓名 号码"。没有通讯录权限时返回 null。
+  Future<List<String>?> searchContacts(String name) async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.searchContacts$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
+      <Object?>[name],
+    );
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+    return (pigeonVar_replyValue as List<Object?>?)?.cast<String>();
+  }
+
+  Future<void> requestContactsPermission() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.andrent.AutomationHostApi.requestContactsPermission$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
   }
 }
 

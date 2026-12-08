@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- search_contacts 工具按名字查号码，用户在"手机操作"页面里决定给不给。 -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- set_alarm 工具用 AlarmClock.ACTION_SET_ALARM 设闹钟时需要。 -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- 普通 App 拿不到，只能由用户用 adb 授予（pm grant），用于无障碍自动恢复（设计文档第 12 节）。 -->

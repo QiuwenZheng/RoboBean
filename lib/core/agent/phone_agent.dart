@@ -7,6 +7,7 @@ import '../llm/chat_types.dart';
 import '../platform/automation.dart';
 import '../storage/database.dart' show AgentOutcome;
 import 'phone_tools.dart';
+import 'risk.dart';
 import 'run_recorder.dart';
 import 'screen_formatter.dart';
 
@@ -43,7 +44,7 @@ class AgentResult {
 }
 
 /// 手机操作子 Agent（设计文档 6.1–6.3）。每一步：观察屏幕，问模型下一步做什么，执行，
-/// 等界面稳定，直到模型调用 finish 或触发停止条件。还没有风险确认。
+/// 等界面稳定，直到模型调用 finish 或触发停止条件。发送、删除这类操作先让用户确认。
 ///
 /// 无障碍服务是否连着、前台服务、收起悬浮条、停止请求都由调用方负责。
 class PhoneAgent {
@@ -55,6 +56,7 @@ class PhoneAgent {
     this.maxSteps = 30,
     this.maxDuration = const Duration(minutes: 10),
     this.maxModelErrors = 3,
+    this.replyTimeout = const Duration(minutes: 5),
     this.screenshots = ScreenshotMode.auto,
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
@@ -72,6 +74,9 @@ class PhoneAgent {
   /// 模型连续这么多次请求失败或没给出可用的工具调用，就放弃。
   final int maxModelErrors;
 
+  /// 等用户确认或回答，超过这么久就结束任务。
+  final Duration replyTimeout;
+
   final ScreenshotMode screenshots;
 
   /// 实际的附图方式：模型不能看图时一律不附图（设计文档 8.2）。
@@ -88,9 +93,14 @@ class PhoneAgent {
   String? _feedback;
   List<AppInfo>? _apps;
   ChatUsage _usage = const ChatUsage();
-  String? _lastSignature;
+  String? _lastAction;
   int _repeats = 0;
-  final _visits = <String, int>{};
+
+  /// 在哪些界面上做过什么，用来发现兜圈子。连续做同一个动作只记一次：连点几下加号不算兜圈子。
+  final _visits = <(String, Set<String>)>[];
+
+  /// 任务用时，不算等用户的时间。
+  final _watch = Stopwatch();
   bool _overlayFailed = false;
 
   /// 下一步要附截图：模型调用了 look_at_screen，或者上一步之后界面没变化。
@@ -109,12 +119,12 @@ class PhoneAgent {
 
   /// 执行任务 [goal]。不会抛出异常：出错也作为 [AgentResult] 返回。
   Future<AgentResult> run(String goal) async {
-    final watch = Stopwatch()..start();
+    _watch.start();
     var steps = 0;
     var modelErrors = 0;
 
     AgentResult end(AgentOutcome outcome, String summary) {
-      final seconds = (watch.elapsedMilliseconds / 1000).toStringAsFixed(1);
+      final seconds = (_watch.elapsedMilliseconds / 1000).toStringAsFixed(1);
       _log(
         '◆ 任务结束：${outcome.label} · $steps 步 · $seconds s'
         ' · 输入 ${_usage.promptTokens} tokens（缓存命中 ${_usage.cachedPromptTokens}）'
@@ -124,7 +134,7 @@ class PhoneAgent {
         outcome: outcome,
         summary: summary,
         steps: steps,
-        elapsed: watch.elapsed,
+        elapsed: _watch.elapsed,
         usage: _usage,
       );
     }
@@ -148,7 +158,7 @@ class PhoneAgent {
         if (steps >= maxSteps) {
           return end(AgentOutcome.stepLimit, '达到 $maxSteps 步上限');
         }
-        if (watch.elapsed > maxDuration) {
+        if (_watch.elapsed > maxDuration) {
           return end(
             AgentOutcome.timeLimit,
             '超过 ${maxDuration.inMinutes} 分钟上限',
@@ -247,6 +257,11 @@ class PhoneAgent {
         );
         if (stop != null) return end(stop.$1, stop.$2);
       }
+    } on TimeoutException {
+      return end(
+        AgentOutcome.needsUser,
+        '等了 ${replyTimeout.inMinutes} 分钟，用户没有回应',
+      );
     } catch (e) {
       return end(AgentOutcome.error, '出错：$e');
     }
@@ -265,15 +280,12 @@ class PhoneAgent {
     final purpose = _string(
       args['purpose'] ?? args['summary'] ?? args['question'],
     );
-    final signature = '$name ${jsonEncode(_withoutPurpose(args))}';
-    // 动作之前的界面 + 动作本身，用来发现在几个界面之间来回兜圈子。
-    final visitKey = '${_screen.hashCode} $signature';
     _log('▶ 步骤 $step：$description${purpose == null ? '' : '（$purpose）'}');
     await _showOverlay('步骤 $step：${purpose ?? description}');
     final recorder = _recorder;
     if (recorder != null) {
       // 任务结束时补一张截图，用户能看到最后停在哪；这一步发给模型的截图就是同一屏，有就不用补。
-      final ending = name == 'finish' || name == 'ask_user';
+      final ending = name == 'finish';
       await recorder.start(
         step,
         action: description,
@@ -287,8 +299,13 @@ class PhoneAgent {
     // 更新悬浮条、存步骤期间用户可能按了停止。
     if (_cancelled) return null;
 
+    final before = _screen;
+    final refused = await _guard(name, args, purpose);
+    if (_cancelled) return null;
     final String result;
     switch (name) {
+      case _ when refused != null:
+        result = refused;
       case 'finish':
         return (
           args['success'] == true
@@ -297,7 +314,8 @@ class PhoneAgent {
           _string(args['summary']) ?? '',
         );
       case 'ask_user':
-        return (AgentOutcome.needsUser, _string(args['question']) ?? '需要用户处理');
+        final answer = await _prompt(purpose ?? '需要你处理一下', question: true);
+        result = answer == '' ? '用户点了继续，可能已经在手机上处理好了，看看现在的屏幕' : '用户回答：$answer';
       case 'tap':
         result = await _elementAction(ActionType.tap, args);
       case 'long_press':
@@ -312,6 +330,13 @@ class PhoneAgent {
         result = await _perform(ActionRequest(type: ActionType.home));
       case 'open_app':
         result = await _openApp(args);
+      case 'list_apps':
+        _apps ??= await _host.listLaunchableApps();
+        result = _apps!.map((app) => app.label).join('、');
+      case 'search_contacts':
+        result = await _searchContacts(args);
+      case 'compose_sms':
+        result = await _composeSms(args);
       case 'wait':
         final seconds = (_int(args['seconds']) ?? 2).clamp(1, 10);
         await _pause(Duration(seconds: seconds));
@@ -334,8 +359,11 @@ class PhoneAgent {
     }
     if (_cancelled) return null;
 
-    final before = _screen;
     await _settleAndObserve();
+    // 应用启动要一会儿，这时读到的还是 Andrent 自己，或者什么都没有。
+    for (var i = 0; i < 5 && name == 'open_app' && _launching; i++) {
+      await _settleAndObserve();
+    }
     final changed = _screen != before;
     // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。
     if (!changed) _wantScreenshot = true;
@@ -344,24 +372,110 @@ class PhoneAgent {
     _log('  $outcome');
     await recorder?.finish(step, result: result, changed: changed);
 
-    // 等待本来就可能连续几次没变化，不算重复。
-    if (name == 'wait') return null;
-    _repeats = changed ? 0 : (signature == _lastSignature ? _repeats + 1 : 1);
-    _lastSignature = signature;
-    if (_repeats >= 3) {
-      return (AgentOutcome.needsUser, '同一个动作连续 3 次界面都没有变化，已停下来');
-    }
-    // 界面每次都变，但在同一个界面上反复做同一件事，也是在兜圈子：先提醒，还不改就停。
-    final visits = _visits[visitKey] = (_visits[visitKey] ?? 0) + 1;
-    if (visits >= 5) {
-      return (AgentOutcome.needsUser, '在同一个界面上把同一个操作重复了 5 次，已停下来');
-    }
-    if (visits >= 3 || _repeats == 2) {
-      _feedback =
-          '你已经在同一个界面上重复做完全相同的操作（$description），'
-          '说明这条路走不通，或者结果早就确认过了。换一种做法，或者直接调用 finish。';
-    }
+    // 等待和提问本来就可能没变化，不算重复。
+    if (name == 'wait' || name == 'ask_user') return null;
+    await _checkLoop(_withoutNumbers(description), before, changed: changed);
     return null;
+  }
+
+  bool get _launching =>
+      !_cancelled &&
+      (_observation!.packageName == andrentPackage ||
+          _observation!.packageName.isEmpty);
+
+  /// 发现在原地打转就先提醒模型，还不改就问用户。
+  Future<void> _checkLoop(
+    String action,
+    String screen, {
+    required bool changed,
+  }) async {
+    final consecutive = action == _lastAction;
+    _lastAction = action;
+    _repeats = changed ? 0 : (consecutive ? _repeats + 1 : 1);
+
+    final lines = {for (final l in screen.split('\n')) _withoutNumbers(l)};
+    if (!consecutive) _visits.add((action, lines));
+    // 界面每次都变，但过一会儿又回来做同一件事。时间、计数一直在变，八成以上相同就算同一个界面。
+    final visits = _visits.where((visit) {
+      final same = visit.$2.intersection(lines).length;
+      return visit.$1 == action &&
+          same >= 0.8 * (visit.$2.length + lines.length - same);
+    }).length;
+
+    if (_repeats >= 3 || visits >= 5) {
+      final answer = await _prompt(
+        'Andrent 好像在原地打转，一直在做：$action\n可以告诉它接下来怎么做，也可以停止任务。',
+        question: true,
+      );
+      _feedback = '你一直在原地打转，用户${answer == '' ? '点了继续' : '说：$answer'}';
+      _repeats = 0;
+      _visits.clear();
+    } else if (_repeats == 2 || visits >= 3) {
+      _feedback =
+          '你又回到差不多的界面，做同样的操作（$action）。先想想任务是不是已经做完了：'
+          '做完了，或者剩下的要等别人、做不到，就直接 finish 说明。不要为了换做法去碰任务以外的东西。';
+    }
+  }
+
+  /// 请用户确认，或者向用户提问，返回值见 [AutomationHostApi.prompt]。
+  Future<String?> _prompt(String text, {required bool question}) async {
+    _watch.stop();
+    try {
+      return await _unlessCancelled(_host.prompt(text, question))
+          .timeout(replyTimeout);
+    } finally {
+      _watch.start();
+    }
+  }
+
+  /// 执行前的风险判断（设计文档 9.2）：付款不做，发送、删除这类先让用户确认。
+  /// 返回不执行的原因，可以执行时返回 null。
+  Future<String?> _guard(
+    String name,
+    Map<String, dynamic> args,
+    String? purpose,
+  ) async {
+    if (!const {'tap', 'long_press', 'type_text'}.contains(name)) return null;
+    final elements = _observation!.elements;
+    final target = elements.where((e) => e.id == _int(args['element']));
+    final label = name == 'type_text'
+        ? ''
+        : target.map((e) => e.text ?? e.description).firstOrNull ?? '';
+    final risk = riskOf(
+      label: label,
+      submit: args['submit'] == true,
+      purpose: purpose,
+    );
+    if (risk == Risk.payment) {
+      return '失败：「$label」涉及付款，Andrent 不点。需要的话用 ask_user 交给用户';
+    }
+    if (risk == Risk.none && args['needs_confirm'] != true) return null;
+
+    // 只有 purpose 是模型说的，其余都是实际要做的动作和屏幕上的内容，用户拿来核对。
+    final typed = elements
+        .where((e) => e.editable && !e.password)
+        .map((e) => e.text)
+        .nonNulls;
+    final allowed = await _prompt(
+      [
+        '要执行这一步吗？请核对屏幕上的对象和内容。',
+        '目的：${purpose ?? '没有说明'}',
+        if (name == 'type_text')
+          '操作：输入「${args['text']}」${args['submit'] == true ? '并按回车' : ''}'
+        else ...[
+          '操作：${name == 'tap' ? '点击' : '长按'}${label.isEmpty ? '一个没有文字的按钮' : '「$label」'}',
+          if (typed.isNotEmpty) '输入框里是：${typed.join('；')}',
+        ],
+      ].join('\n'),
+      question: false,
+    );
+    if (allowed == null) {
+      return '用户不同意，没有执行。不要换个方式做同样的事；没法继续就 finish 说明';
+    }
+    // 等确认时来了新消息、换了聊天对象，按钮可能还是那个"发送"，只有整屏对得上才执行。
+    final confirmed = _screen;
+    await _observe();
+    return _screen == confirmed ? null : '失败：等用户确认时屏幕内容变了，没有执行。按现在的屏幕重新判断';
   }
 
   Future<String> _elementAction(ActionType type, Map<String, dynamic> args) {
@@ -438,6 +552,25 @@ class PhoneAgent {
     return launched
         ? '已打开 ${app.label}（${app.packageName}）'
         : '失败：无法启动 ${app.label}';
+  }
+
+  Future<String> _searchContacts(Map<String, dynamic> args) async {
+    final name = _string(args['name']);
+    if (name == null) return '失败：缺少 name';
+    final found = await _host.searchContacts(name);
+    if (found == null) {
+      return '失败：没有通讯录权限，用户可以在 Andrent 的设置 > 手机操作里允许';
+    }
+    return found.isEmpty ? '没有找到名字里有"$name"的联系人' : found.join('；');
+  }
+
+  Future<String> _composeSms(Map<String, dynamic> args) async {
+    final number = _string(args['number']);
+    final text = _string(args['text']);
+    if (number == null || text == null) return '失败：需要 number 和 text';
+    return await _host.composeSms(number, text)
+        ? '已打开短信编辑页面并填好内容，还需要点发送'
+        : '失败：没有短信应用';
   }
 
   Future<String> _setAlarm(Map<String, dynamic> args) async {
@@ -529,7 +662,7 @@ class PhoneAgent {
 
   /// 日志里的一行，例如 `tap [12]「显示和亮度」`。
   String _describeCall(String name, Map<String, dynamic> args) {
-    final rest = _withoutPurpose(args);
+    final rest = _actionArgs(args);
     final id = _int(rest.remove('element'));
     final target = id == null ? '' : ' [$id]${_elementLabel(id)}';
     return '$name$target${rest.isEmpty ? '' : ' ${jsonEncode(rest)}'}';
@@ -652,6 +785,11 @@ int? _int(Object? value) => switch (value) {
   _ => null,
 };
 
-/// 去掉只用于说明的 purpose，剩下的才是真正决定动作的参数。
-Map<String, dynamic> _withoutPurpose(Map<String, dynamic> args) =>
-    Map.of(args)..remove('purpose');
+/// 去掉只用于说明和确认的参数，剩下的才是真正决定动作的。
+Map<String, dynamic> _actionArgs(Map<String, dynamic> args) => Map.of(args)
+  ..remove('purpose')
+  ..remove('needs_confirm');
+
+/// 去掉元素编号和其他数字，比较两屏是不是同一个界面时用。
+String _withoutNumbers(String text) =>
+    text.replaceAll(RegExp(r'\[\d+\]|\d+'), '').trim();

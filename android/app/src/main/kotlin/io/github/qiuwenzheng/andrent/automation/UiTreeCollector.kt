@@ -9,6 +9,7 @@ import android.view.accessibility.AccessibilityWindowInfo
 import io.github.qiuwenzheng.andrent.bridge.Observation
 import io.github.qiuwenzheng.andrent.bridge.UiElement
 import io.github.qiuwenzheng.andrent.bridge.WindowSummary
+import io.github.qiuwenzheng.andrent.system.SensitiveApps
 
 private const val MAX_TEXT = 80
 private const val MAX_ABSORBED_PARTS = 6
@@ -64,22 +65,33 @@ class UiTreeCollector(private val service: AccessibilityService) {
         return textOf(node) ?: absorbed ?: description
     }
 
+    /** 要读的窗口和它的根节点，最上层的排在最前面。 */
+    private fun windows(): List<Pair<AccessibilityWindowInfo, AccessibilityNodeInfo>> =
+        service.windows.sortedByDescending { it.layer }.mapNotNull { window ->
+            if (window.type in IGNORED_WINDOW_TYPES) return@mapNotNull null
+            val root = window.root ?: return@mapNotNull null
+            // 跳过状态栏和导航栏，除非用户拉下了通知栏或者弹出了系统对话框。
+            if (root.packageName == SYSTEM_UI && !window.isActive && !window.isFocused) return@mapNotNull null
+            window to root
+        }
+
+    /** 屏幕上有支付、银行、密码类应用时返回它的名字。 */
+    fun sensitiveApp(): String? =
+        windows().firstNotNullOfOrNull { (_, root) -> SensitiveApps.nameOf(service, root.packageName?.toString().orEmpty()) }
+
     fun collect(): Observation {
         val screen = screenBounds()
         val builder = Builder(screen)
         val summaries = mutableListOf<WindowSummary>()
         var activePackage: String? = null
+        val sensitiveApp = sensitiveApp()
 
-        for (window in service.windows.sortedByDescending { it.layer }) {
-            if (window.type in IGNORED_WINDOW_TYPES) continue
-            val root = window.root ?: continue
+        for ((window, root) in windows()) {
             val pkg = root.packageName?.toString().orEmpty()
-            // 跳过状态栏和导航栏，除非用户拉下了通知栏或者弹出了系统对话框。
-            if (pkg == SYSTEM_UI && !window.isActive && !window.isFocused) continue
-
             val index = summaries.size.toLong()
             summaries += WindowSummary(index, pkg, window.title?.toString(), window.isActive)
             if (window.isActive) activePackage = pkg
+            if (sensitiveApp != null) continue
             builder.walk(root, parentId = -1, windowIndex = index, depth = 0, textAbsorbed = false)
         }
 
@@ -94,6 +106,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
             elements = builder.elements,
             timestampMs = System.currentTimeMillis(),
             locked = service.getSystemService(KeyguardManager::class.java).isKeyguardLocked,
+            sensitiveApp = sensitiveApp,
         )
     }
 
@@ -138,10 +151,21 @@ class UiTreeCollector(private val service: AccessibilityService) {
                 id = emit(node, rect, parentId, windowIndex, null)
             }
 
-            for (i in 0 until node.childCount) {
-                val child = node.getChild(i) ?: continue
+            val children = (0 until node.childCount).mapNotNull(node::getChild)
+            // 两个全屏页面叠在同一个窗口里时（例如聊天页盖在列表上），下面那层也算 isVisibleToUser，
+            // 但看不到、点不着，不输出。
+            val cover = children.filter { children.size > 1 && coversScreen(it) }.maxOfOrNull { it.drawingOrder }
+            for (child in children) {
+                if (cover != null && child.drawingOrder < cover) continue
                 walk(child, id, windowIndex, depth + 1, absorbChildren)
             }
+        }
+
+        /** 铺满屏幕、会接住触摸的页面：自己或里面某一层可点击、有内容。 */
+        private fun coversScreen(node: AccessibilityNodeInfo): Boolean {
+            if (!node.isVisibleToUser || !Rect().also(node::getBoundsInScreen).contains(screen)) return false
+            if (node.childCount > 0 && node.isClickable) return true
+            return (0 until node.childCount).any { i -> node.getChild(i)?.let(::coversScreen) == true }
         }
 
         @Suppress("DEPRECATION") // isChecked 已弃用，但替代它的三态 getChecked() 需要 API 36。

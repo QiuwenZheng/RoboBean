@@ -31,6 +31,7 @@ class FakeHost extends AutomationHostApi {
     connected: connected,
     ignoringBatteryOptimizations: true,
     notificationsAllowed: true,
+    contactsAllowed: false,
     autoRestoreGranted: false,
     restoredThisLaunch: false,
   );
@@ -47,6 +48,25 @@ class FakeHost extends AutomationHostApi {
 
   @override
   Future<void> showOverlay(String text) async {}
+
+  /// 弹给用户看的文字，以及用户的回应：默认一律同意（或者点继续）。
+  final prompted = <String>[];
+  Future<String?> Function()? onPrompt;
+
+  @override
+  Future<String?> prompt(String text, bool question) {
+    prompted.add(text);
+    return onPrompt?.call() ?? Future.value('');
+  }
+
+  @override
+  Future<bool> composeSms(String number, String text) async {
+    systemCalls.add('composeSms $number $text');
+    return true;
+  }
+
+  @override
+  Future<List<String>?> searchContacts(String name) async => null;
 
   @override
   Future<void> hideOverlay() async => calls.add('hideOverlay');
@@ -123,6 +143,7 @@ Observation screen(
   List<UiElement> elements, {
   String packageName = 'com.example',
   bool locked = false,
+  String? sensitiveApp,
 }) => Observation(
   observationId: observationId,
   packageName: packageName,
@@ -132,6 +153,7 @@ Observation screen(
   elements: elements,
   timestampMs: 0,
   locked: locked,
+  sensitiveApp: sensitiveApp,
 );
 
 /// 一个可点击、带文字的元素。

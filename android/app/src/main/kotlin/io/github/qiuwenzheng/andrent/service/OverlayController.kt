@@ -1,30 +1,46 @@
 package io.github.qiuwenzheng.andrent.service
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.qiuwenzheng.andrent.R
 import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
- * 带停止按钮的悬浮状态条。由无障碍服务以无障碍浮层的方式添加，所以不需要"显示在其他应用上层"权限。
+ * 带停止按钮的悬浮状态条，以及请用户确认、回答的面板。由无障碍服务以无障碍浮层的方式添加，所以不需要"显示在其他应用上层"权限。
  * 显示期间还会保持屏幕常亮：屏幕熄灭后任务既看不到也点不了。只能在主线程调用。
  */
 class OverlayController(private val service: AccessibilityService) {
+    private companion object {
+        const val RED = 0xFFD93025.toInt()
+        const val GREY = 0xFF5F6368.toInt()
+        const val GREEN = 0xFF188038.toInt()
+    }
+
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private var root: View? = null
     private var label: TextView? = null
     private var params: WindowManager.LayoutParams? = null
+    private var panel: View? = null
+    private var reply: Continuation<String?>? = null
 
     val isShowing: Boolean get() = root != null
 
@@ -34,6 +50,7 @@ class OverlayController(private val service: AccessibilityService) {
     }
 
     fun hide() {
+        closePanel(null)
         root?.let(windowManager::removeView)
         root = null
         label = null
@@ -58,10 +75,130 @@ class OverlayController(private val service: AccessibilityService) {
         windowManager.updateViewLayout(view, layout)
     }
 
-    private fun attach() {
-        val density = service.resources.displayMetrics.density
-        fun dp(value: Int) = (value * density).toInt()
+    /** 弹出面板等用户回应，返回值见 Pigeon 接口。 */
+    suspend fun prompt(text: String, question: Boolean): String? {
+        closePanel(null)
+        return suspendCancellableCoroutine { continuation ->
+            reply = continuation
+            // 状态条正好挡着聊天标题，用户要核对发给谁，先收起来。
+            root?.visibility = View.GONE
+            attachPanel(text, question)
+        }
+    }
 
+    private fun closePanel(answer: String?) {
+        panel?.let(windowManager::removeView)
+        panel = null
+        root?.visibility = View.VISIBLE
+        reply?.resume(answer)
+        reply = null
+    }
+
+    /**
+     * 放在屏幕偏上的位置，聊天标题（发给谁）和底部的输入框（发什么）都露在外面；挡到东西时可以上下拖。
+     * 面板外面的触摸照常交给下面的应用，用户可以先去处理。
+     */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun attachPanel(text: String, question: Boolean) {
+        val metrics = service.resources.displayMetrics
+        val layout = WindowManager.LayoutParams(
+            (metrics.widthPixels * 0.92).toInt(),
+            WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = (metrics.heightPixels * 0.16).toInt()
+        }
+        val container = LinearLayout(service).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(12))
+            background = rounded(20, 0xF2202124.toInt())
+            elevation = dp(8).toFloat()
+        }
+        fun setFocusable(focusable: Boolean) {
+            val flag = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            layout.flags = if (focusable) layout.flags and flag.inv() else layout.flags or flag
+            windowManager.updateViewLayout(container, layout)
+        }
+        var lastY = 0f
+        container.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> lastY = event.rawY
+                MotionEvent.ACTION_MOVE -> {
+                    layout.y += (event.rawY - lastY).toInt()
+                    lastY = event.rawY
+                    windowManager.updateViewLayout(container, layout)
+                }
+                // 点到下面的应用里，把输入焦点还给它，否则用户在那边打不了字。
+                MotionEvent.ACTION_OUTSIDE -> if (question) setFocusable(false)
+            }
+            true
+        }
+
+        container.addView(TextView(service).apply {
+            this.text = text
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            maxLines = 12
+            ellipsize = TextUtils.TruncateAt.END
+        })
+        val input = if (question) EditText(service) else null
+        if (input != null) {
+            input.setHint(R.string.prompt_answer_hint)
+            input.setTextColor(Color.WHITE)
+            input.setHintTextColor(0x99FFFFFF.toInt())
+            input.textSize = 14f
+            // 平时不占输入焦点，点了输入框才要，并弹出键盘。
+            input.setOnTouchListener { view, event ->
+                if (event.action == MotionEvent.ACTION_UP) {
+                    setFocusable(true)
+                    view.requestFocus()
+                    view.post { service.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0) }
+                }
+                false
+            }
+            container.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        val buttons = LinearLayout(service).apply { gravity = Gravity.END }
+        fun addButton(label: Int, color: Int, onClick: () -> Unit) = buttons.addView(
+            button(label, color).apply { setOnClickListener { onClick() } },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) },
+        )
+        addButton(R.string.stop, RED) { AutomationBridge.requestStop() }
+        if (question) {
+            addButton(R.string.prompt_continue, GREEN) { closePanel(input?.text.toString().trim()) }
+        } else {
+            addButton(R.string.prompt_deny, GREY) { closePanel(null) }
+            addButton(R.string.prompt_allow, GREEN) { closePanel("") }
+        }
+        container.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
+        windowManager.addView(container, layout)
+        panel = container
+    }
+
+    private fun dp(value: Int) = (value * service.resources.displayMetrics.density).toInt()
+
+    private fun rounded(radius: Int, color: Int) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(color)
+    }
+
+    private fun button(label: Int, color: Int) = TextView(service).apply {
+        setText(label)
+        setTextColor(Color.WHITE)
+        textSize = 13f
+        typeface = Typeface.DEFAULT_BOLD
+        setPadding(dp(14), dp(6), dp(14), dp(6))
+        background = rounded(14, color)
+    }
+
+    private fun attach() {
         val text = TextView(service).apply {
             setTextColor(Color.WHITE)
             textSize = 13f
@@ -69,26 +206,12 @@ class OverlayController(private val service: AccessibilityService) {
             ellipsize = TextUtils.TruncateAt.END
             maxWidth = (service.resources.displayMetrics.widthPixels * 0.6).toInt()
         }
-        val stop = TextView(service).apply {
-            setText(R.string.stop)
-            setTextColor(Color.WHITE)
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(12).toFloat()
-                setColor(0xFFD93025.toInt())
-            }
-            setOnClickListener { AutomationBridge.requestStop() }
-        }
+        val stop = button(R.string.stop, RED).apply { setOnClickListener { AutomationBridge.requestStop() } }
         val container = LinearLayout(service).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(6), dp(6), dp(6))
-            background = GradientDrawable().apply {
-                cornerRadius = dp(18).toFloat()
-                setColor(0xCC202124.toInt())
-            }
+            background = rounded(18, 0xCC202124.toInt())
             addView(text)
             addView(stop, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) })
         }

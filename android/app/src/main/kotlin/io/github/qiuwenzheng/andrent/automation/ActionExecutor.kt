@@ -27,6 +27,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             throw ActionError("手机处于锁屏状态，不执行任何操作，请用户先解锁")
         }
+        service.collector.sensitiveApp()?.let { throw ActionError("屏幕上是「$it」，Andrent 不操作这类应用") }
         when (request.type) {
             ActionType.TAP -> tap(request, longPress = false)
             ActionType.LONG_PRESS -> tap(request, longPress = true)

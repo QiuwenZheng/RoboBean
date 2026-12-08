@@ -3,6 +3,10 @@
     <string name="accessibility_service_label">Andrent phone control</string>
     <string name="accessibility_service_description">Lets Andrent read the screen and tap, swipe and type for tasks you start in the chat. Screen content is sent to the AI model you configured.</string>
     <string name="stop">Stop</string>
+    <string name="prompt_allow">Do it</string>
+    <string name="prompt_deny">Don\'t</string>
+    <string name="prompt_continue">Continue</string>
+    <string name="prompt_answer_hint">Answer here, or just handle it on the phone</string>
     <string name="run_channel_name">Running tasks</string>
     <string name="run_notification_title">Andrent is running a task</string>
 </resources>

@@ -1,15 +1,19 @@
 package io.github.qiuwenzheng.andrent.bridge
 
+import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import io.github.qiuwenzheng.andrent.MainActivity
 import io.github.qiuwenzheng.andrent.automation.AgentAccessibilityService
 import io.github.qiuwenzheng.andrent.service.AgentForegroundService
 import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
 import io.github.qiuwenzheng.andrent.system.AppLauncher
+import io.github.qiuwenzheng.andrent.system.Contacts
 import io.github.qiuwenzheng.andrent.system.SystemActions
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
@@ -28,6 +32,7 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         ignoringBatteryOptimizations = context.getSystemService(PowerManager::class.java)
             .isIgnoringBatteryOptimizations(context.packageName),
         notificationsAllowed = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
+        contactsAllowed = contactsAllowed(),
         autoRestoreGranted = AccessibilityRestorer.isGranted(context),
         restoredThisLaunch = AccessibilityRestorer.restoredThisLaunch,
     )
@@ -72,6 +77,8 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         AgentAccessibilityService.instance?.overlay?.hide()
     }
 
+    override suspend fun prompt(text: String, question: Boolean): String? = service().overlay.prompt(text, question)
+
     override fun takePendingDebugScript(): String? =
         AutomationBridge.pendingDebugScript.also { AutomationBridge.pendingDebugScript = null }
 
@@ -87,6 +94,20 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         location: String?,
         description: String?,
     ): Boolean = SystemActions.insertCalendarEvent(launchContext(), title, beginMillis, endMillis, location, description)
+
+    override fun composeSms(number: String, text: String): Boolean =
+        SystemActions.composeSms(launchContext(), number, text)
+
+    override fun searchContacts(name: String): List<String>? =
+        if (contactsAllowed()) Contacts.search(context, name) else null
+
+    /** 权限只能由 Activity 来要。 */
+    override fun requestContactsPermission() = startSettings(
+        Intent(context, MainActivity::class.java).putExtra(MainActivity.REQUEST_CONTACTS, true),
+    )
+
+    private fun contactsAllowed() =
+        context.checkSelfPermission(Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
 
     /** 无障碍服务连着时用它启动 Activity，这样 App 在后台也能打开别的页面。 */
     private fun launchContext(): Context = AgentAccessibilityService.instance ?: context

@@ -17,6 +17,7 @@ class ServiceStatus {
     required this.connected,
     required this.ignoringBatteryOptimizations,
     required this.notificationsAllowed,
+    required this.contactsAllowed,
     required this.autoRestoreGranted,
     required this.restoredThisLaunch,
   });
@@ -28,6 +29,7 @@ class ServiceStatus {
   bool connected;
   bool ignoringBatteryOptimizations;
   bool notificationsAllowed;
+  bool contactsAllowed;
 
   /// 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。
   bool autoRestoreGranted;
@@ -123,6 +125,7 @@ class Observation {
     required this.elements,
     required this.timestampMs,
     required this.locked,
+    this.sensitiveApp,
   });
 
   int observationId;
@@ -139,6 +142,9 @@ class Observation {
 
   /// 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。
   bool locked;
+
+  /// 屏幕上有支付、银行、密码类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。
+  String? sensitiveApp;
 }
 
 enum ActionType {
@@ -261,6 +267,12 @@ abstract class AutomationHostApi {
 
   void hideOverlay();
 
+  /// 在屏幕上弹出一块面板等用户回应，期间收起状态条；[hideOverlay] 会关掉它。
+  /// [question] 为 false 时请用户确认一步操作：同意返回空字符串，不同意返回 null。
+  /// 为 true 时是提问：用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
+  @async
+  String? prompt(String text, bool question);
+
   /// 通过 `adb shell am start ... --es script "..."` 传入的脚本（仅限 debug 包）。
   /// 没有时返回 null。
   String? takePendingDebugScript();
@@ -279,6 +291,14 @@ abstract class AutomationHostApi {
     String? location,
     String? description,
   );
+
+  /// 打开短信的编辑页面并预填内容；发送还要在界面上点。打不开时返回 false。
+  bool composeSms(String number, String text);
+
+  /// 名字里包含 [name] 的联系人，每项是"姓名 号码"。没有通讯录权限时返回 null。
+  List<String>? searchContacts(String name);
+
+  void requestContactsPermission();
 }
 
 @FlutterApi()

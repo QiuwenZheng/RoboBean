@@ -12,6 +12,11 @@ import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
 import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        /** 带上它启动时，向用户要通讯录权限。 */
+        const val REQUEST_CONTACTS = "request_contacts"
+    }
+
     override fun provideFlutterEngine(context: Context): FlutterEngine = AutomationBridge.obtainEngine(context)
 
     // 这个 Activity 销毁后，引擎仍继续运行 Dart（以及正在执行的任务）。
@@ -37,6 +42,7 @@ class MainActivity : FlutterActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.hasExtra(REQUEST_CONTACTS)) requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 0)
         // 已在运行的 Dart 侧自己察觉不到新 intent：Activity 可能一直处于 resumed 状态，不会触发 onResume。
         if (captureDebugScript(intent)) AutomationBridge.notifyDebugScriptReady()
     }
