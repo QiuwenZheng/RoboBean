@@ -13,7 +13,7 @@ Flutter + Kotlin 的 Android Agent 客户端：在聊天里用一句话让 AI �
 
 ## 真机注意事项
 
-测试机是荣耀 Magic6 Pro（MagicOS 10，Android 16），详情见设计文档第 2、12、15 节。
+测试机是荣耀 Magic6 Pro（MagicOS 11，Android 17），详情见设计文档第 2、12、15 节。
 
 - **不要 `am force-stop`，不要卸载**：都会让系统关掉无障碍服务，卸载还会丢掉自动恢复要的授权。更新只用 `adb install -r`，装完用 `adb shell am start -n io.github.qiuwenzheng.andrent/.MainActivity` 打开一次 App：覆盖安装有时也会关掉服务，App 打开时会自动恢复（设计文档第 12 节）。原生层崩溃同样会关掉服务。MagicOS 在任务管理器里上滑清理、以及系统后台管理自动清理，也都是强行停止；用户说服务"又关了"时，先用 `adb shell dumpsys activity exit-info io.github.qiuwenzheng.andrent` 看退出原因。
 - **日志**：logcat 会过滤掉 E 级以下的日志，读调试页的日志文件：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`。

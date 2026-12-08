@@ -302,7 +302,7 @@ class PhoneAgent {
     final before = _screen;
     final refused = await _guard(name, args, purpose);
     if (_cancelled) return null;
-    final String result;
+    String result;
     switch (name) {
       case _ when refused != null:
         result = refused;
@@ -358,6 +358,7 @@ class PhoneAgent {
         result = '失败：没有叫 $name 的工具';
     }
     if (_cancelled) return null;
+    if (_confirmed) result = '用户点了执行，$result';
 
     await _settleAndObserve();
     // 应用启动要一会儿，这时读到的还是 Andrent 自己，或者什么都没有。
@@ -431,6 +432,9 @@ class PhoneAgent {
     }
   }
 
+  /// 这一步是用户在确认面板上点了执行的。
+  var _confirmed = false;
+
   /// 执行前的风险判断（设计文档 9.2）：付款不做，发送、删除这类先让用户确认。
   /// 返回不执行的原因，可以执行时返回 null。
   Future<String?> _guard(
@@ -438,6 +442,7 @@ class PhoneAgent {
     Map<String, dynamic> args,
     String? purpose,
   ) async {
+    _confirmed = false;
     if (!const {'tap', 'long_press', 'type_text'}.contains(name)) return null;
     final elements = _observation!.elements;
     final target = elements.where((e) => e.id == _int(args['element']));
@@ -475,10 +480,11 @@ class PhoneAgent {
     if (allowed == null) {
       return '用户不同意，没有执行。不要换个方式做同样的事；没法继续就 finish 说明';
     }
+    _confirmed = true;
     // 等确认时来了新消息、换了聊天对象，按钮可能还是那个"发送"，只有整屏对得上才执行。
-    final confirmed = _screen;
+    final shown = _screen;
     await _observe();
-    return _screen == confirmed ? null : '失败：等用户确认时屏幕内容变了，没有执行。按现在的屏幕重新判断';
+    return _screen == shown ? null : '失败：等用户确认时屏幕内容变了，没有执行。按现在的屏幕重新判断';
   }
 
   Future<String> _elementAction(ActionType type, Map<String, dynamic> args) {
@@ -562,7 +568,7 @@ class PhoneAgent {
     if (name == null) return '失败：缺少 name';
     final found = await _host.searchContacts(name);
     if (found == null) {
-      return '失败：没有通讯录权限，用户可以在 Andrent 的设置 > 手机操作里允许';
+      return '失败：没有通讯录权限。打开联系人应用去查';
     }
     return found.isEmpty ? '没有找到名字里有"$name"的联系人' : found.join('；');
   }

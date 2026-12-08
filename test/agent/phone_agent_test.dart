@@ -221,6 +221,7 @@ void main() {
     expect(host.prompted.single, contains('目的：发给妈妈'));
     expect(host.prompted.single, contains('点击「发送」'));
     expect(host.performed, hasLength(1));
+    expect(model.prompts[1], contains('用户点了执行'));
   });
 
   test('用户不同意就不执行，并告诉模型', () async {

@@ -17,10 +17,11 @@ final _payment = RegExp(
   caseSensitive: false,
 );
 
+/// 双卡手机的短信发送按钮写着"使用卡 1 发送"，后面可能跟着字数"68 / 1"。
 final _confirm = RegExp(
-  r'^(确认|确定|立即|全部|永久|彻底|直接)?'
+  r'^(确认|确定|立即|全部|永久|彻底|直接|使用卡\s*\d\s*)?'
   r'(发送|发布|发表|删除|卸载|安装|清空|注销|抹掉|重置|恢复出厂设置)(全部|所有|短信|评论)?'
-  r'[\s\d()（）]*$'
+  r'[\s\d()（）/]*$'
   r'|^(send|post|publish|delete|uninstall|install|erase|reset)( all| now| sms)?[\s\d()]*$',
   caseSensitive: false,
 );
