@@ -133,27 +133,6 @@ void main() {
     expect(await database.messagesOf(id), isEmpty);
   });
 
-  test('只保留最近几次任务的步骤，返回删掉的截图', () async {
-    final id = await database.createConversation('聊天');
-    for (var i = 1; i <= 3; i++) {
-      final message = await database.addMessage(userMessage(id, '任务 $i'));
-      await database.addStep(
-        AgentStepsCompanion.insert(
-          runId: await database.startRun(message.id, '任务 $i'),
-          number: 1,
-          action: 'home',
-          screen: '',
-          modelOutput: '',
-          screenshot: Value('$i.png'),
-        ),
-      );
-    }
-
-    expect(await database.clearOldSteps(keep: 2), ['1.png']);
-    expect(await database.watchSteps(1).first, isEmpty);
-    expect(await database.watchSteps(2).first, hasLength(1));
-  });
-
   test('重新打开数据库时，生成到一半的回复改为已停止，执行到一半的任务改为已中断', () async {
     // setUp 里的内存数据库还开着，这里再开两个是有意的。
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;

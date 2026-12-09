@@ -458,18 +458,6 @@ class AppDatabase extends _$AppDatabase {
             ..where((t) => t.runId.equals(runId) & t.number.equals(number)))
           .write(changes);
 
-  /// 只保留最近 [keep] 次任务的步骤，更早的只剩任务和总结。返回删掉的截图文件名，文件由调用方删。
-  Future<List<String>> clearOldSteps({int keep = 50}) async {
-    final recent = selectOnly(agentRuns)
-      ..addColumns([agentRuns.id])
-      ..orderBy([OrderingTerm.desc(agentRuns.id)])
-      ..limit(keep);
-    final old = await (delete(
-      agentSteps,
-    )..where((t) => t.runId.isNotInQuery(recent))).goAndReturn();
-    return [for (final step in old) ?step.screenshot];
-  }
-
   Stream<AgentRun?> watchRun(int messageId) => (select(
     agentRuns,
   )..where((t) => t.messageId.equals(messageId))).watchSingleOrNull();
