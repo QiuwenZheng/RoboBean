@@ -1,6 +1,6 @@
 # 机手包豆工程计划
 
-> 更新：2026-12-08 ｜ 当前进度：M3 完成，下一步 M4 ｜ 配套：[设计文档](design.md)
+> 更新：2026-12-11 ｜ 当前进度：M4 进行中 ｜ 配套：[设计文档](design.md)
 
 节奏：业余时间，边学边做。每个里程碑结束时都有一个能演示的结果，做完一个再开下一个。规模只是相对大小（S < M < L），不对应具体天数。
 
@@ -120,10 +120,13 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 
 ## M4 首次发布 v0.1
 
+- [x] 改名：中文"机手包豆"，英文 `RoboBean`，包名和代码里用 `robobean`
+- [x] App 里检查、下载、安装更新，Gitee 和 GitHub 两个源（设计文档第 17 节）。在模拟器上走通，荣耀上还没试
 - [ ] README：一句话介绍、演示动图（T2、T5 最直观）、功能列表、架构图、安装和开启无障碍的图文说明、隐私说明、免责声明
 - [ ] 英文 README
-- [ ] GitHub Actions：打 tag 时自动构建签名的 release APK 并上传到 Release
-- [ ] CHANGELOG、Issue 模板、简短的 CONTRIBUTING
+- [ ] GitHub Actions：打 tag 时自动构建签名的 release APK，发布到 GitHub 和 Gitee。工作流写好了，配好 Secrets 后用第一次发布验证
+- [x] CHANGELOG
+- [ ] Issue 模板、简短的 CONTRIBUTING
 
 **验收**：别人按 README 能装上、开启服务，并跑通 T2。
 
@@ -182,6 +185,7 @@ robobean/
 │  │  ├─ agent/     主 Agent、手机子 Agent、上下文组装、风险判定
 │  │  ├─ tools/     Tool 接口、ToolRegistry、内置工具
 │  │  ├─ storage/   drift 数据库、文件管理
+│  │  ├─ update/    检查和下载新版本
 │  │  └─ platform/  Pigeon 生成的 Dart 代码与封装
 │  └─ features/     chat、agent_run、settings、debug（M5 后加 mcp、skills、kb）
 ├─ test/

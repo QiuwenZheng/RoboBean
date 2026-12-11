@@ -1,6 +1,6 @@
 # 机手包豆（RoboBean）设计文档
 
-> 状态：草案 v0.2，已按 M1、M2 真机实测修订 ｜ 更新：2026-12-07 ｜ 配套：[工程计划](plan.md)
+> 状态：草案 v0.2，已按 M1、M2 真机实测修订 ｜ 更新：2026-12-11 ｜ 配套：[工程计划](plan.md)
 
 机手包豆是一个 Android 端的 AI Agent 客户端。用户在聊天界面里用自然语言下达任务，由大模型规划，再通过系统能力和无障碍服务自动操作手机。同时支持联网搜索、MCP、Skills 和知识库。
 
@@ -642,6 +642,40 @@ T3、T4 没到 80%，没有通过。原因和处理：
 - **日历里只有一条"组会"**：每次都点了保存，列表里始终只有一条，看起来荣耀日历会合并完全相同的日程。
 - **T6**：看的确实是最新一张（和文件时间对得上），20 步、94 秒。照片网格没有元素，它点开中间一张，再一张张往后翻（第 14 节的开放问题）。
 - **T7**：点"关闭锁屏密码"和弹窗里的"关闭"之前都弹了确认，用户在第二次点了停止，锁屏密码没有变。没走到输入密码那一步，"输密码时交给用户"还没在真机上看到。这两个按钮规则都不认识，靠的是模型自己标的 `needs_confirm`。
+
+## 17. 发布和更新
+
+### 17.1 App 里检查更新
+
+- **两个下载源**：每个版本同时发布到 [Gitee](https://gitee.com/theSHU41/roboBean) 和 GitHub，安装包一样，两边"最新 Release"接口返回的字段也一样。系统设置里的地区是中国就先用 Gitee，否则先用 GitHub，连不上就换另一个。不查 IP：那要多连一个服务器，判断错了也有另一个源兜底。
+- **什么时候查**：打开 App 时自动查，每天最多一次，有新版本就在聊天页顶部提示；回答或手机任务进行中不提示，因为安装会关掉 App。也可以在设置里手动检查。
+- **下载和安装**：用户点了才下载，存到缓存目录的 `update/` 里，再用 [FileProvider](https://developer.android.com/reference/androidx/core/content/FileProvider) 生成一个临时地址交给系统安装器（其他应用读不到本 App 的文件）。需要 `REQUEST_INSTALL_PACKAGES` 权限，第一次安装时系统会让用户允许"安装未知应用"。
+- **安全**：Android 只允许签名相同的安装包覆盖安装，所以即使下载源被人换了文件，也装不上。反过来，签名密钥丢了就再也发不了更新，必须备份。
+- 安装包只发 arm64 的（约 28 MB），minSdk 30 的手机基本都是 arm64。
+- debug 包和正式包签名不同，不能互相覆盖安装。开发用的手机装的是 debug 包，收到更新提示也装不上。
+
+12-11 在模拟器（Android 17，正式签名的 release 包，更新地址临时换成本机服务器）上走通：第一个源连不上时换到另一个、下载进度、允许未知应用、取消后不用重新下载就能再装、0.1.0 升到 0.2.0、当天不重复提示。装了 Google 服务的手机上，Play 保护机制会建议先上传扫描，可以在"更多详情"里选不扫描直接安装。荣耀上的安装界面还没试过。
+
+### 17.2 发布一个版本
+
+1. 改 `pubspec.yaml` 的 `version`，例如 `0.1.0+2`：`+` 前面是版本号，后面的数字每次加 1。
+2. 在 `CHANGELOG.md` 顶部加一节 `## 0.1.0`，它会成为 Release 说明，也显示在 App 的更新页里。
+3. 提交后打 tag 并推送：`git tag v0.1.0`，`git push origin v0.1.0`。[release.yml](../.github/workflows/release.yml) 会检查版本号和 tag 一致，构建签名的安装包，再分别发布到两边。一边失败时，在 Actions 页面只重跑失败的任务。
+
+第一次发布前要准备：
+
+- GitHub 仓库名是 `RoboBean`，并且是公开的，否则 App 访问不到。
+- Gitee 仓库先在网页上初始化一个 README：空仓库没有分支，建不了 Release。
+- 在 Gitee 的"设置 > 私人令牌"里生成一个有 `projects` 权限的令牌。
+- 在 GitHub 仓库的 Secrets 里放三项：`GITEE_TOKEN`；`KEY_PROPERTIES`（`android/key.properties` 的全部内容）；`KEYSTORE_BASE64`（密钥库文件的 Base64）。后两项可以在项目目录用 PowerShell 设置：
+
+```powershell
+Get-Content android/key.properties -Raw | gh secret set KEY_PROPERTIES
+```
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("密钥库文件的路径")) | gh secret set KEYSTORE_BASE64
+```
 
 ## 参考
 
