@@ -84,13 +84,17 @@ jobs:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
           REPO: https://gitee.com/api/v5/repos/theSHU41/roboBean
         run: |
-          branch=$(curl -fsS "$REPO" | jq -r .default_branch)
-          id=$(curl -fsS "$REPO/releases" \
-            --form-string "access_token=$GITEE_TOKEN" \
-            --form-string "tag_name=$GITHUB_REF_NAME" \
-            --form-string "name=$GITHUB_REF_NAME" \
-            --form-string "target_commitish=$branch" \
-            -F "body=<notes.md" | jq .id)
+          # 上次建好了 Release、但安装包没传上去时，重跑接着用它：同一个 tag 不能再建一次。
+          id=$(curl -sS "$REPO/releases/tags/$GITHUB_REF_NAME" | jq '.id // empty')
+          if [ -z "$id" ]; then
+            branch=$(curl -fsS "$REPO" | jq -r .default_branch)
+            id=$(curl -fsS "$REPO/releases" \
+              --form-string "access_token=$GITEE_TOKEN" \
+              --form-string "tag_name=$GITHUB_REF_NAME" \
+              --form-string "name=$GITHUB_REF_NAME" \
+              --form-string "target_commitish=$branch" \
+              -F "body=<notes.md" | jq .id)
+          fi
           curl -fsS "$REPO/releases/$id/attach_files" \
             --form-string "access_token=$GITEE_TOKEN" \
             -F "file=@$(ls robobean-*.apk)"
