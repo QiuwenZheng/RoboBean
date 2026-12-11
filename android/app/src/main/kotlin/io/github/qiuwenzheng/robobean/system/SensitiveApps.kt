@@ -10,7 +10,7 @@ import android.content.pm.PackageManager
 object SensitiveApps {
     private val KEYWORDS = Regex(
         "银行|钱包|支付|闪付|人民币|证券|基金|股票|金融|财富|同花顺|密码|验证器|" +
-            "bank|wallet|\\bpay|authenticator|1password|bitwarden",
+            "bank|wallet|\\bpay|alipay|authenticator|1password|bitwarden",
         RegexOption.IGNORE_CASE,
     )
 

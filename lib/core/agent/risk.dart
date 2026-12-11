@@ -27,7 +27,10 @@ final _confirm = RegExp(
 );
 
 /// 聊天软件里按回车往往就是发送，搜索框里不是，按模型写的目的区分。
-final _sending = RegExp('发送|发给|发布|发消息|回复|评论');
+final _sending = RegExp(
+  r'发送|发给|发布|发消息|回复|评论|\b(send|reply|post|comment)\b',
+  caseSensitive: false,
+);
 
 Risk riskOf({required String label, required bool submit, String? purpose}) {
   final text = label.trim();

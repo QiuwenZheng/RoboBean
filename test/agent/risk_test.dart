@@ -54,6 +54,8 @@ void main() {
     Risk enter(String purpose) =>
         riskOf(label: '', submit: true, purpose: purpose);
     expect(enter('把消息发给妈妈'), Risk.confirm);
+    expect(enter('Send the message to Mom'), Risk.confirm);
     expect(enter('搜索 Flutter 教程'), Risk.none);
+    expect(enter('Search for postcards'), Risk.none);
   });
 }
