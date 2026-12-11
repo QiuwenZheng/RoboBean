@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -158,11 +159,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 : () =>
                       ref.read(currentConversationProvider.notifier).open(null),
           ),
-          IconButton(
-            tooltip: l.debug,
-            icon: const Icon(Icons.bug_report_outlined),
-            onPressed: () => context.push('/debug'),
-          ),
+          if (kDebugMode)
+            IconButton(
+              tooltip: l.debug,
+              icon: const Icon(Icons.bug_report_outlined),
+              onPressed: () => context.push('/debug'),
+            ),
           IconButton(
             tooltip: l.settings,
             icon: const Icon(Icons.settings_outlined),
