@@ -9,17 +9,17 @@ RoboBean (机手包豆) is an open-source AI assistant for Android. Use it as a 
 
 ## What it can do
 
-Each of these ran 5 times on the test phone and succeeded every time, using DeepSeek V4.1 Flash. The requests were made in Chinese:
+Some examples. Steps and times are averages of 5 runs each on the test phone, using DeepSeek V4.1 Flash. The requests were made in Chinese:
 
 | You say | It does | Avg. steps | Avg. time |
 |---|---|---|---|
 | Wake me up at 7 tomorrow morning | Sets a system alarm | 3.0 | 8.7 s |
 | Turn on dark mode | Opens Settings, flips the switch, checks that it is on | 3.0 | 5.6 s |
-| Add "Team meeting" to my calendar at 3 pm tomorrow | Fills in the event and saves it | 3.0 | 5.6 s |
+| Add "Team meeting" to my calendar at 3 pm tomorrow | Fills in the event and saves it | 3.2 | 5.7 s |
 | Text "test" to myself | Fills in the message and sends it **after you confirm** | 3.2 | 9.9 s |
-| Search Bilibili for "Flutter tutorial" and open the first video | Opens the app, searches, opens the video | 4.4 | 12.9 s |
+| Search Bilibili for "Flutter tutorial" and open the first video | Opens the app, searches, opens the video | 6.4 | 18.2 s |
 
-Each task used 11,000 to 23,000 input tokens. Longer tasks and busier screens are slower and fail more often.
+On average, each task used 11,000 to 34,000 input tokens. Longer tasks and busier screens are slower and fail more often.
 
 - **You see everything**: a floating bar shows the current step and lets you stop at any time. Afterwards you can replay what it saw, thought and tapped, step by step.
 - **It asks before important actions**: sending, deleting, publishing and uninstalling need your confirmation. It never handles payments or passwords; those are left to you.
@@ -39,7 +39,7 @@ RoboBean is not in any app store, so your phone will warn you:
 - Google Play Protect may suggest scanning the app. You can scan it, or choose "Install without scanning" under "More details".
 - Some brands add their own checks. Honor phones sold in China show a safe mode warning and ask for your screen lock or fingerprint.
 
-**You don't need to turn these protections off, and we advise against it.** The first update from inside the app asks for permission once more; after that, updates install with one tap. Only download from the two links above, or build the app from source.
+**You don't need to turn these protections off, and we advise against it.** The first update from inside the app asks for permission once more. On Android 12 and later, updates after that usually install with one tap, though the system may still ask you to confirm. Only download from the two links above, or build the app from source.
 
 ## Get started
 
