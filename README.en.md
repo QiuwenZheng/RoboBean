@@ -22,7 +22,7 @@ Some examples. Steps and times are averages of 5 runs each on the test phone, us
 On average, each task used 11,000 to 34,000 input tokens. Longer tasks and busier screens are slower and fail more often.
 
 - **You see everything**: a floating bar shows the current step and lets you stop at any time. Afterwards you can replay what it saw, thought and tapped, step by step.
-- **It asks before important actions**: sending, deleting, publishing and uninstalling need your confirmation. It never handles payments or passwords; those are left to you.
+- **It asks before important actions**: when it recognizes an action such as sending, deleting, publishing or uninstalling, it asks you first. Payments and passwords are left to you. This is not foolproof; see [Privacy and safety](#privacy-and-safety).
 - **It is also a chat app**: multiple conversations, streaming replies, Markdown and formulas, images, dark mode, Chinese and English.
 - **Updates built in**: check for, download and install new versions inside the app.
 
@@ -72,7 +72,8 @@ Start a new chat and send "Turn on dark mode". Keep the phone unlocked with the 
 - **Screen content goes to your model provider.** During a phone task, on-screen text and screenshots are sent to the provider you configured. The screen is not read outside tasks. Choose a provider you trust, and don't open anything during a task that you don't want it to see.
 - **We run no server.** There are no accounts, analytics or telemetry. Chats and task records stay on your phone, and API keys are encrypted with the Android Keystore. Besides your model provider, the app only contacts GitHub or Gitee to check for updates.
 - **It stays out of payment and banking apps.** Apps with words like "bank", "wallet", "pay" or "authenticator" in their names are neither read nor operated. Apps whose names give no hint, such as Venmo or Robinhood, are not recognized, so don't use RoboBean with them.
-- **Confirmation is not foolproof.** The model can misread or misunderstand, and text on the screen may try to mislead it. Watch it when the task matters.
+- **Confirmation can miss things.** Whether to ask you, and whether something is a payment, is decided from button text and the model's judgment. If a button is only an icon and the model doesn't recognize it, it gets tapped without asking. The model can also misread or misunderstand, and text on the screen may try to mislead it. Watch it when the task matters.
+- **Images in replies are not loaded.** Only the image address is shown, so nobody can trick the model into leaking screen content through an image URL.
 
 ## Known limitations
 

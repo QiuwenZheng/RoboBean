@@ -187,7 +187,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phonePrivacy =>
-      'While a phone task runs, on-screen text and screenshots are sent to the model provider you configured. The screen is not read outside tasks.\n\nRoboBean recognizes payment, banking and password apps by name, and neither reads nor operates them. Apps whose names don\'t give them away may be missed. It asks before sending or deleting anything, and leaves payments to you.';
+      'While a phone task runs, on-screen text and screenshots are sent to the model provider you configured. The screen is not read outside tasks.\n\nRoboBean recognizes payment, banking and password apps by name, and neither reads nor operates them. Apps whose names don\'t give them away may be missed. When it recognizes an action such as sending or deleting, it asks you first, and it leaves payments to you. It relies on button text and the AI\'s judgment, so it can miss some.';
 
   @override
   String get accessibilityService => 'Accessibility service';
