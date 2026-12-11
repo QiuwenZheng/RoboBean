@@ -935,8 +935,8 @@ interface AutomationHostApi {
   fun requestContactsPermission()
   /** 当前安装的版本号，例如 0.1.0。 */
   fun appVersion(): String
-  /** 打开系统的安装界面。[path] 是下载好的安装包，要在缓存目录的 update 目录里。 */
-  fun installApk(path: String)
+  /** 用下载好的安装包更新本 App，装好后进程会被新版本替换。系统要求确认时会弹出安装界面。 */
+  suspend fun installApk(path: String)
 
   companion object {
     /** The codec used by AutomationHostApi. */
@@ -1349,13 +1349,15 @@ interface AutomationHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val pathArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              api.installApk(pathArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              AutomationApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.installApk(pathArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                AutomationApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)

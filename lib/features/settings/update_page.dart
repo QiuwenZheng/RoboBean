@@ -6,7 +6,7 @@ import '../../core/platform/automation.dart';
 import '../../core/update/updater.dart';
 import '../../l10n/app_localizations.dart';
 
-/// 检查更新：显示新版本的更新内容，下载后打开系统的安装界面。
+/// 检查更新：显示新版本的更新内容，下载后由用户点安装。
 class UpdatePage extends ConsumerWidget {
   const UpdatePage({super.key});
 

@@ -124,7 +124,7 @@ void main() {
     updater.downloading.complete();
     await tester.pumpAndSettle();
     await tester.tap(find.text('安装'));
-    expect(host.systemCalls, ['installApk /cache/update/robobean.apk']);
+    expect(host.systemCalls, ['installApk /cache/robobean.apk']);
     await unmountApp(tester);
 
     await pumpApp(tester, database: database, host: host, updater: updater);

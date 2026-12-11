@@ -303,7 +303,8 @@ abstract class AutomationHostApi {
   /// 当前安装的版本号，例如 0.1.0。
   String appVersion();
 
-  /// 打开系统的安装界面。[path] 是下载好的安装包，要在缓存目录的 update 目录里。
+  /// 用下载好的安装包更新本 App，装好后进程会被新版本替换。系统要求确认时会弹出安装界面。
+  @async
   void installApk(String path);
 }
 

@@ -115,8 +115,7 @@ class UpdateDownload extends Notifier<AsyncValue<String?>> {
     state = const AsyncLoading(progress: 0);
     state = await AsyncValue.guard(() async {
       final cache = await getTemporaryDirectory();
-      // 只有 update 目录对系统安装器开放（res/xml/update_paths.xml）。
-      final path = '${cache.path}/update/robobean.apk';
+      final path = '${cache.path}/robobean.apk';
       await ref
           .read(updaterProvider)
           .download(

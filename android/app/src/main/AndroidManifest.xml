@@ -10,8 +10,9 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- set_alarm 工具用 AlarmClock.ACTION_SET_ALARM 设闹钟时需要。 -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
-    <!-- 打开系统安装界面来更新自己。能不能装由用户在系统里决定。 -->
+    <!-- 更新自己。第一次用时由用户在系统里允许；第二个权限让之后的更新可以不再逐次确认。 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <!-- 普通 App 拿不到，只能由用户用 adb 授予（pm grant），用于无障碍自动恢复（设计文档第 12 节）。 -->
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
@@ -73,16 +74,9 @@
                 android:value="Keeps a user-started phone automation task running while other apps are in front" />
         </service>
 
-        <!-- 让系统安装器能读到下载好的安装包。 -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.update"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/update_paths" />
-        </provider>
+        <receiver
+            android:name=".system.InstallResultReceiver"
+            android:exported="false" />
 
         <!-- 不要删除下面的 meta-data。
              Flutter 工具靠它生成 GeneratedPluginRegistrant.java -->
