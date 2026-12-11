@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider 只开放这个目录：系统安装器从这里读下载好的安装包。 -->
-<paths>
-    <cache-path name="update" path="update/" />
-</paths>
