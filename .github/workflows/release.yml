@@ -1,0 +1,96 @@
+name: Release
+
+# 推送 v0.1.0 这样的 tag 时构建签名的安装包，发布到 GitHub 和 Gitee。
+# 步骤和要配置的 Secrets 见设计文档第 17 节。
+on:
+  push:
+    tags: ['v*']
+
+# 指定 bash 后，管道里任何一步失败都算失败（默认只看最后一步）。
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # App 用 tag 和安装包里的版本号比新旧，两个不一致就会一直提示更新。
+      - name: 检查 tag 和 pubspec.yaml 的版本号一致
+        run: |
+          grep -qF "version: ${GITHUB_REF_NAME#v}+" pubspec.yaml
+
+      - name: 从 CHANGELOG 取出这个版本的更新内容
+        run: |
+          awk -v title="## ${GITHUB_REF_NAME#v}" '$0 == title {found = 1; next} /^## / {found = 0} found' CHANGELOG.md > notes.md
+          grep -q . notes.md
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.9
+          cache: true
+
+      - name: 写入签名
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_PROPERTIES: ${{ secrets.KEY_PROPERTIES }}
+        run: |
+          base64 -d <<< "$KEYSTORE_BASE64" > android/app/release.jks
+          grep -v '^storeFile' <<< "$KEY_PROPERTIES" > android/key.properties
+          echo 'storeFile=release.jks' >> android/key.properties
+
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build apk --release --target-platform android-arm64
+      - run: mv build/app/outputs/flutter-apk/app-release.apk "robobean-${GITHUB_REF_NAME#v}.apk"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: |
+            robobean-*.apk
+            notes.md
+
+  # 两边分开发布：一边失败时可以只重跑那一边。
+  github:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" robobean-*.apk --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes-file notes.md
+
+  gitee:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+          REPO: https://gitee.com/api/v5/repos/theSHU41/roboBean
+        run: |
+          branch=$(curl -fsS "$REPO" | jq -r .default_branch)
+          id=$(curl -fsS "$REPO/releases" \
+            --form-string "access_token=$GITEE_TOKEN" \
+            --form-string "tag_name=$GITHUB_REF_NAME" \
+            --form-string "name=$GITHUB_REF_NAME" \
+            --form-string "target_commitish=$branch" \
+            -F "body=<notes.md" | jq .id)
+          curl -fsS "$REPO/releases/$id/attach_files" \
+            --form-string "access_token=$GITEE_TOKEN" \
+            -F "file=@$(ls robobean-*.apk)"
