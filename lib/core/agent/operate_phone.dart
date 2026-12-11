@@ -72,6 +72,12 @@ class OperatePhone {
   /// 模型决定结束后留在当前页面。
   var _stay = false;
 
+  /// 跟在每次任务结果后面。聊天里有过 stay_in_app 时，模型会照抄那次的做法，
+  /// 只写在系统提示词里压不住，放在它决定之前最近的地方。
+  static const _returnHint =
+      '（你回复后手机会自动回到聊天界面。按这一次的任务判断，不要照搬之前的做法：'
+      '用户要的答案你会写在回复里，就直接回复；只有用户接下来要看、要操作的就是手机当前页面时，才先调用 stay_in_app。）';
+
   Automation get _automation => _ref.read(automationProvider);
 
   /// 执行一次工具调用，返回给模型的结果。[request] 是用户的原话：由代码直接交给子 Agent，
@@ -94,7 +100,7 @@ class OperatePhone {
         if (problem != null) return problem;
         final result = await _operate(goal, messageId, model);
         _done.add(result);
-        return result;
+        return '$result\n$_returnHint';
       case 'stay_in_app':
         _stay = true;
         return '好，你回复之后手机留在当前页面';

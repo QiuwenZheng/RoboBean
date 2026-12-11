@@ -247,7 +247,7 @@ void main() {
     expect(model.requests.last.map(describe), [
       'user:打开深色模式',
       'assistant:operate_phone',
-      'tool:call_1:成功：深色模式已打开',
+      allOf(startsWith('tool:call_1:成功：深色模式已打开\n'), contains('stay_in_app')),
     ]);
     // 请求带工具时，DeepSeek 要求把思考传回去。
     expect(model.requests.last[1].toJson()['reasoning_content'], '要操作手机');
@@ -373,7 +373,7 @@ void main() {
     expect(model.requests.last.map(describe), [
       'user:打开深色模式',
       'assistant:operate_phone',
-      'tool:call_1:已停止：用户停止了任务',
+      startsWith('tool:call_1:已停止：用户停止了任务\n'),
       'user:算了',
     ]);
   });

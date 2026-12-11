@@ -366,6 +366,8 @@ class AppDatabase extends _$AppDatabase {
               select(matched)..where(
                 (t) =>
                     t.conversationId.equalsExp(conversations.id) &
+                    // 工具结果是写给模型看的，界面上不显示。
+                    t.role.equalsValue(MessageRole.tool).not() &
                     t.content.like(pattern, escapeChar: r'\'),
               ),
             ),

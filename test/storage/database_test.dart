@@ -106,6 +106,13 @@ void main() {
     await database.addMessage(userMessage(trip, '想去爬山'));
     await database.addMessage(userMessage(discount, '打 8 折是 80% 吗'));
     await database.addMessage(userMessage(flutter, 'Widget 是什么'));
+    // 工具结果界面上不显示，搜不到。
+    await database.addMessage(
+      userMessage(
+        flutter,
+        '爬山路线已打开',
+      ).copyWith(role: const Value(MessageRole.tool)),
+    );
     Future<List<String>> titles([String keyword = '']) async => [
       for (final c in await database.watchConversations(keyword).first) c.title,
     ];
