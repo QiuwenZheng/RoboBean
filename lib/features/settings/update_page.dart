@@ -35,7 +35,8 @@ class _NewRelease extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
-    final download = ref.watch(updateDownloadProvider);
+    final provider = updateDownloadProvider(release.version);
+    final download = ref.watch(provider);
     final path = download.value;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -53,7 +54,7 @@ class _NewRelease extends ConsumerWidget {
           if (download.hasError) Text(l.updateFailed),
           FilledButton(
             onPressed: path == null
-                ? ref.read(updateDownloadProvider.notifier).start
+                ? ref.read(provider.notifier).start
                 : () => ref.read(automationProvider).host.installApk(path),
             child: Text(path == null ? l.download : l.install),
           ),

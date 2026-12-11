@@ -10,11 +10,11 @@ class FakeUpdater implements Updater {
   final downloading = Completer<void>();
 
   @override
-  Future<Release> latest() async =>
-      (version: version, notes: '- 更新内容', apkUrl: '');
+  Future<Release> latest() async => (version: version, notes: '- 更新内容');
 
   @override
   Future<void> download(
+    String version,
     String path,
     void Function(int received, int total) onProgress,
   ) {
