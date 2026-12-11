@@ -514,6 +514,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.robobean/.Deb
 - 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动机手包豆操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 - `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。`agent` 和 `ask` 用设置里的默认模型（调试页顶部显示是哪个），API Key 存在手机的加密存储里。默认模型没有标记"能看图"时，`agent` 不附截图，`ask` 照样发图：它本来就是用来测模型能不能看图的。
+- `chat new <消息>` 在新对话里发一条聊天消息，`chat 12 <消息>` 发到编号 12 的会话，走的是和用户自己发消息一样的流程。用来验证主对话的行为（做完回不回聊天）和录演示，不能和其他命令一起用。
 - 下发前先确认手机已解锁（`adb shell dumpsys window | grep isKeyguardShowing`），锁屏时 Agent 会直接停下。
 - 不要用 `adb shell input` 点界面、打字来做验证：测试机同时是日常用机，前台随时会变，实测点击落到了聊天软件的输入框里；而且 `input text` 的英文会被中文输入法当成拼音，打出来是乱码。界面上的验证交给用户。
 

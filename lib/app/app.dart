@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart' as mui;
 
 import '../core/platform/automation.dart';
+import '../features/chat/chat_controller.dart';
 import '../features/debug/pending_script.dart';
 import '../l10n/app_localizations.dart';
 import 'appearance.dart';
@@ -40,7 +41,7 @@ class _RoboBeanAppState extends ConsumerState<RoboBeanApp> {
   }
 
   /// 取出通过 `adb shell am start --activity-single-top -n <包名>/.DebugScriptEntry --es script "..."` 发来的脚本，
-  /// 交给调试页运行。
+  /// 交给调试页运行。`chat new 你好` 例外：在新对话里发一条聊天消息，`new` 换成会话编号就发到那个会话。
   Future<void> _takeDebugScript() async {
     if (!kDebugMode) return;
     final String? script;
@@ -51,6 +52,15 @@ class _RoboBeanAppState extends ConsumerState<RoboBeanApp> {
     }
     if (script == null || !mounted) return;
     debugPrint('[robobean] 收到调试脚本');
+    final chat = RegExp(r'^chat (new|\d+) (.+)$').firstMatch(script);
+    if (chat != null) {
+      appRouter.go('/');
+      ref
+          .read(currentConversationProvider.notifier)
+          .open(int.tryParse(chat[1]!));
+      await ref.read(chatControllerProvider.notifier).send(chat[2]!);
+      return;
+    }
     ref.read(pendingScriptProvider.notifier).set(script);
     appRouter.go('/debug');
   }
