@@ -1,0 +1,16 @@
+name: 功能建议 / Feature request
+description: 想让它多会做一件事
+labels: [enhancement]
+body:
+  - type: textarea
+    id: want
+    attributes:
+      label: 你想用它做什么 / What you want to do
+      description: 说说具体的场景，比如"我想对它说……，它应该……"。
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: 现在怎么做 / What you do now
+      description: 现在试过什么办法，卡在哪里。

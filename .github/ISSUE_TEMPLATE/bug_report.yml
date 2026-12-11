@@ -1,0 +1,36 @@
+name: 问题反馈 / Bug report
+description: 出错、崩溃，或者任务没做对
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issue 是公开的。** 截图和任务过程里可能有聊天内容、手机号、姓名，发之前请先打码；不要贴 API Key。
+        Issues are public: hide personal information in screenshots, and never paste your API key. English is welcome.
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么 / What happened
+      description: 你对它说的原话、你期望的结果、实际的结果。手机任务没做对时，附上"任务过程"里出错那一步的截图最有帮助。
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: 手机型号和系统版本 / Phone and OS version
+      placeholder: 荣耀 Magic6 Pro，MagicOS 11，Android 17
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App 版本 / App version
+      description: 在"设置 > 检查更新"下面
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: 服务商和模型 / Provider and model
+      placeholder: DeepSeek，deepseek-flash，已打开"能看图"
