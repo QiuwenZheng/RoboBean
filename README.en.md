@@ -9,6 +9,12 @@ RoboBean (机手包豆) is an open-source AI assistant for Android. Use it as a 
 
 ## What it can do
 
+| "Turn on dark mode" | "Search Bilibili for a Flutter tutorial and open the first video" |
+|:---:|:---:|
+| <img src="docs/images/demo-dark-mode.gif" width="270" alt=""Turn on dark mode""> | <img src="docs/images/demo-bilibili.gif" width="270" alt=""Search Bilibili for a Flutter tutorial and open the first video""> |
+
+Recorded at normal speed. Personal content on Bilibili's home and search pages is blurred.
+
 Some examples. Steps and times are averages of 5 runs each on the test phone, using DeepSeek V4.1 Flash. The requests were made in Chinese:
 
 | You say | It does | Avg. steps | Avg. time |

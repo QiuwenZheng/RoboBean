@@ -9,6 +9,12 @@
 
 ## 能做什么
 
+| 打开深色模式 | 在哔哩哔哩搜 Flutter 教程，打开第一个视频 |
+|:---:|:---:|
+| <img src="docs/images/demo-dark-mode.gif" width="270" alt="打开深色模式"> | <img src="docs/images/demo-bilibili.gif" width="270" alt="在哔哩哔哩搜 Flutter 教程，打开第一个视频"> |
+
+原速录制，没有加速。哔哩哔哩首页和搜索页里的个人内容做了模糊处理。
+
 下面是几个例子。步数和用时是在测试机上各做 5 次的平均值，模型是 DeepSeek V4.1 Flash：
 
 | 你说 | 它做 | 平均步数 | 平均用时 |

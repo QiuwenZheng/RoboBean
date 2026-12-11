@@ -124,7 +124,7 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 - [x] App 里检查、下载、安装更新，Gitee 和 GitHub 两个源（设计文档第 17 节）。在模拟器和荣耀上都走通
 - [x] README：一句话介绍、功能列表、架构图、安装和开启无障碍的说明（含荣耀的安装提示）、隐私说明、免责声明
 - [x] 英文 README
-- [ ] 演示动图（T2、T5 最直观），放进两份 README
+- [x] 演示动图（T2、T5 最直观），放进两份 README
 - [ ] GitHub Actions：打 tag 时自动构建签名的 release APK，发布到 GitHub 和 Gitee。工作流写好了，配好 Secrets 后用第一次发布验证
 - [x] CHANGELOG
 - [x] Issue 模板、简短的 CONTRIBUTING
