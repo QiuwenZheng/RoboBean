@@ -10,6 +10,9 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get appName => 'RoboBean';
+
+  @override
   String get settings => 'Settings';
 
   @override
@@ -184,14 +187,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get phonePrivacy =>
-      'While a phone task runs, on-screen text and screenshots are sent to the model provider you configured. The screen is not read outside tasks.\n\nAndrent recognizes payment, banking and password apps by name, and neither reads nor operates them. Apps whose names don\'t give them away may be missed. It asks before sending or deleting anything, and leaves payments to you.';
+      'While a phone task runs, on-screen text and screenshots are sent to the model provider you configured. The screen is not read outside tasks.\n\nRoboBean recognizes payment, banking and password apps by name, and neither reads nor operates them. Apps whose names don\'t give them away may be missed. It asks before sending or deleting anything, and leaves payments to you.';
 
   @override
   String get accessibilityService => 'Accessibility service';
 
   @override
   String get accessibilityServiceHint =>
-      'Required. Find the Andrent service in the list and turn it on';
+      'Required. Find the RoboBean service in the list and turn it on';
 
   @override
   String get restrictedSettings => 'Is the switch greyed out?';
@@ -205,7 +208,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backgroundActivityHint =>
-      'The system turns the accessibility service off when it cleans up background apps. On Honor phones, set App launch to manual and allow background activity, then lock Andrent in recent apps';
+      'The system turns the accessibility service off when it cleans up background apps. On Honor phones, set App launch to manual and allow background activity, then lock RoboBean in recent apps';
 
   @override
   String get batteryOptimization => 'Ignore battery optimization';

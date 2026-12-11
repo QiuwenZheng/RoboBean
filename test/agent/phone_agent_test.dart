@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:andrent/core/agent/phone_agent.dart';
-import 'package:andrent/core/llm/chat_types.dart';
-import 'package:andrent/core/platform/automation.dart';
+import 'package:robobean/core/agent/phone_agent.dart';
+import 'package:robobean/core/llm/chat_types.dart';
+import 'package:robobean/core/platform/automation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -312,8 +312,8 @@ void main() {
   test('应用还没启动好时，多等一会儿再给模型看', () async {
     host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
     host.screens.addAll([
-      screen(1, [], packageName: andrentPackage),
-      screen(2, [], packageName: andrentPackage),
+      screen(1, [], packageName: robobeanPackage),
+      screen(2, [], packageName: robobeanPackage),
       screen(3, [], packageName: ''),
       screen(4, [button(1, '显示和亮度')], packageName: 'com.android.settings'),
     ]);
@@ -390,15 +390,15 @@ void main() {
     expect(model.prompts, hasLength(1));
   });
 
-  test('停在 Andrent 自己的界面上时，提示模型不要操作它', () async {
+  test('停在机手包豆自己的界面上时，提示模型不要操作它', () async {
     host.screens.add(
-      screen(1, [button(1, '运行任务')], packageName: andrentPackage),
+      screen(1, [button(1, '运行任务')], packageName: robobeanPackage),
     );
     final model = FakeModel([finish()]);
 
     await agent(model).run('打开设置');
 
-    expect(model.prompts.single, contains('这是 Andrent 自己的界面'));
+    expect(model.prompts.single, contains('这是机手包豆自己的界面'));
   });
 
   test('模型连续 3 次没有调用工具就放弃，并在提示里说明', () async {

@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:andrent/core/llm/chat_types.dart';
+import 'package:robobean/core/llm/chat_types.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

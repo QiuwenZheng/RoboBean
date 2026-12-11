@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.automation
+package io.github.qiuwenzheng.robobean.automation
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
@@ -8,10 +8,10 @@ import android.graphics.Rect
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
-import io.github.qiuwenzheng.andrent.bridge.ActionRequest
-import io.github.qiuwenzheng.andrent.bridge.ActionResult
-import io.github.qiuwenzheng.andrent.bridge.ActionType
-import io.github.qiuwenzheng.andrent.bridge.ScrollDirection
+import io.github.qiuwenzheng.robobean.bridge.ActionRequest
+import io.github.qiuwenzheng.robobean.bridge.ActionResult
+import io.github.qiuwenzheng.robobean.bridge.ActionType
+import io.github.qiuwenzheng.robobean.bridge.ScrollDirection
 
 /**
  * 执行单个动作。针对元素的动作先尝试无障碍节点动作，失败后退回到在元素边界上做手势（设计文档 5.4）。
@@ -27,7 +27,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         if (service.getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             throw ActionError("手机处于锁屏状态，不执行任何操作，请用户先解锁")
         }
-        service.collector.sensitiveApp()?.let { throw ActionError("屏幕上是「$it」，Andrent 不操作这类应用") }
+        service.collector.sensitiveApp()?.let { throw ActionError("屏幕上是「$it」，机手包豆不操作这类应用") }
         when (request.type) {
             ActionType.TAP -> tap(request, longPress = false)
             ActionType.LONG_PRESS -> tap(request, longPress = true)
@@ -63,7 +63,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
             ?: service.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
             ?: throw ActionError("没有指定输入框，也没有获得焦点的输入框")
         // 密码一律不代输（设计文档 9.1 的 L3）。
-        if (node.isPassword) throw ActionError("这是密码输入框，Andrent 不会代为输入，请交给用户")
+        if (node.isPassword) throw ActionError("这是密码输入框，机手包豆不会代为输入，请交给用户")
 
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)

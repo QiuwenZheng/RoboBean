@@ -1,4 +1,4 @@
-# Andrent 工程计划
+# 机手包豆工程计划
 
 > 更新：2026-12-08 ｜ 当前进度：M3 完成，下一步 M4 ｜ 配套：[设计文档](design.md)
 
@@ -23,7 +23,7 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 
 ## M0 环境与仓库（已完成）
 
-开发环境（Flutter、Android Studio、NDK 28.2）、`flutter create` 建工程（包名 `io.github.qiuwenzheng.andrent`）、基础依赖、页面骨架、GitHub Actions（analyze、测试、构建 debug APK）、发布签名（`android/key.properties`，GitHub Secrets 留到 M4）。验收已通过：App 能在真机运行，CI 通过。
+开发环境（Flutter、Android Studio、NDK 28.2）、`flutter create` 建工程（包名 `io.github.qiuwenzheng.robobean`）、基础依赖、页面骨架、GitHub Actions（analyze、测试、构建 debug APK）、发布签名（`android/key.properties`，GitHub Secrets 留到 M4）。验收已通过：App 能在真机运行，CI 通过。
 
 ## M1 技术验证
 
@@ -33,7 +33,7 @@ M1 风险最大，决定项目能不能做成，所以放在最前面。M4 在�
 
 1. **无障碍服务骨架**（Kotlin）
    - [x] `AgentAccessibilityService` 和配置 XML：`canRetrieveWindowContent`、`canPerformGestures`、`canTakeScreenshot`、`flagRetrieveInteractiveWindows`、`flagReportViewIds`
-   - [x] 在荣耀上开启这个服务：设置 > 辅助功能 > 无障碍 > Andrent 手机操作。adb 安装的包没有遇到受限设置
+   - [x] 在荣耀上开启这个服务：设置 > 辅助功能 > 无障碍 > 机手包豆。adb 安装的包没有遇到受限设置
 2. **Pigeon 接口**
    - [x] `getStatus`、`openAccessibilitySettings`、`observe`、`perform`、`waitForIdle`、`listLaunchableApps`、`launchApp`、前台服务和悬浮窗控制（`screenshot` 放到第 10 项）
    - [x] 原生到 Dart 的事件：服务状态变化、停止请求、adb 调试脚本到达
@@ -168,7 +168,7 @@ Shizuku 通道、Anthropic 与 Gemini 原生协议、本地 embedding、语音�
 目标结构，随里程碑陆续建齐；`tools/`、`agent_run` 目前还没有，任务卡片在 `features/chat`。
 
 ```
-andrent/
+robobean/
 ├─ android/app/src/main/kotlin/<包名>/
 │  ├─ automation/   AgentAccessibilityService、UiTreeCollector、ActionExecutor、ScreenCapturer
 │  ├─ service/      AgentForegroundService、OverlayController

@@ -1,5 +1,5 @@
-import 'package:andrent/core/agent/screen_formatter.dart';
-import 'package:andrent/core/platform/automation_api.g.dart';
+import 'package:robobean/core/agent/screen_formatter.dart';
+import 'package:robobean/core/platform/automation_api.g.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 UiElement element(

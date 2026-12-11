@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent
+package io.github.qiuwenzheng.robobean
 
 import android.Manifest
 import android.content.Context
@@ -8,8 +8,8 @@ import android.os.Build
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
-import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
+import io.github.qiuwenzheng.robobean.bridge.AutomationBridge
+import io.github.qiuwenzheng.robobean.system.AccessibilityRestorer
 
 class MainActivity : FlutterActivity() {
     companion object {

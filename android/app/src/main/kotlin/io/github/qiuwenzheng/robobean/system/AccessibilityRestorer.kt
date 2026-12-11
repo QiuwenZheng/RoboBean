@@ -1,11 +1,11 @@
-package io.github.qiuwenzheng.andrent.system
+package io.github.qiuwenzheng.robobean.system
 
 import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.provider.Settings
-import io.github.qiuwenzheng.andrent.automation.AgentAccessibilityService
+import io.github.qiuwenzheng.robobean.automation.AgentAccessibilityService
 
 /**
  * 可选的无障碍自动恢复（设计文档第 12 节）。

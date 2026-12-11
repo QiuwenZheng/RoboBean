@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:andrent/core/llm/chat_types.dart';
-import 'package:andrent/core/llm/model_catalog.dart';
-import 'package:andrent/core/storage/database.dart';
+import 'package:robobean/core/llm/chat_types.dart';
+import 'package:robobean/core/llm/model_catalog.dart';
+import 'package:robobean/core/storage/database.dart';
 
 /// 每次请求返回一个由测试控制的流，记下发给模型的历史（不含系统提示词）。
 class StreamModel implements ChatModel {

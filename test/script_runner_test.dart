@@ -1,8 +1,8 @@
 import 'dart:async';
 
-import 'package:andrent/core/platform/automation.dart';
-import 'package:andrent/features/debug/script.dart';
-import 'package:andrent/features/debug/script_runner.dart';
+import 'package:robobean/core/platform/automation.dart';
+import 'package:robobean/features/debug/script.dart';
+import 'package:robobean/features/debug/script_runner.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

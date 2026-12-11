@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.automation
+package io.github.qiuwenzheng.robobean.automation
 
 import android.accessibilityservice.AccessibilityService
 import android.graphics.Bitmap
@@ -8,9 +8,9 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.Display
-import io.github.qiuwenzheng.andrent.bridge.FlutterError
-import io.github.qiuwenzheng.andrent.bridge.Screenshot
-import io.github.qiuwenzheng.andrent.bridge.UiElement
+import io.github.qiuwenzheng.robobean.bridge.FlutterError
+import io.github.qiuwenzheng.robobean.bridge.Screenshot
+import io.github.qiuwenzheng.robobean.bridge.UiElement
 import java.io.ByteArrayOutputStream
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException

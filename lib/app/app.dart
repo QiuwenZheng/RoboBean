@@ -12,14 +12,14 @@ import '../l10n/app_localizations.dart';
 import 'appearance.dart';
 import 'router.dart';
 
-class AndrentApp extends ConsumerStatefulWidget {
-  const AndrentApp({super.key});
+class RoboBeanApp extends ConsumerStatefulWidget {
+  const RoboBeanApp({super.key});
 
   @override
-  ConsumerState<AndrentApp> createState() => _AndrentAppState();
+  ConsumerState<RoboBeanApp> createState() => _RoboBeanAppState();
 }
 
-class _AndrentAppState extends ConsumerState<AndrentApp> {
+class _RoboBeanAppState extends ConsumerState<RoboBeanApp> {
   StreamSubscription<void>? _debugScripts;
 
   @override
@@ -50,7 +50,7 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
       return;
     }
     if (script == null || !mounted) return;
-    debugPrint('[andrent] 收到调试脚本');
+    debugPrint('[robobean] 收到调试脚本');
     ref.read(pendingScriptProvider.notifier).set(script);
     appRouter.go('/debug');
   }
@@ -58,7 +58,7 @@ class _AndrentAppState extends ConsumerState<AndrentApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'Andrent',
+      onGenerateTitle: (context) => AppLocalizations.of(context).appName,
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
       themeMode: ref.watch(themeModeProvider).value ?? ThemeMode.system,

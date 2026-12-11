@@ -220,7 +220,7 @@ const _defaultModelKey = 'defaultModelId';
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-    : super(executor ?? driftDatabase(name: 'andrent'));
+    : super(executor ?? driftDatabase(name: 'robobean'));
 
   /// 还没发布，旧数据库只有测试机上那一份，已经是第 4 版，所以不留升级代码。
   /// 改表结构时加一，写上让测试机升上去的那一步，升完再删（设计文档第 10 节）。

@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.bridge
+package io.github.qiuwenzheng.robobean.bridge
 
 import android.content.Context
 import io.flutter.embedding.engine.FlutterEngine
@@ -12,7 +12,7 @@ import kotlinx.coroutines.launch
  * 所以其他 App 在前台时，正在运行的任务也能继续（设计文档第 4 节）。
  */
 object AutomationBridge {
-    private const val ENGINE_ID = "andrent"
+    private const val ENGINE_ID = "robobean"
     private val scope = MainScope()
     private var events: AutomationEventsApi? = null
 

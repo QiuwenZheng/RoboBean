@@ -14,7 +14,7 @@ val keystoreProperties = Properties().apply {
 }
 
 android {
-    namespace = "io.github.qiuwenzheng.andrent"
+    namespace = "io.github.qiuwenzheng.robobean"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.qiuwenzheng.andrent"
+        applicationId = "io.github.qiuwenzheng.robobean"
         // AccessibilityService.takeScreenshot() 从 API 30 开始才有。
         minSdk = 30
         targetSdk = flutter.targetSdkVersion

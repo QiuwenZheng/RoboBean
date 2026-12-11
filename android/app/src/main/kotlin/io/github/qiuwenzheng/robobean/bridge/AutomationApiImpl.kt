@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.bridge
+package io.github.qiuwenzheng.robobean.bridge
 
 import android.Manifest
 import android.app.NotificationManager
@@ -8,13 +8,13 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
-import io.github.qiuwenzheng.andrent.MainActivity
-import io.github.qiuwenzheng.andrent.automation.AgentAccessibilityService
-import io.github.qiuwenzheng.andrent.service.AgentForegroundService
-import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
-import io.github.qiuwenzheng.andrent.system.AppLauncher
-import io.github.qiuwenzheng.andrent.system.Contacts
-import io.github.qiuwenzheng.andrent.system.SystemActions
+import io.github.qiuwenzheng.robobean.MainActivity
+import io.github.qiuwenzheng.robobean.automation.AgentAccessibilityService
+import io.github.qiuwenzheng.robobean.service.AgentForegroundService
+import io.github.qiuwenzheng.robobean.system.AccessibilityRestorer
+import io.github.qiuwenzheng.robobean.system.AppLauncher
+import io.github.qiuwenzheng.robobean.system.Contacts
+import io.github.qiuwenzheng.robobean.system.SystemActions
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext

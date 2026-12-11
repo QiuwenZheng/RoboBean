@@ -14,7 +14,7 @@ import 'run_recorder.dart';
 /// 主对话的系统提示词（设计文档 6.1）。里面不写当前时间：时间每分钟都变，会让服务商的
 /// 上下文缓存失效，而手机子 Agent 自己知道时间。
 const chatSystemPrompt = '''
-你是 Andrent，Android 手机上的 AI 助手。平时正常聊天、回答问题，用用户使用的语言回复。
+你是机手包豆，Android 手机上的 AI 助手。平时正常聊天、回答问题，用用户使用的语言回复。
 
 用户要你在手机上做事时（设闹钟、加日程、改设置、打开或操作某个应用、看看手机上的内容），调用 operate_phone。它会让另一个助手看着屏幕一步步操作。
 - 用户这条消息的原话会自动交给它，一次调用就会做完里面所有要操作手机的事，不要拆成几次。
@@ -28,7 +28,7 @@ const chatSystemPrompt = '''
 /// 主对话操作手机的工具，每轮回复用一个。
 ///
 /// 从第一次操作手机到整轮回复结束（[end]）一直占用手机：模型可能接着做下一步，
-/// 最后停在哪个界面也要等它看过结果才定，这期间 Andrent 在后台，进程不能被清理。
+/// 最后停在哪个界面也要等它看过结果才定，这期间机手包豆在后台，进程不能被清理。
 class OperatePhone {
   OperatePhone(this._ref, {required this._stop, required this._stopped});
 
@@ -124,7 +124,7 @@ class OperatePhone {
     if (_stopRequests != null) return null;
     if (_ref.read(phoneTaskProvider) != null) return '失败：调试页正在运行脚本，先停掉它';
     if (!(await _automation.host.getStatus()).connected) {
-      return '失败：无障碍服务没有开启，请用户到 Andrent 的设置 > 手机操作里开启';
+      return '失败：无障碍服务没有开启，请用户到机手包豆的设置 > 手机操作里开启';
     }
     _ref.read(phoneTaskProvider.notifier).set(_stop);
     _stopRequests = _automation.stopRequests.listen((_) {
@@ -142,7 +142,7 @@ class OperatePhone {
     if (stopRequests == null) return;
     final host = _automation.host;
     await stopRequests.cancel();
-    if (!_stay) await host.launchApp(andrentPackage);
+    if (!_stay) await host.launchApp(robobeanPackage);
     try {
       await host.hideOverlay();
     } on PlatformException {

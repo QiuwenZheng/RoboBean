@@ -39,7 +39,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
   final _logs = <String>[];
 
   /// 日志的副本，供 adb 读取，因为有些 ROM（如 MagicOS）会丢弃 error 级别以下的 App 日志：
-  /// `adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
+  /// `adb shell run-as io.github.qiuwenzheng.robobean cat app_flutter/debug.log`
   File? _logFile;
   late final Future<void> _logFileReady;
 
@@ -85,7 +85,7 @@ class _DebugPageState extends ConsumerState<DebugPage> {
   void _log(String message) {
     final lines = message.trimRight().split('\n');
     for (final line in lines) {
-      debugPrint('[andrent] $line');
+      debugPrint('[robobean] $line');
     }
     _logFile?.writeAsStringSync('${lines.join('\n')}\n', mode: FileMode.append);
     if (!mounted) return;

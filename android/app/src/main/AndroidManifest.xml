@@ -18,7 +18,7 @@
     <!-- 关闭自动备份：调试日志里有读屏内容，设计上只留本机；Keystore 里的密钥也恢复不到新设备，
          备份过去的 flutter_secure_storage 数据反而读不出来。 -->
     <application
-        android:label="Andrent"
+        android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false">
@@ -53,7 +53,6 @@
         <service
             android:name=".automation.AgentAccessibilityService"
             android:exported="false"
-            android:label="@string/accessibility_service_label"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

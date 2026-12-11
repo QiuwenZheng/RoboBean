@@ -1,8 +1,8 @@
-# Andrent 设计文档
+# 机手包豆（RoboBean）设计文档
 
 > 状态：草案 v0.2，已按 M1、M2 真机实测修订 ｜ 更新：2026-12-07 ｜ 配套：[工程计划](plan.md)
 
-Andrent 是一个 Android 端的 AI Agent 客户端。用户在聊天界面里用自然语言下达任务，由大模型规划，再通过系统能力和无障碍服务自动操作手机。同时支持联网搜索、MCP、Skills 和知识库。
+机手包豆是一个 Android 端的 AI Agent 客户端。用户在聊天界面里用自然语言下达任务，由大模型规划，再通过系统能力和无障碍服务自动操作手机。同时支持联网搜索、MCP、Skills 和知识库。
 
 文中标了"实测"的数字是在真机上测过的，其余（步数上限、图片尺寸等）是初始值。
 
@@ -65,11 +65,11 @@ Kotlin（Android 原生）
 
 ## 4. 进程与生命周期
 
-Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Activity，默认绑定在它上面的 FlutterEngine 也会被销毁，Dart 里的执行循环就断了。对策如下：
+Agent 去操作别的 App 时，机手包豆一定在后台。系统一旦回收 Activity，默认绑定在它上面的 FlutterEngine 也会被销毁，Dart 里的执行循环就断了。对策如下：
 
 1. **缓存引擎**：首次需要时（通常是 MainActivity 启动时）创建 FlutterEngine，放进 `FlutterEngineCache`。MainActivity 通过 `provideFlutterEngine` 使用这个缓存引擎，并让 `shouldDestroyEngineWithHost()` 返回 `false`。这样 Activity 被销毁也不影响正在运行的任务。
-2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"执行任务"（带停止按钮）。聊天里的任务要等主对话写完最后的回复，才决定停在哪个界面、收起悬浮窗、停止服务（6.1）：这期间 Andrent 还在后台，提前停掉服务，进程可能被冻结或清理。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
-3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。要用户确认或回答时，换成一块可以上下拖动的面板（9.2），默认露出聊天标题和输入框；点面板里的输入框才会拿走焦点，点面板外面就还给下面的 App，所以用户可以先在手机上处理，再点"继续"。真机实测（12-08）面板里能弹出键盘、输入中文。读取 UI 树时过滤掉 Andrent 自己的窗口；悬浮窗会被截进截图里（实测），所以截图时临时隐藏它。
+2. **前台服务**：任务开始时启动 `AgentForegroundService`，显示常驻通知"执行任务"（带停止按钮）。聊天里的任务要等主对话写完最后的回复，才决定停在哪个界面、收起悬浮窗、停止服务（6.1）：这期间机手包豆还在后台，提前停掉服务，进程可能被冻结或清理。任务总是从聊天界面发起，那时 App 在前台，不受"后台不能启动前台服务"的限制。任务结束时 App 多半在后台，所以停止不能再用 `startForegroundService`，而是用 `startService` 送一条停止命令（任务期间有前台服务在跑，App 算作前台，不受限制），服务里用 `stopSelf(startId)` 停止，紧接着开始的下一次任务不会被一起停掉。Android 14 起必须声明 `foregroundServiceType`，这里用 `specialUse`。
+3. **悬浮窗**：由无障碍服务用 `TYPE_ACCESSIBILITY_OVERLAY` 添加，不需要"悬浮窗权限"。上面显示当前步骤和一个停止按钮，并带 `FLAG_KEEP_SCREEN_ON`：任务执行期间屏幕不会自动熄灭（实测息屏后系统进入 Dozing，进程被冻结，任务就停了）。除停止按钮外，悬浮窗不接收触摸。要用户确认或回答时，换成一块可以上下拖动的面板（9.2），默认露出聊天标题和输入框；点面板里的输入框才会拿走焦点，点面板外面就还给下面的 App，所以用户可以先在手机上处理，再点"继续"。真机实测（12-08）面板里能弹出键盘、输入中文。读取 UI 树时过滤掉机手包豆自己的窗口；悬浮窗会被截进截图里（实测），所以截图时临时隐藏它。
 4. **停止**：悬浮窗、通知、App 内三处的停止按钮发出同一个停止请求，Dart 侧的 `PhoneAgent`（或调试脚本）收到后立即停下：正在等的模型回复和界面稳定不再等，还没发出的动作不再发。已经发出的单个手势会执行完，通常不到 1 秒。实测从按下停止到结束 73 ms。
 5. **MagicOS 保活**：首次使用的引导页里，提示用户把"应用启动管理"改为手动管理并允许后台活动，同时关闭电池优化。能检测的状态要检测（无障碍是否开启、是否忽略电池优化）；检测不了的给出跳转入口和图文说明。
 6. **进程被杀**：每一步执行前先写入数据库，执行完补上结果。下次打开数据库时，把未结束的任务标记为"已中断"，主对话的历史里写明"任务中断了，不知道做到了哪一步"。第一版不做自动续跑。
@@ -108,7 +108,7 @@ Agent 去操作别的 App 时，Andrent 一定在后台。系统一旦回收 Act
 
 ### 5.2 UI 树采集与序列化
 
-**采集**：开启 `flagRetrieveInteractiveWindows`，遍历 `getWindows()`。包含当前 App 窗口和系统弹窗（权限弹窗属于另一个包），排除 Andrent 自己的窗口。
+**采集**：开启 `flagRetrieveInteractiveWindows`，遍历 `getWindows()`。包含当前 App 窗口和系统弹窗（权限弹窗属于另一个包），排除机手包豆自己的窗口。
 
 **精简规则**（在 Kotlin 侧做，减少跨通道传输量）：
 
@@ -348,7 +348,7 @@ abstract interface class ChatModel {
   - 存原图、发原图，和截图一样不缩放、不压缩（5.3）。最初按长边 2048、质量 85 压成 JPEG，后来去掉了：DeepSeek 收到图后自己会等比缩到总像素约 1300×1300，客户端先缩是多缩一遍；只限制长边还会把长截图缩得太窄，`image_picker` 缩图时不做平滑，小字更糊。
   - 代价：之前发过的图每一轮都要随历史重新上传（接口是无状态的）。[DeepSeek 的限制](https://api-docs.deepseek.com/guides/vision/)（2026-12 查到）：只收 JPEG、PNG、GIF、WebP，不收 HEIC；请求体最大 48 MiB（base64 也算在内），单张最大 32 MiB；单边最大 8192 像素，一次带 15 张以上时是 4096。被拒收的图会留在历史里，这个会话之后每一轮都会报错，只能新开对话。
   - 发给模型时按文件头判断格式（截图是 PNG，照片是 JPEG），写进 data URL。中途换成不能看图的默认模型时，历史里的图片不发，换成"[n 张图片]"的文字说明，免得发出空消息。
-  - 拍照、选图时 Andrent 在后台，可能被系统杀掉（MagicOS 退到后台十几秒就会清理，见第 12 节）。打开聊天页时调用 `retrieveLostData()`，把刚才拍的、选的图找回来。
+  - 拍照、选图时机手包豆在后台，可能被系统杀掉（MagicOS 退到后台十几秒就会清理，见第 12 节）。打开聊天页时调用 `retrieveLostData()`，把刚才拍的、选的图找回来。
   - 消息里的图片点开全屏看，可以双指缩放。
 - Markdown 用 `gpt_markdown`：代码高亮、表格、LaTeX 都内置，打开了 `useDollarSignsForLatex`（模型常用 `$...$` 写公式）。它用的是从 Flutter 里拆出去的 `material_ui` 包，这个包的 `Theme` 和 `flutter/material` 的不是同一个类，读不到 App 的主题，会退回浅色默认主题。实测深色模式下公式成了黑字，所以 App 在 `MaterialApp.builder` 里给它一份同样配色的 `material_ui` 主题。
 
@@ -383,7 +383,7 @@ abstract interface class ChatModel {
 
 确认面板上，只有"目的"是模型说的，要执行的动作和输入框里的内容都取自实际的屏幕，用户可以核对。面板按钮是停止、不执行、执行。同意后重新读一次屏幕，和确认时有任何不同就不执行：等待期间可能换了聊天对象，按钮却还是那个"发送"。不同意时告诉模型不要换个方式做同样的事。用户点了执行的，步骤结果里会写明，回放时看得到。
 
-Agent 不改 Andrent 自己的权限，也不停止、不卸载它，用户要求也不行（写在提示词里）：它能做什么由用户决定，不能自己扩大。12-08 查联系人时缺通讯录权限，用户回答"你帮我打开呗"，它就进了系统设置里 Andrent 的应用信息页，那一页上就有"强行停止"和"卸载"。现在缺这个权限时，直接让它打开联系人应用查。
+Agent 不改机手包豆自己的权限，也不停止、不卸载它，用户要求也不行（写在提示词里）：它能做什么由用户决定，不能自己扩大。12-08 查联系人时缺通讯录权限，用户回答"你帮我打开呗"，它就进了系统设置里机手包豆的应用信息页，那一页上就有"强行停止"和"卸载"。现在缺这个权限时，直接让它打开联系人应用查。
 
 ### 9.3 提示注入
 
@@ -453,18 +453,18 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
 
 ## 12. MagicOS 适配要点
 
-- **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > Andrent"的菜单里允许受限设置。用 adb 安装的 debug 包没有遇到这个问题；从浏览器下载安装的情况还没验证。
-- **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化，并在任务管理器里把 Andrent 锁定。
+- **受限设置**：侧载安装后，无障碍开关可能是灰色的。需要到"设置 > 应用 > 机手包豆"的菜单里允许受限设置。用 adb 安装的 debug 包没有遇到这个问题；从浏览器下载安装的情况还没验证。
+- **后台管理**：把"应用启动管理"改为手动管理并允许后台活动，关闭电池优化，并在任务管理器里把机手包豆锁定。
 - **哪些情况会关掉无障碍**（实测）：
-  - 会关（系统处理强行停止时，会把这个包的服务从已开启列表里删掉）：强行停止（应用信息里的"强行停止"、`am force-stop`）、进程崩溃、在任务管理器里上滑清理、系统后台管理自动清理。后两种在 MagicOS 上其实也是强行停止，`adb shell dumpsys activity exit-info <包名>` 记录为 `USER REQUESTED / FORCE STOP`（来源 `iAwareF[SystemManagerSwipeUp]`、`iAwareF[SystemManager]`）；自动清理 10 天内发生了 4 次。没有锁定、没有放开后台时清理得很激进：M1 视觉实测期间，Andrent 退到后台 11 秒就被强行停止。批量跑调试脚本时改成每轮结束后把 Andrent 调回前台，这批测试里就没再被清理过。
+  - 会关（系统处理强行停止时，会把这个包的服务从已开启列表里删掉）：强行停止（应用信息里的"强行停止"、`am force-stop`）、进程崩溃、在任务管理器里上滑清理、系统后台管理自动清理。后两种在 MagicOS 上其实也是强行停止，`adb shell dumpsys activity exit-info <包名>` 记录为 `USER REQUESTED / FORCE STOP`（来源 `iAwareF[SystemManagerSwipeUp]`、`iAwareF[SystemManager]`）；自动清理 10 天内发生了 4 次。没有锁定、没有放开后台时清理得很激进：M1 视觉实测期间，机手包豆退到后台 11 秒就被强行停止。批量跑调试脚本时改成每轮结束后把机手包豆调回前台，这批测试里就没再被清理过。
   - 覆盖安装（应用更新）不一定。原生 Android 更新应用时只是先解绑、装完再绑定，不改已开启列表（`AccessibilityManagerService` 的 `onPackageUpdateFinished`）；11-26 实测也是这样，装完 8 秒列表还在，约 5 秒重连。但 11-30 安装前服务开着，`adb install -r` 后 1 分钟内没重连，列表被清空，也没有留下退出记录，原因还没查清。所以装完都打开一次 App，让自动恢复把服务写回去。
   - 所以原生层绝不能崩：服务回调不抛未捕获的异常，系统能力失败只返回 false，前台服务的启停顺序见第 4 节。
 - **应对**："设置 > 手机操作"（`phone_setup_page.dart`）先告知隐私，再逐项引导：无障碍、受限设置、后台管理、电池优化、通知、通讯录、自动恢复，查得到的显示是否已开启；服务没开启时，聊天界面顶部提示去这一页。
-- **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 打开时把被清理掉的服务写回已开启列表。只恢复被强行停止或崩溃带关的情况，用户在设置里主动关掉的不恢复，怎么区分见 `system/AccessibilityRestorer.kt` 开头的注释。实测两种情况都符合预期，授权在应用更新后仍然有效；覆盖安装后被清掉的服务，打开 App 约 2 秒就恢复了（11-30）。
+- **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.robobean android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 打开时把被清理掉的服务写回已开启列表。只恢复被强行停止或崩溃带关的情况，用户在设置里主动关掉的不恢复，怎么区分见 `system/AccessibilityRestorer.kt` 开头的注释。实测两种情况都符合预期，授权在应用更新后仍然有效；覆盖安装后被清掉的服务，打开 App 约 2 秒就恢复了（11-30）。
 - **日志**：全局日志级别是 E（`persist.log.tag=E`），App 的普通日志进不了 logcat。调试页把日志另写一份到 App 私有目录（见第 15 节）；也可以用 `adb shell setprop log.tag.flutter V` 临时放开 flutter 标签，手机重启后失效。
 - **系统包名**：设置 `com.android.settings`、桌面 `com.hihonor.android.launcher`、时钟 `com.hihonor.deskclock`、图库 `com.hihonor.photos`。
-- **后台应用启动不了没在运行的应用**（12-08，MagicOS 11）：任务中途 Andrent 在后台，`open_app` 去启动没在运行的应用，系统日志里是 `prevent start activity by iaware`，`startActivity` 返回 102（`START_ABORTED`），但不抛异常，应用也收不到任何提示。Android 自己的后台启动检查是放行的。日历、哔哩哔哩和第三方应用会被拦，计算器不会；Andrent 在前台时都不拦。处理：所有启动都先经过一个透明的中转页 `LaunchActivity`，让 Andrent 到前台再启动目标。
-- **选择框选完也会被拦**：系统的"使用以下方式打开"选完后，仍算 Andrent 从后台启动。所以有多个应用能处理、用户又没设默认时，直接用系统自带的那个（`SystemActions.start`），不再弹选择框。
+- **后台应用启动不了没在运行的应用**（12-08，MagicOS 11）：任务中途机手包豆在后台，`open_app` 去启动没在运行的应用，系统日志里是 `prevent start activity by iaware`，`startActivity` 返回 102（`START_ABORTED`），但不抛异常，应用也收不到任何提示。Android 自己的后台启动检查是放行的。日历、哔哩哔哩和第三方应用会被拦，计算器不会；机手包豆在前台时都不拦。处理：所有启动都先经过一个透明的中转页 `LaunchActivity`，让机手包豆到前台再启动目标。
+- **选择框选完也会被拦**：系统的"使用以下方式打开"选完后，仍算机手包豆从后台启动。所以有多个应用能处理、用户又没设默认时，直接用系统自带的那个（`SystemActions.start`），不再弹选择框。
 - **应用权限页读不到元素**（12-08）：系统的应用权限页（`com.android.permissioncontroller`）能截图，但 UI 树是空的，连包名都没有，等 5 秒、退出重进都一样，原因没查。
 - **包名可能不对**（12-08）："关于手机 > 状态信息"和里面的"网络"页，读到的包名是 `vendor.qti.imsdatachannel`，不是设置。
 - **打开应用会停在上次的页面**：`open_app` 把应用原样调到前台，比如设置还停在上次的搜索结果页。Agent 每次打开应用后都要先观察，不能假设在首页。
@@ -498,16 +498,16 @@ T1–T5 还要在"强制视觉模式"（每一步都附截图）下各跑一遍�
 debug 包可以用 adb 直接下发脚本，命令之间用 `;` 分隔：
 
 ```bash
-adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.DebugScriptEntry --es script 'open com.android.settings;observe;home'"
+adb shell "am start --activity-single-top -n io.github.qiuwenzheng.robobean/.DebugScriptEntry --es script 'open com.android.settings;observe;home'"
 ```
 
 - 必须带 `--activity-single-top`。不带的话，App 已经在运行时，新的 intent 不会交给 Activity。
-- 日志同时写进 App 私有目录，任何 ROM 上都能读：`adb shell run-as io.github.qiuwenzheng.andrent cat app_flutter/debug.log`
-- `screenshot` 命令把带编号的截图存进同一个目录，二进制文件要用 `exec-out` 取：`adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.png > shot.png`
+- 日志同时写进 App 私有目录，任何 ROM 上都能读：`adb shell run-as io.github.qiuwenzheng.robobean cat app_flutter/debug.log`
+- `screenshot` 命令把带编号的截图存进同一个目录，二进制文件要用 `exec-out` 取：`adb exec-out run-as io.github.qiuwenzheng.robobean cat app_flutter/screenshot-1.png > shot.png`
 - `ask <问题>` 只把截图和问题发给模型（不带 UI 树），用来单独测模型看图的能力，会花模型额度。
 - `vision on|off|auto` 决定之后的 `agent` 怎么附截图（见 5.2），例如 `vision on;agent 打开深色模式`。
 - 批量评估：`repeat 5` 把后面的命令重复 5 遍，脚本结束时按任务汇总结果、平均步数、用时和 tokens。调试页的"填入 T1–T5"给出第 13 节任务集的脚本，前面加 `vision on` 就是强制视觉模式。结果是模型自己报的，做没做对还要看日志或手机。
-- 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动 Andrent 操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
+- 入口 `DebugScriptEntry` 只在 debug 包的清单里，并且要求 `DUMP` 权限：adb 的 shell 身份有，普通 App 拿不到，所以手机上的其他 App 没法借它驱动机手包豆操作手机。直接发给 `.MainActivity` 的脚本会被忽略。
 - 系统重建 Activity 时（从最近任务重新打开、进程被回收后恢复）拿到的还是当初的启动 intent，这时脚本会被忽略，不会重跑。
 - `agent <任务>` 命令让模型执行一个任务，可以连续写多条，例如 `agent 打开深色模式;agent 关闭深色模式`。`agent` 和 `ask` 用设置里的默认模型（调试页顶部显示是哪个），API Key 存在手机的加密存储里。默认模型没有标记"能看图"时，`agent` 不附截图，`ask` 照样发图：它本来就是用来测模型能不能看图的。
 - 下发前先确认手机已解锁（`adb shell dumpsys window | grep isKeyguardShowing`），锁屏时 Agent 会直接停下。
@@ -527,7 +527,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Debu
 - **越权**：关闭深色模式时顺手关掉了"自动切换"开关；打开日历时替用户点了服务条款的"同意"。处理：系统提示词加上"只做任务要求的事，不改任务没提到的设置"和"协议、条款、权限请求一律交给用户"。M3 的风险分级还要在执行层拦截，不能只靠提示词。
 - **兜圈子**：在日程列表和详情之间来回点 5 遍（11 步、49 秒）。处理：6.3 新增"同一界面同一操作"的检测。
 - **时间**：`00:41` 被读成中午 12:41。处理：当前时间带上时段，例如"00:41（凌晨）"。
-- **操作了 Andrent 自己**：任务从调试页开始时，模型在调试页上按了返回。处理：观察到的是 Andrent 自己的界面时，在提示里标注"不要在这里操作"。
+- **操作了机手包豆自己**：任务从调试页开始时，模型在调试页上按了返回。处理：观察到的是机手包豆自己的界面时，在提示里标注"不要在这里操作"。
 - **锁屏**：手机锁屏时，模型把锁屏当成"系统遮罩"反复按返回，还尝试上滑解锁。处理：原生层读取锁屏状态，Agent 发现锁屏就停下（实测 0 步、455 ms 结束）。
 - **重复执行**：同一任务连续执行时，模型看到闹钟或日程已经存在，会判断"无需重复创建"直接结束。对用户来说是合理的，但做批量评估时，每次运行前要恢复初始状态。
 - **系统选择器**：`set_alarm` 和 `create_calendar_event` 在荣耀上会先弹出"选择用哪个应用打开"，模型能自己点"时钟"或"日历"。以后可以给 Intent 指定默认应用，省掉这一步。
@@ -602,7 +602,7 @@ adb shell "am start --activity-single-top -n io.github.qiuwenzheng.andrent/.Debu
 - **提醒把它推向了别人**：第 22 步后终于触发提醒"换一种做法，或者直接 finish"，它选了换做法，第 23 步点进了另一个好友。
 - **被盖住的元素也读了出来**：聊天页盖在好友列表上面，列表的元素照样在 UI 树和截图的框里（`isVisibleToUser` 不管有没有被同一窗口里的其他控件盖住）。框叠在一起，挡住了聊天页顶部的火花图标；点到这种元素，还可能点中看不见的列表行，或者盖在上面的别的按钮。
 - **钱包页面发给了模型**：中途用户刷卡，荣耀钱包弹到前台，带余额的界面文字和截图都发给了模型。已在原生层拦住（9.4）。
-- 小问题：`open_app` 返回时多闪还没到前台，读到的仍是 Andrent 自己的界面，多走了一步。
+- 小问题：`open_app` 返回时多闪还没到前台，读到的仍是机手包豆自己的界面，多走了一步。
 
 12-08 按这些原因改了代码：发送前确认（9.2）、敏感 App 不读屏（9.4）、不读被盖住的元素（5.2）、兜圈子检测和提醒的内容（6.3）、`open_app` 多等一会儿（5.4）；提示词里写明做过的不重做、要等别人的部分不等、拿不准要不要发就问用户。当天在真机上验证了发送前确认、钱包不读屏；在多闪的聊天页读屏，59 个元素都属于聊天页，下面的好友列表不再出现，截图上的框也不再和列表叠在一起。续火花任务没有重跑。
 

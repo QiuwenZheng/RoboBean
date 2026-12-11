@@ -1,4 +1,4 @@
-import 'package:andrent/features/debug/script.dart';
+import 'package:robobean/features/debug/script.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

@@ -1,13 +1,13 @@
-package io.github.qiuwenzheng.andrent.automation
+package io.github.qiuwenzheng.robobean.automation
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
-import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
-import io.github.qiuwenzheng.andrent.service.OverlayController
-import io.github.qiuwenzheng.andrent.system.AccessibilityRestorer
+import io.github.qiuwenzheng.robobean.bridge.AutomationBridge
+import io.github.qiuwenzheng.robobean.service.OverlayController
+import io.github.qiuwenzheng.robobean.system.AccessibilityRestorer
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay

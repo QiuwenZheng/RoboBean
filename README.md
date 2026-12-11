@@ -1,4 +1,4 @@
-# Andrent
+# 机手包豆（RoboBean）
 
 在聊天界面里用一句话指挥 AI 自动操作 Android 手机。计划支持联网搜索、MCP、Skills 和知识库。
 

@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:andrent/core/agent/phone_agent.dart' show andrentPackage;
-import 'package:andrent/core/llm/chat_types.dart';
-import 'package:andrent/core/llm/model_catalog.dart';
-import 'package:andrent/core/platform/automation.dart';
-import 'package:andrent/core/storage/database.dart';
-import 'package:andrent/core/storage/image_store.dart';
-import 'package:andrent/features/chat/chat_controller.dart';
+import 'package:robobean/core/agent/phone_agent.dart' show robobeanPackage;
+import 'package:robobean/core/llm/chat_types.dart';
+import 'package:robobean/core/llm/model_catalog.dart';
+import 'package:robobean/core/platform/automation.dart';
+import 'package:robobean/core/storage/database.dart';
+import 'package:robobean/core/storage/image_store.dart';
+import 'package:robobean/features/chat/chat_controller.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -32,7 +32,7 @@ void main() {
 
   Future<XFile> photo() async => XFile(
     (File(
-      '${(await Directory.systemTemp.createTemp('andrent')).path}/photo.jpg',
+      '${(await Directory.systemTemp.createTemp('robobean')).path}/photo.jpg',
     )..writeAsBytesSync([0xFF, 0xD8, 0xFF, 1])).path,
   );
 
@@ -64,7 +64,7 @@ void main() {
     addTearDown(database.close);
     await addDefaultModel(database);
     model = StreamModel();
-    images = ImageStore(await Directory.systemTemp.createTemp('andrent'));
+    images = ImageStore(await Directory.systemTemp.createTemp('robobean'));
     catalog = FakeCatalog(database, model);
     host = FakeHost();
     automation = Automation(host: host);
@@ -269,7 +269,7 @@ void main() {
       'assistant',
     ]);
     await Future<void>.delayed(Duration.zero);
-    expect(host.launched, [andrentPackage]);
+    expect(host.launched, [robobeanPackage]);
     expect(
       host.calls,
       containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
@@ -342,7 +342,7 @@ void main() {
     automation.onStopRequested();
     expect((await settled()).last.status, MessageStatus.stopped);
     await Future<void>.delayed(Duration.zero);
-    expect(host.launched, [andrentPackage]);
+    expect(host.launched, [robobeanPackage]);
   });
 
   test('任务执行中在悬浮条上点停止：停掉任务，不再请求模型；下一轮历史仍然完整', () async {
@@ -367,7 +367,7 @@ void main() {
     );
     expect(model.requests, hasLength(1));
     await Future<void>.delayed(Duration.zero);
-    expect(host.launched, [andrentPackage]);
+    expect(host.launched, [robobeanPackage]);
 
     await send('算了');
     expect(model.requests.last.map(describe), [

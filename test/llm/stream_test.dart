@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:andrent/core/llm/chat_types.dart';
-import 'package:andrent/core/llm/openai_compatible_client.dart';
+import 'package:robobean/core/llm/chat_types.dart';
+import 'package:robobean/core/llm/openai_compatible_client.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 

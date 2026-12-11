@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.automation
+package io.github.qiuwenzheng.robobean.automation
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
@@ -6,10 +6,10 @@ import android.graphics.Rect
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import io.github.qiuwenzheng.andrent.bridge.Observation
-import io.github.qiuwenzheng.andrent.bridge.UiElement
-import io.github.qiuwenzheng.andrent.bridge.WindowSummary
-import io.github.qiuwenzheng.andrent.system.SensitiveApps
+import io.github.qiuwenzheng.robobean.bridge.Observation
+import io.github.qiuwenzheng.robobean.bridge.UiElement
+import io.github.qiuwenzheng.robobean.bridge.WindowSummary
+import io.github.qiuwenzheng.robobean.system.SensitiveApps
 
 private const val MAX_TEXT = 80
 private const val MAX_ABSORBED_PARTS = 6

@@ -8,17 +8,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as mui;
 
-import 'package:andrent/app/app.dart';
-import 'package:andrent/app/router.dart';
-import 'package:andrent/core/llm/chat_types.dart';
-import 'package:andrent/core/llm/model_catalog.dart';
-import 'package:andrent/core/platform/automation.dart';
-import 'package:andrent/core/storage/database.dart';
-import 'package:andrent/core/storage/image_store.dart';
-import 'package:andrent/features/chat/chat_page.dart';
-import 'package:andrent/features/chat/task_card.dart';
-import 'package:andrent/features/debug/debug_page.dart';
-import 'package:andrent/features/settings/settings_page.dart';
+import 'package:robobean/app/app.dart';
+import 'package:robobean/app/router.dart';
+import 'package:robobean/core/llm/chat_types.dart';
+import 'package:robobean/core/llm/model_catalog.dart';
+import 'package:robobean/core/platform/automation.dart';
+import 'package:robobean/core/storage/database.dart';
+import 'package:robobean/core/storage/image_store.dart';
+import 'package:robobean/features/chat/chat_page.dart';
+import 'package:robobean/features/chat/task_card.dart';
+import 'package:robobean/features/debug/debug_page.dart';
+import 'package:robobean/features/settings/settings_page.dart';
 
 import 'support/fake_chat.dart';
 import 'support/fake_host.dart';
@@ -37,7 +37,7 @@ Future<void> pumpApp(
   // 组件测试里没有 path_provider，换成内存数据库和临时的图片目录。
   database ??= AppDatabase(NativeDatabase.memory());
   addTearDown(database.close);
-  final images = ImageStore(Directory.systemTemp.createTempSync('andrent'));
+  final images = ImageStore(Directory.systemTemp.createTempSync('robobean'));
   // appRouter 是全局的，上一个测试停在哪页，下一个测试就从哪页开始。
   appRouter.go('/');
   await tester.pumpWidget(
@@ -52,7 +52,7 @@ Future<void> pumpApp(
         if (model != null)
           modelCatalogProvider.overrideWithValue(FakeCatalog(database, model)),
       ],
-      child: const AndrentApp(),
+      child: const RoboBeanApp(),
     ),
   );
 }
@@ -68,7 +68,7 @@ void main() {
   testWidgets('opens the debug page from the home app bar', (tester) async {
     await pumpApp(tester);
 
-    expect(find.text('Andrent'), findsOneWidget);
+    expect(find.text('机手包豆'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.bug_report_outlined));
     await tester.pumpAndSettle();
@@ -337,7 +337,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(inDrawer('周末计划'), findsNothing);
     expect(inDrawer('学 Flutter'), findsOneWidget);
-    expect(inAppBar('Andrent'), findsOneWidget);
+    expect(inAppBar('机手包豆'), findsOneWidget);
     await unmountApp(tester);
   });
 

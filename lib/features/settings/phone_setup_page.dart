@@ -6,7 +6,7 @@ import '../../core/platform/automation.dart';
 import '../../l10n/app_localizations.dart';
 
 const _grantCommand =
-    'adb shell pm grant io.github.qiuwenzheng.andrent android.permission.WRITE_SECURE_SETTINGS';
+    'adb shell pm grant io.github.qiuwenzheng.robobean android.permission.WRITE_SECURE_SETTINGS';
 
 /// 手机操作的开启引导（设计文档 9.4、第 12 节）：先告知隐私，再逐项开启。
 class PhoneSetupPage extends ConsumerWidget {

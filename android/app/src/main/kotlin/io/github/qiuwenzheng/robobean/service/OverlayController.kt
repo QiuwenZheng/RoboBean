@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.service
+package io.github.qiuwenzheng.robobean.service
 
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
@@ -18,8 +18,8 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
-import io.github.qiuwenzheng.andrent.R
-import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
+import io.github.qiuwenzheng.robobean.R
+import io.github.qiuwenzheng.robobean.bridge.AutomationBridge
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlinx.coroutines.suspendCancellableCoroutine

@@ -1,10 +1,10 @@
-package io.github.qiuwenzheng.andrent.system
+package io.github.qiuwenzheng.robobean.system
 
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import io.github.qiuwenzheng.andrent.bridge.AppInfo
+import io.github.qiuwenzheng.robobean.bridge.AppInfo
 
 object AppLauncher {
     fun list(context: Context): List<AppInfo> {

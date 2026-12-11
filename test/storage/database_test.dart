@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:andrent/core/storage/database.dart';
+import 'package:robobean/core/storage/database.dart';
 import 'package:drift/drift.dart' show Value, driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,7 +137,7 @@ void main() {
     // setUp 里的内存数据库还开着，这里再开两个是有意的。
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     final file = File(
-      '${(await Directory.systemTemp.createTemp('andrent')).path}/db.sqlite',
+      '${(await Directory.systemTemp.createTemp('robobean')).path}/db.sqlite',
     );
     final before = AppDatabase(NativeDatabase(file));
     final conversation = await before.createConversation('t');

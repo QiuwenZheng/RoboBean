@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.service
+package io.github.qiuwenzheng.robobean.service
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -11,17 +11,17 @@ import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
-import io.github.qiuwenzheng.andrent.MainActivity
-import io.github.qiuwenzheng.andrent.R
-import io.github.qiuwenzheng.andrent.bridge.AutomationBridge
+import io.github.qiuwenzheng.robobean.MainActivity
+import io.github.qiuwenzheng.robobean.R
+import io.github.qiuwenzheng.robobean.bridge.AutomationBridge
 
 /** 任务运行期间让进程保持前台状态，并在通知里提供停止按钮。 */
 class AgentForegroundService : Service() {
     companion object {
         private const val CHANNEL_ID = "agent_run"
         private const val NOTIFICATION_ID = 1
-        private const val ACTION_STOP_RUN = "io.github.qiuwenzheng.andrent.action.STOP_RUN"
-        private const val ACTION_SHUTDOWN = "io.github.qiuwenzheng.andrent.action.SHUTDOWN"
+        private const val ACTION_STOP_RUN = "io.github.qiuwenzheng.robobean.action.STOP_RUN"
+        private const val ACTION_SHUTDOWN = "io.github.qiuwenzheng.robobean.action.SHUTDOWN"
         private const val EXTRA_TITLE = "title"
 
         @Volatile

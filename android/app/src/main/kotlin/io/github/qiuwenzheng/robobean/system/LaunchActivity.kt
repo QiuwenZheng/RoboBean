@@ -1,4 +1,4 @@
-package io.github.qiuwenzheng.andrent.system
+package io.github.qiuwenzheng.robobean.system
 
 import android.app.Activity
 import android.content.ActivityNotFoundException

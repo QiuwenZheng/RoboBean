@@ -215,7 +215,7 @@ class ScriptRunner {
   }
 
   /// 截图存进 App 私有目录，用 adb 取出来看：
-  /// `adb exec-out run-as io.github.qiuwenzheng.andrent cat app_flutter/screenshot-1.png > shot.png`
+  /// `adb exec-out run-as io.github.qiuwenzheng.robobean cat app_flutter/screenshot-1.png > shot.png`
   Future<Screenshot?> _screenshot() async {
     // 先等界面稳定再读屏：原生层按最近一次观察画框，那次观察可能早已过时（比如上一轮脚本最后停在桌面），
     // 而 adb 刚把 App 调到前台时开屏动画还没放完（实测）。

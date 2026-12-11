@@ -28,7 +28,7 @@ String formatObservation(Observation observation) {
   final sensitiveApp = observation.sensitiveApp;
   if (sensitiveApp != null) {
     out.writeln(
-      '（屏幕上是「$sensitiveApp」。支付、银行、密码类应用 Andrent 不读屏，也不能操作。'
+      '（屏幕上是「$sensitiveApp」。支付、银行、密码类应用机手包豆不读屏，也不能操作。'
       '任务只是打开它就 finish；它是中途弹出来的，或者要在里面操作，就用 ask_user 等用户处理完，不要切走）',
     );
     return out.toString();

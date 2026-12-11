@@ -143,7 +143,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     return Scaffold(
       drawer: const ConversationDrawer(),
       appBar: AppBar(
-        title: Text(title ?? 'Andrent'),
+        title: Text(title ?? l.appName),
         actions: [
           IconButton(
             tooltip: l.newChat,

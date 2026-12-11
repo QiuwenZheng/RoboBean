@@ -10,6 +10,9 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
+  String get appName => '机手包豆';
+
+  @override
   String get settings => '设置';
 
   @override
@@ -175,13 +178,13 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get phonePrivacy =>
-      '执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\nAndrent 按应用名称识别支付、银行、密码类应用，不读取也不操作它们；名称里看不出来的可能漏掉。发送、删除这类操作会先问你，付款由你自己来。';
+      '执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\n机手包豆按应用名称识别支付、银行、密码类应用，不读取也不操作它们；名称里看不出来的可能漏掉。发送、删除这类操作会先问你，付款由你自己来。';
 
   @override
   String get accessibilityService => '无障碍服务';
 
   @override
-  String get accessibilityServiceHint => '必须开启。在列表里找到「Andrent 手机操作」并打开';
+  String get accessibilityServiceHint => '必须开启。在列表里找到「机手包豆」并打开';
 
   @override
   String get restrictedSettings => '开关是灰色的？';
@@ -194,7 +197,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backgroundActivityHint =>
-      '系统清理后台时会关掉无障碍服务。荣耀手机：在「应用启动管理」里改成手动管理并允许后台活动，再到最近任务里锁定 Andrent';
+      '系统清理后台时会关掉无障碍服务。荣耀手机：在「应用启动管理」里改成手动管理并允许后台活动，再到最近任务里锁定机手包豆';
 
   @override
   String get batteryOptimization => '忽略电池优化';

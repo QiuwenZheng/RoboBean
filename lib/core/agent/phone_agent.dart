@@ -150,10 +150,7 @@ class PhoneAgent {
         if (_cancelled) return end(AgentOutcome.cancelled, '用户停止了任务');
         // 由代码强制停下，不交给模型判断：M1 实测模型会把锁屏当成"系统遮罩"，还会尝试上滑解锁。
         if (_observation!.locked) {
-          return end(
-            AgentOutcome.needsUser,
-            '手机锁屏了。请先解锁再重新运行任务，Andrent 不会替你解锁。',
-          );
+          return end(AgentOutcome.needsUser, '手机锁屏了。请先解锁再重新运行任务，机手包豆不会替你解锁。');
         }
         if (steps >= maxSteps) {
           return end(AgentOutcome.stepLimit, '达到 $maxSteps 步上限');
@@ -361,7 +358,7 @@ class PhoneAgent {
     if (_confirmed) result = '用户点了执行，$result';
 
     await _settleAndObserve();
-    // 页面打开要一会儿，这时读到的还是原来的界面、Andrent 自己，或者什么都没有。
+    // 页面打开要一会儿，这时读到的还是原来的界面、机手包豆自己，或者什么都没有。
     final opening =
         const {
           'open_settings',
@@ -396,7 +393,7 @@ class PhoneAgent {
 
   bool get _launching =>
       !_cancelled &&
-      (_observation!.packageName == andrentPackage ||
+      (_observation!.packageName == robobeanPackage ||
           _observation!.packageName.isEmpty);
 
   /// 发现在原地打转就先提醒模型，还不改就问用户。
@@ -420,7 +417,7 @@ class PhoneAgent {
 
     if (_repeats >= 3 || visits >= 5) {
       final answer = await _prompt(
-        'Andrent 好像在原地打转，一直在做：$action\n可以告诉它接下来怎么做，也可以停止任务。',
+        '机手包豆好像在原地打转，一直在做：$action\n可以告诉它接下来怎么做，也可以停止任务。',
         question: true,
       );
       _feedback = '你一直在原地打转，用户${answer == '' ? '点了继续' : '说：$answer'}';
@@ -467,7 +464,7 @@ class PhoneAgent {
       purpose: purpose,
     );
     if (risk == Risk.payment) {
-      return '失败：「$label」涉及付款，Andrent 不点。需要的话用 ask_user 交给用户';
+      return '失败：「$label」涉及付款，机手包豆不点。需要的话用 ask_user 交给用户';
     }
     if (risk == Risk.none && args['needs_confirm'] != true) return null;
 
@@ -676,8 +673,8 @@ class PhoneAgent {
     final feedback = _feedback;
     if (feedback != null) prompt.writeln('注意：$feedback');
     prompt.writeln('当前屏幕（观察 #${_observation!.observationId}）：');
-    if (_observation!.packageName == andrentPackage) {
-      prompt.writeln('（这是 Andrent 自己的界面，不要在这里操作）');
+    if (_observation!.packageName == robobeanPackage) {
+      prompt.writeln('（这是机手包豆自己的界面，不要在这里操作）');
     }
     if (_attached != null) {
       prompt.writeln('（附图是这一屏的截图，可交互元素画了框，框上的编号和下面一致）');
@@ -766,8 +763,8 @@ class PhoneAgent {
 
 void _noLog(String message) {}
 
-/// Andrent 自己的包名：Agent 不应该操作它自己的界面。
-const andrentPackage = 'io.github.qiuwenzheng.andrent';
+/// 机手包豆自己的包名：Agent 不应该操作它自己的界面。
+const robobeanPackage = 'io.github.qiuwenzheng.robobean';
 
 const _methodLabels = {'node': '控件动作', 'gesture': '手势', 'global': '系统按键'};
 

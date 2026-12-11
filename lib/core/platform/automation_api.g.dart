@@ -924,7 +924,7 @@ class AutomationHostApi {
 
   Future<ServiceStatus> getStatus() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.getStatus$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.getStatus$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -943,7 +943,7 @@ class AutomationHostApi {
 
   Future<void> openAccessibilitySettings() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.openAccessibilitySettings$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.openAccessibilitySettings$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -962,7 +962,7 @@ class AutomationHostApi {
   /// 打开本 App 的系统应用信息页，可以在那里允许受限设置。
   Future<void> openAppDetailsSettings() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.openAppDetailsSettings$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.openAppDetailsSettings$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -980,7 +980,7 @@ class AutomationHostApi {
 
   Future<void> requestIgnoreBatteryOptimizations() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.requestIgnoreBatteryOptimizations$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.requestIgnoreBatteryOptimizations$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -998,7 +998,7 @@ class AutomationHostApi {
 
   Future<Observation> observe() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.observe$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.observe$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1017,7 +1017,7 @@ class AutomationHostApi {
 
   Future<ActionResult> perform(ActionRequest request) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.perform$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.perform$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1040,7 +1040,7 @@ class AutomationHostApi {
   /// 如果先超过了 [timeoutMs]，返回 false。
   Future<bool> waitForIdle(int quietMs, int timeoutMs) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.waitForIdle$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.waitForIdle$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1063,7 +1063,7 @@ class AutomationHostApi {
   /// 为 false 时是干净的画面（给用户看）。
   Future<Screenshot> screenshot(bool marks) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.screenshot$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.screenshot$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1084,7 +1084,7 @@ class AutomationHostApi {
 
   Future<List<AppInfo>> listLaunchableApps() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.listLaunchableApps$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.listLaunchableApps$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1103,7 +1103,7 @@ class AutomationHostApi {
 
   Future<bool> launchApp(String packageName) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.launchApp$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.launchApp$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1124,7 +1124,7 @@ class AutomationHostApi {
 
   Future<void> startForegroundRun(String title) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.startForegroundRun$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.startForegroundRun$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1144,7 +1144,7 @@ class AutomationHostApi {
 
   Future<void> stopForegroundRun() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.stopForegroundRun$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.stopForegroundRun$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1163,7 +1163,7 @@ class AutomationHostApi {
   /// 显示悬浮状态条；已经显示时只更新文字。
   Future<void> showOverlay(String text) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.showOverlay$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.showOverlay$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1183,7 +1183,7 @@ class AutomationHostApi {
 
   Future<void> hideOverlay() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.hideOverlay$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.hideOverlay$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1204,7 +1204,7 @@ class AutomationHostApi {
   /// 为 true 时是提问：用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
   Future<String?> prompt(String text, bool question) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.prompt$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.prompt$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1227,7 +1227,7 @@ class AutomationHostApi {
   /// 没有时返回 null。
   Future<String?> takePendingDebugScript() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.takePendingDebugScript$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.takePendingDebugScript$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1247,7 +1247,7 @@ class AutomationHostApi {
   /// 用系统闹钟 Intent 设一个闹钟，不经过界面操作。没有应用能处理时返回 false。
   Future<bool> setAlarm(int hour, int minute, String? label) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.setAlarm$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.setAlarm$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1269,7 +1269,7 @@ class AutomationHostApi {
   /// 打开一个系统设置页，[page] 的取值见设计文档 5.6。不认识或打不开时返回 false。
   Future<bool> openSettings(String page) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.openSettings$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.openSettings$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1297,7 +1297,7 @@ class AutomationHostApi {
     String? description,
   ) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.insertCalendarEvent$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.insertCalendarEvent$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1319,7 +1319,7 @@ class AutomationHostApi {
   /// 打开短信的编辑页面并预填内容；发送还要在界面上点。打不开时返回 false。
   Future<bool> composeSms(String number, String text) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.composeSms$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.composeSms$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1341,7 +1341,7 @@ class AutomationHostApi {
   /// 名字里包含 [name] 的联系人，每项是"姓名 号码"。没有通讯录权限时返回 null。
   Future<List<String>?> searchContacts(String name) async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.searchContacts$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.searchContacts$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1362,7 +1362,7 @@ class AutomationHostApi {
 
   Future<void> requestContactsPermission() async {
     final pigeonVar_channelName =
-        'dev.flutter.pigeon.andrent.AutomationHostApi.requestContactsPermission$pigeonVar_messageChannelSuffix';
+        'dev.flutter.pigeon.robobean.AutomationHostApi.requestContactsPermission$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
       pigeonVar_channelName,
       pigeonChannelCodec,
@@ -1399,7 +1399,7 @@ abstract class AutomationEventsApi {
         : '';
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-        'dev.flutter.pigeon.andrent.AutomationEventsApi.onServiceStateChanged$messageChannelSuffix',
+        'dev.flutter.pigeon.robobean.AutomationEventsApi.onServiceStateChanged$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
@@ -1424,7 +1424,7 @@ abstract class AutomationEventsApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-        'dev.flutter.pigeon.andrent.AutomationEventsApi.onStopRequested$messageChannelSuffix',
+        'dev.flutter.pigeon.robobean.AutomationEventsApi.onStopRequested$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );
@@ -1447,7 +1447,7 @@ abstract class AutomationEventsApi {
     }
     {
       final pigeonVar_channel = BasicMessageChannel<Object?>(
-        'dev.flutter.pigeon.andrent.AutomationEventsApi.onDebugScriptReady$messageChannelSuffix',
+        'dev.flutter.pigeon.robobean.AutomationEventsApi.onDebugScriptReady$messageChannelSuffix',
         pigeonChannelCodec,
         binaryMessenger: binaryMessenger,
       );

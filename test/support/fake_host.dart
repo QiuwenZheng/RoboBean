@@ -1,7 +1,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:andrent/core/platform/automation.dart';
+import 'package:robobean/core/platform/automation.dart';
 
 /// 不连手机的假原生层：默认一切成功，个别方法可以替换行为，并记录调用了哪些方法。
 class FakeHost extends AutomationHostApi {

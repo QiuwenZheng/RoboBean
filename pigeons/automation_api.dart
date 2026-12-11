@@ -4,11 +4,11 @@ import 'package:pigeon/pigeon.dart';
 @ConfigurePigeon(
   PigeonOptions(
     dartOut: 'lib/core/platform/automation_api.g.dart',
-    kotlinOut: 'android/app/src/main/kotlin/io/github/qiuwenzheng/andrent/bridge/AutomationApi.g.kt',
+    kotlinOut: 'android/app/src/main/kotlin/io/github/qiuwenzheng/robobean/bridge/AutomationApi.g.kt',
     kotlinOptions: KotlinOptions(
-      package: 'io.github.qiuwenzheng.andrent.bridge',
+      package: 'io.github.qiuwenzheng.robobean.bridge',
     ),
-    dartPackageName: 'andrent',
+    dartPackageName: 'robobean',
   ),
 )
 class ServiceStatus {
