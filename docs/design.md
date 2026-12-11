@@ -663,7 +663,7 @@ T3、T4 没到 80%，没有通过。原因和处理：
 - **什么时候查**：打开 App 时自动查，每天最多一次，有新版本就在聊天页顶部提示；回答或手机任务进行中不提示，因为安装会关掉 App。也可以在设置里手动检查。
 - **下载和安装**：用户点了才下载，存到缓存目录，再点"安装"，通过 [PackageInstaller](https://developer.android.com/reference/android/content/pm/PackageInstaller) 交给系统。Android 12 起，App 更新自己时可以用 [setRequireUserAction](https://developer.android.com/reference/android/content/pm/PackageInstaller.SessionParams#setRequireUserAction(int)) 申请不弹确认，需要 `REQUEST_INSTALL_PACKAGES` 和 `UPDATE_PACKAGES_WITHOUT_USER_ACTION` 两个权限。第一次更新时，系统会让用户允许"安装未知应用"并确认一次；之后的更新一般点一下就装好，App 自动重新打开。系统仍要求确认时（Android 11 每次都会），照常弹出它的安装界面。
 - **安全**：Android 只允许签名相同的安装包覆盖安装，所以即使下载源被人换了文件，也装不上。反过来，签名密钥丢了就再也发不了更新，必须备份。
-- 安装包只发 arm64 的（约 28 MB），minSdk 30 的手机基本都是 arm64。
+- 安装包只发 arm64 的（约 28 MB），minSdk 30 的手机基本都是 arm64。依赖的库会带进来其他架构的 `libdartjni.so`，0.1.0 里留着它们，系统以为支持 32 位和 x86：能装上，一打开就因为找不到 `libflutter.so` 崩溃（12-11 在 x86_64 模拟器上发现）。之后的正式包在 `build.gradle.kts` 里去掉了它们：能转译 arm64 的设备（例如这个模拟器）正常运行，其他的系统直接提示不兼容。
 - debug 包和正式包签名不同，不能互相覆盖安装。开发用的手机装的是 debug 包，收到更新提示也装不上。
 
 12-11 在模拟器（Android 17，正式签名的 release 包，更新地址临时换成本机服务器）上走通：第一个源连不上时换到另一个、下载进度、允许未知应用、取消后不用重新下载就能再装、0.1.0 升到 0.2.0、当天不重复提示。装了 Google 服务的手机上，Play 保护机制会建议先上传扫描，可以在"更多详情"里选不扫描直接安装。
@@ -674,6 +674,8 @@ T3、T4 没到 80%，没有通过。原因和处理：
 
 - 第一次要允许"安装未知应用"。在安装界面确认后，荣耀还会弹一个安全提示面板（`SafeModeBottomSheetActivity`）和一次身份验证（`UnifiedAuthenticationDialogActivity`），都要用户自己处理。
 - 无障碍服务没有被关掉：安装时旧进程被结束（退出原因 `PACKAGE UPDATED`），系统随即用新版本重新连上服务，不用重新开启就能操作手机。两种装法各试了一次，都是这样；用 `adb install -r` 覆盖安装时有过被关掉的情况（第 12 节），真被关掉时靠自动恢复或聊天页的提示。
+
+12-11 发布 0.1.0 后，在模拟器上用正式签名的 0.0.1 从真实地址更新：英文系统从 GitHub 查到并下载，语言地区是中国时从 Gitee 下载，两边的安装包完全相同。从 GitHub 下载的那次装到了 0.1.0，第一次安装时 Play 保护机制又建议扫描；从 Gitee 下载的那次没有再点安装。打开后的崩溃就是上面架构的问题，按 arm64 运行 0.1.0 是正常的。
 
 ### 17.2 发布一个版本
 
