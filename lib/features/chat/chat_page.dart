@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:image_picker/image_picker.dart';
 
+import '../../app/markdown_view.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/platform/automation.dart';
 import '../../core/storage/database.dart';
@@ -449,8 +449,7 @@ class _AssistantMessage extends StatelessWidget {
               message.reasoning,
               thinking: streaming && message.content.isEmpty,
             ),
-          if (message.content.isNotEmpty)
-            GptMarkdown(message.content, useDollarSignsForLatex: true),
+          if (message.content.isNotEmpty) MarkdownView(message.content),
           if (streaming && message.content.isEmpty && message.reasoning.isEmpty)
             const Padding(
               padding: EdgeInsets.symmetric(vertical: 8),

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:gpt_markdown/gpt_markdown.dart';
 
+import '../../app/markdown_view.dart';
 import '../../core/platform/automation.dart';
 import '../../core/update/updater.dart';
 import '../../l10n/app_localizations.dart';
@@ -46,7 +46,7 @@ class _NewRelease extends ConsumerWidget {
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
-        GptMarkdown(release.notes),
+        MarkdownView(release.notes),
         const SizedBox(height: 24),
         if (download.isLoading)
           LinearProgressIndicator(value: download.progress?.toDouble())
