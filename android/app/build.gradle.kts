@@ -53,6 +53,14 @@ android {
     }
 }
 
+// 正式包只发 arm64，去掉依赖带进来的其他架构的库。留着的话，系统会以为支持 32 位和 x86，
+// 让用户装上，打开时却找不到主程序而崩溃。
+androidComponents {
+    onVariants(selector().withBuildType("release")) {
+        it.packaging.jniLibs.excludes.addAll("lib/armeabi-v7a/**", "lib/x86_64/**")
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
