@@ -310,10 +310,13 @@ class AppDatabase extends _$AppDatabase {
   Future<void> setDefaultModel(int modelId) =>
       setSetting(_defaultModelKey, '$modelId');
 
-  Stream<String?> watchSetting(String key) =>
-      (select(appSettings)..where((t) => t.key.equals(key)))
-          .map((row) => row.value)
-          .watchSingleOrNull();
+  Stream<String?> watchSetting(String key) => _setting(key).watchSingleOrNull();
+
+  Future<String?> readSetting(String key) => _setting(key).getSingleOrNull();
+
+  Selectable<String> _setting(String key) => (select(
+    appSettings,
+  )..where((t) => t.key.equals(key))).map((row) => row.value);
 
   /// 写一项设置；[value] 为 null 时删掉这一项，回到默认。
   Future<void> setSetting(String key, String? value) async {

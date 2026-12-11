@@ -11,6 +11,7 @@ import '../../core/llm/model_catalog.dart';
 import '../../core/platform/automation.dart';
 import '../../core/storage/database.dart';
 import '../../core/storage/image_store.dart';
+import '../../core/update/updater.dart';
 import '../../l10n/app_localizations.dart';
 import 'chat_controller.dart';
 import 'conversation_drawer.dart';
@@ -43,6 +44,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
 
   /// 这次打开 App 期间不再提示开启手机操作。
   var _setupDismissed = false;
+
+  /// 这次打开 App 期间不再提示更新。
+  var _updateDismissed = false;
 
   @override
   void initState() {
@@ -139,6 +143,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
         : ref.watch(_conversationProvider(conversationId)).value?.title;
 
     final phoneOff = ref.watch(serviceStatusProvider).value?.enabled == false;
+    final newRelease = ref.watch(updatePromptProvider).value;
 
     return Scaffold(
       drawer: const ConversationDrawer(),
@@ -178,6 +183,21 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                 TextButton(
                   onPressed: () => context.push('/settings/phone'),
                   child: Text(l.turnOn),
+                ),
+              ],
+            ),
+          // 回答和手机任务进行中不提示：安装更新会关掉 App。
+          if (newRelease != null && !_updateDismissed && !busy)
+            MaterialBanner(
+              content: Text(l.newVersion(newRelease.version)),
+              actions: [
+                TextButton(
+                  onPressed: () => setState(() => _updateDismissed = true),
+                  child: Text(l.later),
+                ),
+                TextButton(
+                  onPressed: () => context.push('/settings/update'),
+                  child: Text(l.view),
                 ),
               ],
             ),

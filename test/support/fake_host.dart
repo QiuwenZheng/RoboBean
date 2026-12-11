@@ -69,6 +69,13 @@ class FakeHost extends AutomationHostApi {
   Future<List<String>?> searchContacts(String name) async => null;
 
   @override
+  Future<String> appVersion() async => '0.1.0';
+
+  @override
+  Future<void> installApk(String path) async =>
+      systemCalls.add('installApk $path');
+
+  @override
   Future<void> hideOverlay() async => calls.add('hideOverlay');
 
   @override

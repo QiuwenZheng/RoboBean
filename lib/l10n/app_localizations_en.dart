@@ -309,4 +309,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chooseModels => 'Choose models';
+
+  @override
+  String get about => 'About';
+
+  @override
+  String get checkForUpdates => 'Check for updates';
+
+  @override
+  String currentVersion(String version) {
+    return 'Current version $version';
+  }
+
+  @override
+  String newVersion(String version) {
+    return 'Version $version is available';
+  }
+
+  @override
+  String get upToDate => 'You\'re on the latest version';
+
+  @override
+  String get updateFailed =>
+      'Couldn\'t reach the update server. Check your connection and try again';
+
+  @override
+  String get download => 'Download';
+
+  @override
+  String get install => 'Install';
+
+  @override
+  String get view => 'View';
 }

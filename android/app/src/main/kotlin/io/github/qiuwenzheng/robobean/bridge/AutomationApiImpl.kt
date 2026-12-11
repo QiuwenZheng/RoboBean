@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.core.content.FileProvider
 import io.github.qiuwenzheng.robobean.MainActivity
 import io.github.qiuwenzheng.robobean.automation.AgentAccessibilityService
 import io.github.qiuwenzheng.robobean.service.AgentForegroundService
@@ -15,6 +16,7 @@ import io.github.qiuwenzheng.robobean.system.AccessibilityRestorer
 import io.github.qiuwenzheng.robobean.system.AppLauncher
 import io.github.qiuwenzheng.robobean.system.Contacts
 import io.github.qiuwenzheng.robobean.system.SystemActions
+import java.io.File
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -104,6 +106,18 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
     /** 权限只能由 Activity 来要。 */
     override fun requestContactsPermission() = startSettings(
         Intent(context, MainActivity::class.java).putExtra(MainActivity.REQUEST_CONTACTS, true),
+    )
+
+    override fun appVersion(): String = context.packageManager.getPackageInfo(context.packageName, 0).versionName!!
+
+    /** 其他应用读不到本 App 的文件，所以用 FileProvider 生成一个只给安装器临时读取的地址。 */
+    override fun installApk(path: String) = startSettings(
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(
+                FileProvider.getUriForFile(context, "${context.packageName}.update", File(path)),
+                "application/vnd.android.package-archive",
+            )
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
     )
 
     private fun contactsAllowed() =

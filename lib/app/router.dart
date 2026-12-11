@@ -6,6 +6,7 @@ import '../features/debug/debug_page.dart';
 import '../features/settings/phone_setup_page.dart';
 import '../features/settings/provider_page.dart';
 import '../features/settings/settings_page.dart';
+import '../features/settings/update_page.dart';
 
 final appRouter = GoRouter(
   routes: [
@@ -26,6 +27,10 @@ final appRouter = GoRouter(
             GoRoute(
               path: 'phone',
               builder: (context, state) => const PhoneSetupPage(),
+            ),
+            GoRoute(
+              path: 'update',
+              builder: (context, state) => const UpdatePage(),
             ),
             // id 为 new 时新建。
             GoRoute(

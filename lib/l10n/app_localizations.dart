@@ -613,6 +613,60 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'选择模型'**
   String get chooseModels;
+
+  /// No description provided for @about.
+  ///
+  /// In zh, this message translates to:
+  /// **'关于'**
+  String get about;
+
+  /// No description provided for @checkForUpdates.
+  ///
+  /// In zh, this message translates to:
+  /// **'检查更新'**
+  String get checkForUpdates;
+
+  /// No description provided for @currentVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前版本 {version}'**
+  String currentVersion(String version);
+
+  /// No description provided for @newVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'有新版本 {version}'**
+  String newVersion(String version);
+
+  /// No description provided for @upToDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'已经是最新版本'**
+  String get upToDate;
+
+  /// No description provided for @updateFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'连不上更新服务器，检查网络后再试一次'**
+  String get updateFailed;
+
+  /// No description provided for @download.
+  ///
+  /// In zh, this message translates to:
+  /// **'下载'**
+  String get download;
+
+  /// No description provided for @install.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装'**
+  String get install;
+
+  /// No description provided for @view.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看'**
+  String get view;
 }
 
 class _AppLocalizationsDelegate

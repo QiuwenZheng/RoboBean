@@ -292,4 +292,35 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get chooseModels => '选择模型';
+
+  @override
+  String get about => '关于';
+
+  @override
+  String get checkForUpdates => '检查更新';
+
+  @override
+  String currentVersion(String version) {
+    return '当前版本 $version';
+  }
+
+  @override
+  String newVersion(String version) {
+    return '有新版本 $version';
+  }
+
+  @override
+  String get upToDate => '已经是最新版本';
+
+  @override
+  String get updateFailed => '连不上更新服务器，检查网络后再试一次';
+
+  @override
+  String get download => '下载';
+
+  @override
+  String get install => '安装';
+
+  @override
+  String get view => '查看';
 }

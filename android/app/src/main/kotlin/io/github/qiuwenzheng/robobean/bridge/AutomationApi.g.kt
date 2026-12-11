@@ -933,6 +933,10 @@ interface AutomationHostApi {
   /** 名字里包含 [name] 的联系人，每项是"姓名 号码"。没有通讯录权限时返回 null。 */
   fun searchContacts(name: String): List<String>?
   fun requestContactsPermission()
+  /** 当前安装的版本号，例如 0.1.0。 */
+  fun appVersion(): String
+  /** 打开系统的安装界面。[path] 是下载好的安装包，要在缓存目录的 update 目录里。 */
+  fun installApk(path: String)
 
   companion object {
     /** The codec used by AutomationHostApi. */
@@ -1314,6 +1318,39 @@ interface AutomationHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               api.requestContactsPermission()
+              listOf(null)
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.robobean.AutomationHostApi.appVersion$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              listOf(api.appVersion())
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.robobean.AutomationHostApi.installApk$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val wrapped: List<Any?> = try {
+              api.installApk(pathArg)
               listOf(null)
             } catch (exception: Throwable) {
               AutomationApiPigeonUtils.wrapError(exception)

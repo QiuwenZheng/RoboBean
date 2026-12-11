@@ -92,5 +92,15 @@
   "canSeeImages": "Can see images",
   "textOnly": "Text only",
   "removeModel": "Remove",
-  "chooseModels": "Choose models"
+  "chooseModels": "Choose models",
+
+  "about": "About",
+  "checkForUpdates": "Check for updates",
+  "currentVersion": "Current version {version}",
+  "newVersion": "Version {version} is available",
+  "upToDate": "You're on the latest version",
+  "updateFailed": "Couldn't reach the update server. Check your connection and try again",
+  "download": "Download",
+  "install": "Install",
+  "view": "View"
 }

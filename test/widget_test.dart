@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart' as mui;
@@ -15,6 +16,7 @@ import 'package:robobean/core/llm/model_catalog.dart';
 import 'package:robobean/core/platform/automation.dart';
 import 'package:robobean/core/storage/database.dart';
 import 'package:robobean/core/storage/image_store.dart';
+import 'package:robobean/core/update/updater.dart';
 import 'package:robobean/features/chat/chat_page.dart';
 import 'package:robobean/features/chat/task_card.dart';
 import 'package:robobean/features/debug/debug_page.dart';
@@ -22,6 +24,7 @@ import 'package:robobean/features/settings/settings_page.dart';
 
 import 'support/fake_chat.dart';
 import 'support/fake_host.dart';
+import 'support/fake_updater.dart';
 
 Future<void> pumpApp(
   WidgetTester tester, {
@@ -30,6 +33,7 @@ Future<void> pumpApp(
   Locale systemLocale = const Locale('zh'),
   Future<ImageStore> Function()? imageStore,
   FakeHost? host,
+  FakeUpdater? updater,
 }) async {
   // 测试环境的系统语言默认是英文，大多数测试按中文界面断言。
   tester.platformDispatcher.localesTestValue = [systemLocale];
@@ -47,6 +51,7 @@ Future<void> pumpApp(
       overrides: [
         databaseProvider.overrideWithValue(database),
         imageStoreProvider.overrideWith((ref) => imageStore?.call() ?? images),
+        updaterProvider.overrideWithValue(updater ?? FakeUpdater('0.1.0')),
         if (host != null)
           automationProvider.overrideWithValue(Automation(host: host)),
         if (model != null)
@@ -87,6 +92,58 @@ void main() {
     expect(find.textContaining('会发送给你配置的模型服务商'), findsOneWidget);
     expect(find.text('无障碍服务'), findsOneWidget);
     expect(find.text('开关是灰色的？'), findsOneWidget);
+    await unmountApp(tester);
+  });
+
+  testWidgets('有新版本时聊天页提示，能下载并打开安装界面；当天不再自动查', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const pathProvider = MethodChannel('plugins.flutter.io/path_provider');
+    messenger.setMockMethodCallHandler(pathProvider, (_) async => '/cache');
+    addTearDown(() => messenger.setMockMethodCallHandler(pathProvider, null));
+    final database = AppDatabase(NativeDatabase.memory());
+    final host = FakeHost();
+    final updater = FakeUpdater('0.2.0');
+    await pumpApp(tester, database: database, host: host, updater: updater);
+    // 查数据库、查版本时画面没有变化，pumpAndSettle 会提前结束。
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pumpAndSettle();
+
+    expect(find.text('有新版本 0.2.0'), findsOneWidget);
+    await tester.tap(find.text('查看'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('更新内容'), findsOneWidget);
+
+    await tester.tap(find.text('下载'));
+    await tester.pump();
+    await tester.pump();
+    final progress = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(progress.value, 0.25);
+
+    updater.downloading.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('安装'));
+    expect(host.systemCalls, ['installApk /cache/update/robobean.apk']);
+    await unmountApp(tester);
+
+    await pumpApp(tester, database: database, host: host, updater: updater);
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pumpAndSettle();
+    expect(find.text('有新版本 0.2.0'), findsNothing);
+    await unmountApp(tester);
+  });
+
+  testWidgets('设置里手动检查更新，没有新版本时说明', (tester) async {
+    await pumpApp(tester, host: FakeHost());
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('检查更新'), 200);
+    expect(find.text('当前版本 0.1.0'), findsOneWidget);
+
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('已经是最新版本'), findsOneWidget);
     await unmountApp(tester);
   });
 

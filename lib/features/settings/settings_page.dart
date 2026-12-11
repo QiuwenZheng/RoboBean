@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/appearance.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
+import '../../core/update/updater.dart';
 import '../../l10n/app_localizations.dart';
 
 final _providersProvider = StreamProvider<List<ModelProvider>>(
@@ -92,6 +93,18 @@ class SettingsPage extends ConsumerWidget {
                 selected.single == null ? null : Locale(selected.single!),
               ),
             ),
+          ),
+          _SectionTitle(l.about),
+          ListTile(
+            leading: const Icon(Icons.system_update_outlined),
+            title: Text(l.checkForUpdates),
+            subtitle: Text(
+              l.currentVersion(ref.watch(appVersionProvider).value ?? ''),
+            ),
+            onTap: () {
+              ref.invalidate(newReleaseProvider);
+              context.push('/settings/update');
+            },
           ),
         ],
       ),

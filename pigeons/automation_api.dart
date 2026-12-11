@@ -299,6 +299,12 @@ abstract class AutomationHostApi {
   List<String>? searchContacts(String name);
 
   void requestContactsPermission();
+
+  /// 当前安装的版本号，例如 0.1.0。
+  String appVersion();
+
+  /// 打开系统的安装界面。[path] 是下载好的安装包，要在缓存目录的 update 目录里。
+  void installApk(String path);
 }
 
 @FlutterApi()
