@@ -1,7 +1,7 @@
 name: 同步到 Gitee
 
 # 把代码和标签推到 Gitee 的镜像仓库，那边的默认分支叫 master。
-# 说明见设计文档第 17 节。
+# 不强制覆盖：有人直接改了 Gitee 那边时，这里会失败，不会悄悄丢掉那些提交。说明见设计文档第 17 节。
 on:
   push:
     branches: [main]
@@ -18,5 +18,5 @@ jobs:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
           git clone --bare "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
-          git push --force "https://theSHU41:$GITEE_TOKEN@gitee.com/theSHU41/roboBean.git" \
+          git push "https://theSHU41:$GITEE_TOKEN@gitee.com/theSHU41/roboBean.git" \
             'refs/heads/main:refs/heads/master' 'refs/tags/*:refs/tags/*'

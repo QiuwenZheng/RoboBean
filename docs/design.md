@@ -683,10 +683,12 @@ T3、T4 没到 80%，没有通过。原因和处理：
 2. 在 `CHANGELOG.md` 顶部加一节 `## 0.1.1`，它会成为 Release 说明，也显示在 App 的更新页里。
 3. 提交后打 tag 并推送：`git tag v0.1.1`，`git push origin v0.1.1`。[release.yml](../.github/workflows/release.yml) 会检查版本号和 tag 一致，构建签名的安装包，再分别发布到两边。一边失败时，在 Actions 页面只重跑失败的任务。Gitee 那边如果 Release 已经建好、只是安装包没传上去，重跑会接着用它（12-11 在本机用假的接口模拟过）。
 
+代码也会同步到 Gitee：[sync-gitee.yml](../.github/workflows/sync-gitee.yml) 在每次推送 `main` 或版本 tag 后，把 `main` 推到那边的 `master`，标签一起推过去，用的也是 `GITEE_TOKEN`。Gitee 只是镜像，不要在那边直接提交或合并 PR，否则两边历史分叉，同步会失败。12-12 第一次同步时强制覆盖了 Gitee 初始化时的模板提交，`v0.1.0` 标签也改到了真正的提交上；原来的 Release 和安装包不受影响。
+
 第一次发布前要准备：
 
 - GitHub 仓库名是 `RoboBean`，并且是公开的，否则 App 访问不到。
-- Gitee 仓库先在网页上初始化一个 README：空仓库没有分支，建不了 Release。
+- Gitee 上建一个公开的空仓库，代码由下面的同步任务推过去。
 - 在 Gitee 的"设置 > 私人令牌"里生成一个有 `projects` 权限的令牌。
 - 在 GitHub 仓库的 Secrets 里放三项：`GITEE_TOKEN`；`KEY_PROPERTIES`（`android/key.properties` 的全部内容）；`KEYSTORE_BASE64`（密钥库文件的 Base64）。后两项可以在项目目录用 PowerShell 设置：
 

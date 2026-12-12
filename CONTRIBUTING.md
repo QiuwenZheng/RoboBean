@@ -10,6 +10,8 @@
 
 ## 改代码
 
+Gitee 上的仓库是自动同步过去的镜像，PR 请提到 [GitHub](https://github.com/QiuwenZheng/RoboBean)。
+
 改动比较大时，先开一个 Issue 说说想法，免得白做。先看[设计文档](docs/design.md)，里面写了为什么这样设计，以及真机上踩过的坑。
 
 ### 准备环境
