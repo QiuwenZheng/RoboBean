@@ -1,0 +1,22 @@
+name: 同步到 Gitee
+
+# 把代码和标签推到 Gitee 的镜像仓库，那边的默认分支叫 master。
+# 说明见设计文档第 17 节。
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+# 提交和标签一起推送时会触发两次，排队执行。
+concurrency: sync-gitee
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          git clone --bare "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
+          git push --force "https://theSHU41:$GITEE_TOKEN@gitee.com/theSHU41/roboBean.git" \
+            'refs/heads/main:refs/heads/master' 'refs/tags/*:refs/tags/*'
