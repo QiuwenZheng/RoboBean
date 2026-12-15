@@ -184,7 +184,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accessibilityService => '无障碍服务';
 
   @override
-  String get accessibilityServiceHint => '必须开启。在列表里找到「机手包豆」并打开';
+  String get accessibilityServiceHint => '必须开启。在列表里点「机手包豆」，再打开开关';
 
   @override
   String get restrictedSettings => '开关是灰色的？';

@@ -407,7 +407,7 @@ abstract class AppLocalizations {
   /// No description provided for @accessibilityServiceHint.
   ///
   /// In zh, this message translates to:
-  /// **'必须开启。在列表里找到「机手包豆」并打开'**
+  /// **'必须开启。在列表里点「机手包豆」，再打开开关'**
   String get accessibilityServiceHint;
 
   /// No description provided for @restrictedSettings.

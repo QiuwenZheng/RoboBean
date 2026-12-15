@@ -65,7 +65,7 @@ Any OpenAI-compatible service works, as long as the model supports tool calling.
 
 Tap **Turn on** at the top of the chat, or go to **Settings > Setup and permissions**, and work down the list:
 
-1. **Accessibility service** (required): find RoboBean in the list and turn it on. If the switch is greyed out, open app info and allow restricted settings from the top-right menu first.
+1. **Accessibility service** (required): tap RoboBean in the list, then turn on the switch. If the switch is greyed out, open app info and allow restricted settings from the top-right menu first.
 2. **Allow background activity**: where this is depends on the phone. On Honor phones, set App launch to manual, allow background activity, and lock RoboBean in recent apps. Otherwise the system turns the accessibility service off when it cleans up background apps.
 3. **Ignore battery optimization** and **Notifications**: these keep tasks from being paused and show progress with a stop button.
 

@@ -194,7 +194,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get accessibilityServiceHint =>
-      'Required. Find the RoboBean service in the list and turn it on';
+      'Required. Tap RoboBean in the list, then turn on the switch';
 
   @override
   String get restrictedSettings => 'Is the switch greyed out?';
