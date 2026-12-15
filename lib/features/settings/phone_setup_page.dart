@@ -43,7 +43,7 @@ class PhoneSetupPage extends ConsumerWidget {
           _SetupTile(
             title: l.backgroundActivity,
             subtitle: l.backgroundActivityHint,
-            onTap: host.openAppDetailsSettings,
+            onTap: host.openBackgroundSettings,
           ),
           _SetupTile(
             title: l.batteryOptimization,
@@ -99,7 +99,7 @@ class _SetupTile extends StatelessWidget {
       leading: switch (done) {
         true => Icon(Icons.check_circle, color: colors.primary),
         false => Icon(Icons.radio_button_unchecked, color: colors.outline),
-        null => Icon(Icons.info_outline, color: colors.outline),
+        null => Icon(Icons.open_in_new, color: colors.outline),
       },
       title: Text(title),
       subtitle: Text(subtitle),

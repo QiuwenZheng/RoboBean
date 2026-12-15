@@ -60,7 +60,7 @@
   "restrictedSettings": "Is the switch greyed out?",
   "restrictedSettingsHint": "Open app info, allow restricted settings from the top-right menu, then come back",
   "backgroundActivity": "Allow background activity",
-  "backgroundActivityHint": "The system turns the accessibility service off when it cleans up background apps. On Honor phones, set App launch to manual and allow background activity, then lock RoboBean in recent apps",
+  "backgroundActivityHint": "The system turns the accessibility service off when it cleans up background apps. On Honor phones, turn off automatic management for RoboBean, allow background activity, then lock it in recent apps. Apps can't check this setting, so no check mark appears here even when it's done",
   "batteryOptimization": "Ignore battery optimization",
   "batteryOptimizationHint": "Keeps the system from pausing a running task",
   "notifications": "Notifications",

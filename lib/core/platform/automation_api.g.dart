@@ -978,6 +978,25 @@ class AutomationHostApi {
     );
   }
 
+  /// 打开允许后台运行的页面：荣耀是"应用启动管理"，其他手机是应用信息页。
+  Future<void> openBackgroundSettings() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.robobean.AutomationHostApi.openBackgroundSettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   Future<void> requestIgnoreBatteryOptimizations() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.robobean.AutomationHostApi.requestIgnoreBatteryOptimizations$pigeonVar_messageChannelSuffix';

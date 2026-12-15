@@ -208,7 +208,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backgroundActivityHint =>
-      'The system turns the accessibility service off when it cleans up background apps. On Honor phones, set App launch to manual and allow background activity, then lock RoboBean in recent apps';
+      'The system turns the accessibility service off when it cleans up background apps. On Honor phones, turn off automatic management for RoboBean, allow background activity, then lock it in recent apps. Apps can\'t check this setting, so no check mark appears here even when it\'s done';
 
   @override
   String get batteryOptimization => 'Ignore battery optimization';

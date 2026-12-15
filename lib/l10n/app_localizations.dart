@@ -431,7 +431,7 @@ abstract class AppLocalizations {
   /// No description provided for @backgroundActivityHint.
   ///
   /// In zh, this message translates to:
-  /// **'系统清理后台时会关掉无障碍服务。荣耀手机：在「应用启动管理」里改成手动管理并允许后台活动，再到最近任务里锁定机手包豆'**
+  /// **'系统清理后台时会关掉无障碍服务。荣耀手机：关掉「机手包豆」的自动管理，允许后台活动，再到最近任务里锁定它。系统不让应用查询这一项，设好后这里也不会打勾'**
   String get backgroundActivityHint;
 
   /// No description provided for @batteryOptimization.

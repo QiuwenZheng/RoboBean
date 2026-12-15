@@ -236,6 +236,9 @@ abstract class AutomationHostApi {
   /// 打开本 App 的系统应用信息页，可以在那里允许受限设置。
   void openAppDetailsSettings();
 
+  /// 打开允许后台运行的页面：荣耀是"应用启动管理"，其他手机是应用信息页。
+  void openBackgroundSettings();
+
   void requestIgnoreBatteryOptimizations();
 
   @async

@@ -2,6 +2,7 @@ package io.github.qiuwenzheng.robobean.bridge
 
 import android.Manifest
 import android.app.NotificationManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -52,6 +53,17 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
 
     override fun openAppDetailsSettings() =
         startSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))
+
+    override fun openBackgroundSettings() = try {
+        startSettings(
+            Intent().setClassName(
+                "com.hihonor.systemmanager",
+                "com.hihonor.systemmanager.startupmgr.ui.StartupNormalAppListActivity",
+            ),
+        )
+    } catch (e: ActivityNotFoundException) {
+        openAppDetailsSettings()
+    }
 
     override fun requestIgnoreBatteryOptimizations() =
         startSettings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri()))
