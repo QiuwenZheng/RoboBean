@@ -40,7 +40,15 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         restoredThisLaunch = AccessibilityRestorer.restoredThisLaunch,
     )
 
-    override fun openAccessibilitySettings() = startSettings(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+    /**
+     * 服务自己的开关页只有系统应用能打开，所以打开列表，用系统设置内部的参数让它滚到机手包豆那一行。
+     * 设置已经在后台开着时，系统只会把旧页面切到前台、不看参数，所以先清掉旧页面。
+     */
+    override fun openAccessibilitySettings() = startSettings(
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            .putExtra(":settings:fragment_args_key", AccessibilityRestorer.component(context).flattenToString())
+            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK),
+    )
 
     override fun openAppDetailsSettings() =
         startSettings(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()))

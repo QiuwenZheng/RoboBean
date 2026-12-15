@@ -26,14 +26,14 @@ object AccessibilityRestorer {
     var restoredThisLaunch = false
         private set
 
+    fun component(context: Context) = ComponentName(context, AgentAccessibilityService::class.java)
+
     fun isGranted(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
     /** 服务在系统设置的已开启列表里。 */
-    fun isEnabled(context: Context): Boolean {
-        val component = ComponentName(context, AgentAccessibilityService::class.java)
-        return enabledServices(context).any { ComponentName.unflattenFromString(it) == component }
-    }
+    fun isEnabled(context: Context): Boolean =
+        enabledServices(context).any { ComponentName.unflattenFromString(it) == component(context) }
 
     /**
      * 记下用户是否想让服务开着。在主线程的服务回调里调用，用 commit 同步写盘：
@@ -48,13 +48,12 @@ object AccessibilityRestorer {
         if (!isGranted(context) || !prefs(context).getBoolean(KEY_WANTED, false) || isEnabled(context)) {
             return false
         }
-        val component = ComponentName(context, AgentAccessibilityService::class.java).flattenToString()
         val resolver = context.contentResolver
         return try {
             Settings.Secure.putString(
                 resolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-                (enabledServices(context) + component).joinToString(":"),
+                (enabledServices(context) + component(context).flattenToString()).joinToString(":"),
             )
             Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
             restoredThisLaunch = true

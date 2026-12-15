@@ -462,6 +462,7 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
   - 覆盖安装（应用更新）不一定。原生 Android 更新应用时只是先解绑、装完再绑定，不改已开启列表（`AccessibilityManagerService` 的 `onPackageUpdateFinished`）；11-26 实测也是这样，装完 8 秒列表还在，约 5 秒重连。但 11-30 安装前服务开着，`adb install -r` 后 1 分钟内没重连，列表被清空，也没有留下退出记录，原因还没查清。所以装完都打开一次 App，让自动恢复把服务写回去。
   - 所以原生层绝不能崩：服务回调不抛未捕获的异常，系统能力失败只返回 false，前台服务的启停顺序见第 4 节。
 - **应对**："设置 > 手机操作"（`phone_setup_page.dart`）先告知隐私，再逐项引导：无障碍、受限设置、后台管理、电池优化、通知、通讯录、自动恢复，查得到的显示是否已开启；服务没开启时，聊天界面顶部提示去这一页。
+- **跳到无障碍设置**（12-15）：服务自己的开关页（`android.settings.ACCESSIBILITY_DETAILS_SETTINGS`）要 `OPEN_ACCESSIBILITY_DETAILS_SETTINGS` 权限，只给系统应用，连 adb 都会被拒绝。所以打开的是无障碍列表，带上系统设置内部的参数 `:settings:fragment_args_key`（值是服务的组件名），让列表自动滚到机手包豆那一行，用户再点一下进去。这个参数没有公开文档，不认它的手机会停在列表顶部。荣耀上能滚到，没有高亮；原生 Android 17 会高亮。设置已经在后台开着时，系统只会把旧页面切到前台，所以要加 `FLAG_ACTIVITY_CLEAR_TASK`。
 - **无障碍自动恢复**（已实现，可选）：用户用 `adb shell pm grant io.github.qiuwenzheng.robobean android.permission.WRITE_SECURE_SETTINGS` 授权一次（以后也可以经 Shizuku），App 打开时把被清理掉的服务写回已开启列表。只恢复被强行停止或崩溃带关的情况，用户在设置里主动关掉的不恢复，怎么区分见 `system/AccessibilityRestorer.kt` 开头的注释。实测两种情况都符合预期，授权在应用更新后仍然有效；覆盖安装后被清掉的服务，打开 App 约 2 秒就恢复了（11-30）。
 - **日志**：全局日志级别是 E（`persist.log.tag=E`），App 的普通日志进不了 logcat。调试页把日志另写一份到 App 私有目录（见第 15 节）；也可以用 `adb shell setprop log.tag.flutter V` 临时放开 flutter 标签，手机重启后失效。
 - **系统包名**：设置 `com.android.settings`、桌面 `com.hihonor.android.launcher`、时钟 `com.hihonor.deskclock`、图库 `com.hihonor.photos`。
