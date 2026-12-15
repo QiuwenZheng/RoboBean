@@ -473,7 +473,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationsHint.
   ///
   /// In zh, this message translates to:
-  /// **'任务执行时显示进度和停止按钮'**
+  /// **'任务执行时在通知栏显示停止按钮'**
   String get notificationsHint;
 
   /// No description provided for @contacts.

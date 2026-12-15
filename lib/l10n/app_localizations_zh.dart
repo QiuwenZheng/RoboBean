@@ -218,7 +218,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notifications => '通知';
 
   @override
-  String get notificationsHint => '任务执行时显示进度和停止按钮';
+  String get notificationsHint => '任务执行时在通知栏显示停止按钮';
 
   @override
   String get contacts => '通讯录';

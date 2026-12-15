@@ -67,7 +67,7 @@ Tap **Turn on** at the top of the chat, or go to **Settings > Setup and permissi
 
 1. **Accessibility service** (required): tap RoboBean in the list, then turn on the switch. If the switch is greyed out, open app info and allow restricted settings from the top-right menu first.
 2. **Allow background activity**: where this is depends on the phone. On Honor phones, set App launch to manual, allow background activity, and lock RoboBean in recent apps. Otherwise the system turns the accessibility service off when it cleans up background apps.
-3. **Ignore battery optimization** and **Notifications**: these make the system less likely to pause a running task, and show progress with a stop button.
+3. **Ignore battery optimization** and **Notifications**: these make the system less likely to pause a running task, and show a stop button in the notification shade.
 
 ### 3. Try it
 

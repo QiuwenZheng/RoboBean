@@ -67,7 +67,7 @@
   "batteryOptimization": "Ignore battery optimization",
   "batteryOptimizationHint": "Makes the system less likely to pause a running task",
   "notifications": "Notifications",
-  "notificationsHint": "Shows progress and a stop button while a task runs",
+  "notificationsHint": "Shows a stop button in the notification shade while a task runs",
   "contacts": "Contacts",
   "contactsHint": "Looks up numbers by name, as in \"text Mom\". Matching names and numbers are sent to the model",
   "autoRestore": "Restore the accessibility service",

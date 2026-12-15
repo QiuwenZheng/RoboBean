@@ -92,7 +92,7 @@
   "batteryOptimization": "忽略电池优化",
   "batteryOptimizationHint": "减少任务执行到一半被系统暂停的情况",
   "notifications": "通知",
-  "notificationsHint": "任务执行时显示进度和停止按钮",
+  "notificationsHint": "任务执行时在通知栏显示停止按钮",
   "contacts": "通讯录",
   "contactsHint": "说「给妈妈发短信」时按名字查号码。查到的姓名和号码会发给模型",
   "autoRestore": "自动恢复无障碍服务",

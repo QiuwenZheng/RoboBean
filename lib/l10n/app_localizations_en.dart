@@ -231,7 +231,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationsHint =>
-      'Shows progress and a stop button while a task runs';
+      'Shows a stop button in the notification shade while a task runs';
 
   @override
   String get contacts => 'Contacts';
