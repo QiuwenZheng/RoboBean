@@ -37,8 +37,7 @@ class FakeHost extends AutomationHostApi {
   );
 
   @override
-  Future<void> startForegroundRun(String title) async =>
-      calls.add('startForegroundRun');
+  Future<void> startForegroundRun() async => calls.add('startForegroundRun');
 
   @override
   Future<void> stopForegroundRun() async {

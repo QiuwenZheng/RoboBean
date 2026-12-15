@@ -64,7 +64,7 @@ class ScriptRunner {
         _log('✖ 无障碍服务未连接，先到设置 > 手机操作里开启');
         return;
       }
-      await _host.startForegroundRun('调试脚本');
+      await _host.startForegroundRun();
       for (var i = 0; i < commands.length && !_cancelled; i++) {
         final command = commands[i];
         final step = '${i + 1}/${commands.length}  ${command.source}';

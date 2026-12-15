@@ -138,7 +138,7 @@ class OperatePhone {
       _stay = false;
       _stop();
     });
-    await _automation.host.startForegroundRun('执行任务');
+    await _automation.host.startForegroundRun();
     return null;
   }
 

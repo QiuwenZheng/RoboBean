@@ -22,16 +22,13 @@ class AgentForegroundService : Service() {
         private const val NOTIFICATION_ID = 1
         private const val ACTION_STOP_RUN = "io.github.qiuwenzheng.robobean.action.STOP_RUN"
         private const val ACTION_SHUTDOWN = "io.github.qiuwenzheng.robobean.action.SHUTDOWN"
-        private const val EXTRA_TITLE = "title"
 
         @Volatile
         private var started = false
 
-        fun start(context: Context, title: String) {
+        fun start(context: Context) {
             started = true
-            context.startForegroundService(
-                Intent(context, AgentForegroundService::class.java).putExtra(EXTRA_TITLE, title),
-            )
+            context.startForegroundService(Intent(context, AgentForegroundService::class.java))
         }
 
         /**
@@ -70,8 +67,7 @@ class AgentForegroundService : Service() {
         }
 
         // 每次 startForegroundService() 调用都必须用 startForeground() 回应。
-        val title = intent?.getStringExtra(EXTRA_TITLE) ?: getString(R.string.run_notification_title)
-        val notification = buildNotification(title)
+        val notification = buildNotification()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -80,7 +76,7 @@ class AgentForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun buildNotification(title: String): Notification {
+    private fun buildNotification(): Notification {
         val manager = getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, getString(R.string.run_channel_name), NotificationManager.IMPORTANCE_LOW),
@@ -106,7 +102,7 @@ class AgentForegroundService : Service() {
 
         return Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(title)
+            .setContentTitle(getString(R.string.run_notification_title))
             .setOngoing(true)
             .setContentIntent(openApp)
             .addAction(stopAction)

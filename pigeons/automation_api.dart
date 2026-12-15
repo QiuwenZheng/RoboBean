@@ -264,7 +264,7 @@ abstract class AutomationHostApi {
 
   bool launchApp(String packageName);
 
-  void startForegroundRun(String title);
+  void startForegroundRun();
 
   void stopForegroundRun();
 

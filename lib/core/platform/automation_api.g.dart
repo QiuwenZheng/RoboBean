@@ -1160,7 +1160,7 @@ class AutomationHostApi {
     return pigeonVar_replyValue! as bool;
   }
 
-  Future<void> startForegroundRun(String title) async {
+  Future<void> startForegroundRun() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.robobean.AutomationHostApi.startForegroundRun$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1168,9 +1168,7 @@ class AutomationHostApi {
       pigeonChannelCodec,
       binaryMessenger: pigeonVar_binaryMessenger,
     );
-    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[title],
-    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
     _extractReplyValueOrThrow(

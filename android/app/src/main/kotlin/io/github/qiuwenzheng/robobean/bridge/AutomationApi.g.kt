@@ -910,7 +910,7 @@ interface AutomationHostApi {
   suspend fun screenshot(marks: Boolean): Screenshot
   fun listLaunchableApps(): List<AppInfo>
   fun launchApp(packageName: String): Boolean
-  fun startForegroundRun(title: String)
+  fun startForegroundRun()
   fun stopForegroundRun()
   /** 显示悬浮状态条；已经显示时只更新文字。 */
   fun showOverlay(text: String)
@@ -1156,11 +1156,9 @@ interface AutomationHostApi {
       run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.robobean.AutomationHostApi.startForegroundRun$separatedMessageChannelSuffix", codec)
         if (api != null) {
-          channel.setMessageHandler { message, reply ->
-            val args = message as List<Any?>
-            val titleArg = args[0] as String
+          channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
-              api.startForegroundRun(titleArg)
+              api.startForegroundRun()
               listOf(null)
             } catch (exception: Throwable) {
               AutomationApiPigeonUtils.wrapError(exception)

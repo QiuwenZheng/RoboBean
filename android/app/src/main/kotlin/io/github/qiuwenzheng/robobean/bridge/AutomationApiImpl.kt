@@ -94,7 +94,7 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
 
     override fun launchApp(packageName: String): Boolean = AppLauncher.launch(launchContext(), packageName)
 
-    override fun startForegroundRun(title: String) = AgentForegroundService.start(context, title)
+    override fun startForegroundRun() = AgentForegroundService.start(context)
 
     override fun stopForegroundRun() = AgentForegroundService.stop(context)
 
