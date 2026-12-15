@@ -65,6 +65,10 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         openAppDetailsSettings()
     }
 
+    override fun openNotificationSettings() = startSettings(
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+    )
+
     override fun requestIgnoreBatteryOptimizations() =
         startSettings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri()))
 

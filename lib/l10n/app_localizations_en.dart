@@ -190,11 +190,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'While a phone task runs, on-screen text and screenshots are sent to the model provider you configured. The screen is not read outside tasks.\n\nRoboBean recognizes payment, banking and password apps by name, and neither reads nor operates them. Apps whose names don\'t give them away may be missed. When it recognizes an action such as sending or deleting, it asks you first, and it leaves payments to you. It relies on button text and the AI\'s judgment, so it can miss some.';
 
   @override
+  String get setupRequired => 'Required';
+
+  @override
+  String get setupRecommended => 'Recommended, for more reliable tasks';
+
+  @override
+  String get setupOptional => 'Optional';
+
+  @override
   String get accessibilityService => 'Accessibility service';
 
   @override
   String get accessibilityServiceHint =>
-      'Required. Tap RoboBean in the list, then turn on the switch';
+      'Tap RoboBean in the list, then turn on the switch';
 
   @override
   String get restrictedSettings => 'Is the switch greyed out?';
@@ -215,7 +224,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get batteryOptimizationHint =>
-      'Keeps the system from pausing a running task';
+      'Makes the system less likely to pause a running task';
 
   @override
   String get notifications => 'Notifications';
@@ -225,14 +234,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Shows progress and a stop button while a task runs';
 
   @override
-  String get contacts => 'Contacts (optional)';
+  String get contacts => 'Contacts';
 
   @override
   String get contactsHint =>
       'Looks up numbers by name, as in \"text Mom\". Matching names and numbers are sent to the model';
 
   @override
-  String get autoRestore => 'Restore the accessibility service (optional)';
+  String get autoRestore => 'Restore the accessibility service';
 
   @override
   String get autoRestoreHint =>

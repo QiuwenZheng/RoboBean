@@ -181,10 +181,19 @@ class AppLocalizationsZh extends AppLocalizations {
       '执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\n机手包豆按应用名称识别支付、银行、密码类应用，不读取也不操作它们；名称里看不出来的可能漏掉。认出发送、删除这类操作时会先问你，付款留给你自己来；识别靠按钮上的文字和 AI 的判断，也可能漏掉。';
 
   @override
+  String get setupRequired => '必须开启';
+
+  @override
+  String get setupRecommended => '建议设置，让任务更稳定';
+
+  @override
+  String get setupOptional => '可选';
+
+  @override
   String get accessibilityService => '无障碍服务';
 
   @override
-  String get accessibilityServiceHint => '必须开启。在列表里点「机手包豆」，再打开开关';
+  String get accessibilityServiceHint => '在列表里点「机手包豆」，再打开开关';
 
   @override
   String get restrictedSettings => '开关是灰色的？';
@@ -203,7 +212,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get batteryOptimization => '忽略电池优化';
 
   @override
-  String get batteryOptimizationHint => '任务执行到一半不会被系统暂停';
+  String get batteryOptimizationHint => '减少任务执行到一半被系统暂停的情况';
 
   @override
   String get notifications => '通知';
@@ -212,13 +221,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notificationsHint => '任务执行时显示进度和停止按钮';
 
   @override
-  String get contacts => '通讯录（可选）';
+  String get contacts => '通讯录';
 
   @override
   String get contactsHint => '说「给妈妈发短信」时按名字查号码。查到的姓名和号码会发给模型';
 
   @override
-  String get autoRestore => '自动恢复无障碍服务（可选）';
+  String get autoRestore => '自动恢复无障碍服务';
 
   @override
   String get autoRestoreHint => '在电脑上运行一次下面的命令，服务被系统清理掉后，打开 App 就会自动重新开启。点一下复制';

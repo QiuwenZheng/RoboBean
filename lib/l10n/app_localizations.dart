@@ -398,6 +398,24 @@ abstract class AppLocalizations {
   /// **'执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\n机手包豆按应用名称识别支付、银行、密码类应用，不读取也不操作它们；名称里看不出来的可能漏掉。认出发送、删除这类操作时会先问你，付款留给你自己来；识别靠按钮上的文字和 AI 的判断，也可能漏掉。'**
   String get phonePrivacy;
 
+  /// No description provided for @setupRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'必须开启'**
+  String get setupRequired;
+
+  /// No description provided for @setupRecommended.
+  ///
+  /// In zh, this message translates to:
+  /// **'建议设置，让任务更稳定'**
+  String get setupRecommended;
+
+  /// No description provided for @setupOptional.
+  ///
+  /// In zh, this message translates to:
+  /// **'可选'**
+  String get setupOptional;
+
   /// No description provided for @accessibilityService.
   ///
   /// In zh, this message translates to:
@@ -407,7 +425,7 @@ abstract class AppLocalizations {
   /// No description provided for @accessibilityServiceHint.
   ///
   /// In zh, this message translates to:
-  /// **'必须开启。在列表里点「机手包豆」，再打开开关'**
+  /// **'在列表里点「机手包豆」，再打开开关'**
   String get accessibilityServiceHint;
 
   /// No description provided for @restrictedSettings.
@@ -443,7 +461,7 @@ abstract class AppLocalizations {
   /// No description provided for @batteryOptimizationHint.
   ///
   /// In zh, this message translates to:
-  /// **'任务执行到一半不会被系统暂停'**
+  /// **'减少任务执行到一半被系统暂停的情况'**
   String get batteryOptimizationHint;
 
   /// No description provided for @notifications.
@@ -461,7 +479,7 @@ abstract class AppLocalizations {
   /// No description provided for @contacts.
   ///
   /// In zh, this message translates to:
-  /// **'通讯录（可选）'**
+  /// **'通讯录'**
   String get contacts;
 
   /// No description provided for @contactsHint.
@@ -473,7 +491,7 @@ abstract class AppLocalizations {
   /// No description provided for @autoRestore.
   ///
   /// In zh, this message translates to:
-  /// **'自动恢复无障碍服务（可选）'**
+  /// **'自动恢复无障碍服务'**
   String get autoRestore;
 
   /// No description provided for @autoRestoreHint.

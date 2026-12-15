@@ -893,6 +893,8 @@ interface AutomationHostApi {
   fun openAppDetailsSettings()
   /** 打开允许后台运行的页面：荣耀是"应用启动管理"，其他手机是应用信息页。 */
   fun openBackgroundSettings()
+  /** 打开系统里本 App 的通知设置。 */
+  fun openNotificationSettings()
   fun requestIgnoreBatteryOptimizations()
   suspend fun observe(): Observation
   suspend fun perform(request: ActionRequest): ActionResult
@@ -1002,6 +1004,22 @@ interface AutomationHostApi {
           channel.setMessageHandler { _, reply ->
             val wrapped: List<Any?> = try {
               api.openBackgroundSettings()
+              listOf(null)
+            } catch (exception: Throwable) {
+              AutomationApiPigeonUtils.wrapError(exception)
+            }
+            reply.reply(wrapped)
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.robobean.AutomationHostApi.openNotificationSettings$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            val wrapped: List<Any?> = try {
+              api.openNotificationSettings()
               listOf(null)
             } catch (exception: Throwable) {
               AutomationApiPigeonUtils.wrapError(exception)

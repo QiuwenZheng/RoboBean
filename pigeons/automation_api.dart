@@ -239,6 +239,9 @@ abstract class AutomationHostApi {
   /// 打开允许后台运行的页面：荣耀是"应用启动管理"，其他手机是应用信息页。
   void openBackgroundSettings();
 
+  /// 打开系统里本 App 的通知设置。
+  void openNotificationSettings();
+
   void requestIgnoreBatteryOptimizations();
 
   @async

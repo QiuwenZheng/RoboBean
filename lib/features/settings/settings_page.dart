@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/appearance.dart';
+import '../../app/section_title.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
 import '../../core/update/updater.dart';
@@ -28,7 +29,7 @@ class SettingsPage extends ConsumerWidget {
       appBar: AppBar(title: Text(l.settings)),
       body: ListView(
         children: [
-          _SectionTitle(l.defaultModel),
+          SectionTitle(l.defaultModel),
           ListTile(
             leading: const Icon(Icons.star_outline),
             title: Text(defaultModel?.model.modelId ?? l.notSelected),
@@ -37,7 +38,7 @@ class SettingsPage extends ConsumerWidget {
             ),
             onTap: () => _pickDefaultModel(context, ref),
           ),
-          _SectionTitle(l.modelProviders),
+          SectionTitle(l.modelProviders),
           for (final provider in providers)
             ListTile(
               leading: const Icon(Icons.cloud_outlined),
@@ -50,13 +51,13 @@ class SettingsPage extends ConsumerWidget {
             title: Text(l.addProvider),
             onTap: () => context.push('/settings/provider/new'),
           ),
-          _SectionTitle(l.phoneControl),
+          SectionTitle(l.phoneControl),
           ListTile(
             leading: const Icon(Icons.smartphone),
             title: Text(l.phoneControlSetup),
             onTap: () => context.push('/settings/phone'),
           ),
-          _SectionTitle(l.appearance),
+          SectionTitle(l.appearance),
           ListTile(
             title: Text(l.theme),
             subtitle: SegmentedButton<ThemeMode>(
@@ -94,7 +95,7 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
           ),
-          _SectionTitle(l.about),
+          SectionTitle(l.about),
           ListTile(
             leading: const Icon(Icons.system_update_outlined),
             title: Text(l.checkForUpdates),
@@ -140,20 +141,4 @@ class SettingsPage extends ConsumerWidget {
     );
     if (picked != null) await database.setDefaultModel(picked);
   }
-}
-
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-    child: Text(
-      text,
-      style: Theme.of(context).textTheme.labelLarge
-          ?.copyWith(color: Theme.of(context).colorScheme.primary),
-    ),
-  );
 }

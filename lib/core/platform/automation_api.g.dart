@@ -997,6 +997,25 @@ class AutomationHostApi {
     );
   }
 
+  /// 打开系统里本 App 的通知设置。
+  Future<void> openNotificationSettings() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.robobean.AutomationHostApi.openNotificationSettings$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+
+    _extractReplyValueOrThrow(
+      pigeonVar_replyList,
+      pigeonVar_channelName,
+      isNullValid: true,
+    );
+  }
+
   Future<void> requestIgnoreBatteryOptimizations() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.robobean.AutomationHostApi.requestIgnoreBatteryOptimizations$pigeonVar_messageChannelSuffix';

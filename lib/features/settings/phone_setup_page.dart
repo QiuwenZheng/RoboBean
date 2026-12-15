@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/section_title.dart';
 import '../../core/platform/automation.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -28,6 +29,7 @@ class PhoneSetupPage extends ConsumerWidget {
               child: Text(l.phonePrivacy),
             ),
           ),
+          SectionTitle(l.setupRequired),
           _SetupTile(
             title: l.accessibilityService,
             subtitle: l.accessibilityServiceHint,
@@ -40,6 +42,7 @@ class PhoneSetupPage extends ConsumerWidget {
               subtitle: l.restrictedSettingsHint,
               onTap: host.openAppDetailsSettings,
             ),
+          SectionTitle(l.setupRecommended),
           _SetupTile(
             title: l.backgroundActivity,
             subtitle: l.backgroundActivityHint,
@@ -55,8 +58,9 @@ class PhoneSetupPage extends ConsumerWidget {
             title: l.notifications,
             subtitle: l.notificationsHint,
             done: status?.notificationsAllowed,
-            onTap: host.openAppDetailsSettings,
+            onTap: host.openNotificationSettings,
           ),
+          SectionTitle(l.setupOptional),
           _SetupTile(
             title: l.contacts,
             subtitle: l.contactsHint,

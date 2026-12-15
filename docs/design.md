@@ -461,7 +461,7 @@ drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `
   - 会关（系统处理强行停止时，会把这个包的服务从已开启列表里删掉）：强行停止（应用信息里的"强行停止"、`am force-stop`）、进程崩溃、在任务管理器里上滑清理、系统后台管理自动清理。后两种在 MagicOS 上其实也是强行停止，`adb shell dumpsys activity exit-info <包名>` 记录为 `USER REQUESTED / FORCE STOP`（来源 `iAwareF[SystemManagerSwipeUp]`、`iAwareF[SystemManager]`）；自动清理 10 天内发生了 4 次。没有锁定、没有放开后台时清理得很激进：M1 视觉实测期间，机手包豆退到后台 11 秒就被强行停止。批量跑调试脚本时改成每轮结束后把机手包豆调回前台，这批测试里就没再被清理过。
   - 覆盖安装（应用更新）不一定。原生 Android 更新应用时只是先解绑、装完再绑定，不改已开启列表（`AccessibilityManagerService` 的 `onPackageUpdateFinished`）；11-26 实测也是这样，装完 8 秒列表还在，约 5 秒重连。但 11-30 安装前服务开着，`adb install -r` 后 1 分钟内没重连，列表被清空，也没有留下退出记录，原因还没查清。所以装完都打开一次 App，让自动恢复把服务写回去。
   - 所以原生层绝不能崩：服务回调不抛未捕获的异常，系统能力失败只返回 false，前台服务的启停顺序见第 4 节。
-- **应对**："设置 > 手机操作"（`phone_setup_page.dart`）先告知隐私，再逐项引导：无障碍、受限设置、后台管理、电池优化、通知、通讯录、自动恢复，查得到的显示是否已开启；服务没开启时，聊天界面顶部提示去这一页。
+- **应对**："设置 > 手机操作"（`phone_setup_page.dart`）先告知隐私，再分三组引导：必须开启（无障碍、受限设置）、建议设置（后台管理、电池优化、通知）、可选（通讯录、自动恢复），查得到的显示是否已开启；只有无障碍是必须的，分组让用户一眼看出还差什么；服务没开启时，聊天界面顶部提示去这一页。
 - **跳到无障碍设置**（12-15）
   - 荣耀 Magic6 Pro（MagicOS 11、Android 17）上的服务详情页（`android.settings.ACCESSIBILITY_DETAILS_SETTINGS`）声明了 `exported=true`，同时要求调用方持有 `OPEN_ACCESSIBILITY_DETAILS_SETTINGS` 权限。真机查到的保护级别与 [Android 17 权限声明](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/core/res/AndroidManifest.xml#6266)一致，为 `signature|installer`。普通安装的机手包豆不能直达，之前用 adb 启动也被拒绝。
   - 用公开的 [ACTION_ACCESSIBILITY_SETTINGS](https://developer.android.com/reference/android/provider/Settings#ACTION_ACCESSIBILITY_SETTINGS) 打开列表，把服务组件名传给系统设置内部参数 `:settings:fragment_args_key`。荣耀用 adb 发送相同的跳转请求能滚到「机手包豆」一行，无高亮。从 App 点击入口在原生 Android 17 模拟器上验证过，能定位并高亮；当时是刚装好、服务没开过，设置停在 TalkBack 的详情页。其他系统可能忽略参数，需手动找这一行。
