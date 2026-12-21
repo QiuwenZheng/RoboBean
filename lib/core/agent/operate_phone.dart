@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../llm/chat_types.dart';
@@ -148,10 +150,17 @@ class OperatePhone {
     final stopRequests = _stopRequests;
     if (stopRequests == null) return;
     final host = _automation.host;
-    await stopRequests.cancel();
-    if (!_stay) await host.launchApp(robobeanPackage);
-    await host.hideOverlay();
-    await host.stopForegroundRun();
-    _ref.read(phoneTaskProvider.notifier).set(null);
+    try {
+      await stopRequests.cancel();
+      if (!_stay) await host.launchApp(robobeanPackage);
+      await host.hideOverlay();
+    } on PlatformException catch (e) {
+      // 这时回复已经写好了，收尾出错不能让界面当成发送失败。
+      debugPrint('[robobean] 收尾出错：$e');
+    } finally {
+      // 前面出了什么错都要放开手机，否则之后的任务都会以为还有任务在跑。
+      _ref.read(phoneTaskProvider.notifier).set(null);
+      await host.stopForegroundRun();
+    }
   }
 }

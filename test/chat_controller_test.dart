@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:robobean/core/agent/phone_agent.dart' show robobeanPackage;
+import 'package:robobean/core/agent/phone_task.dart';
 import 'package:robobean/core/llm/chat_types.dart';
 import 'package:robobean/core/llm/model_catalog.dart';
 import 'package:robobean/core/platform/automation.dart';
@@ -9,6 +10,7 @@ import 'package:robobean/core/storage/database.dart';
 import 'package:robobean/core/storage/image_store.dart';
 import 'package:robobean/features/chat/chat_controller.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
@@ -190,6 +192,18 @@ void main() {
     expect(cancelled, isTrue);
     expect(messages.last.status, MessageStatus.stopped);
     expect(messages.last.content, '第一段');
+  });
+
+  test('生成途中控制器被销毁：中断请求，也不再刷新界面', () async {
+    await send('写一篇长文');
+    model.reply.add(const ChatDelta(content: '第一段'));
+    await Future<void>.delayed(Duration.zero);
+
+    container.dispose();
+
+    // 刷新界面的定时器是 50 毫秒，没取消的话会在销毁后更新状态而报错。
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(model.reply.hasListener, isFalse);
   });
 
   test('出错时保留已生成的部分并记下错误；出错的回复不进下一轮的历史', () async {
@@ -376,6 +390,25 @@ void main() {
       startsWith('tool:call_1:已停止：用户停止了任务\n'),
       'user:算了',
     ]);
+  });
+
+  test('收起悬浮条失败：回复不算发送失败，手机也照样放开', () async {
+    host.onHideOverlay = () => throw PlatformException(code: 'boom');
+    model.onChat = () async =>
+        toolReply('finish', {'success': true, 'summary': '深色模式已打开'});
+    final requested = model.requested.future;
+    final sending = controller().send('打开深色模式');
+    await requested;
+    final again = model.requested.future;
+    model.reply.add(operatePhone());
+    await model.reply.close();
+    await again;
+    await model.reply.close();
+    // 抛出异常的话，界面会提示发送失败，还把草稿放回输入框。
+    await sending;
+
+    expect(host.calls.last, 'stopForegroundRun');
+    expect(container.read(phoneTaskProvider), isNull);
   });
 
   test('无障碍服务没开时不启动任务，把原因告诉模型', () async {

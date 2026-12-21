@@ -200,12 +200,19 @@ class ChatController extends Notifier<Message?> {
           onDone: done.complete,
           cancelOnError: true,
         );
-    try {
-      await Future.any([done.future, _stop.future]);
-    } finally {
+    void cancel() {
       unawaited(subscription.cancel());
       _refresh?.cancel();
       _refresh = null;
+    }
+
+    // 控制器在生成途中被销毁也要清理。生成完就注销，不让这次请求和里面的图片一直留着。
+    final removeListener = ref.onDispose(cancel);
+    try {
+      await Future.any([done.future, _stop.future]);
+    } finally {
+      removeListener();
+      cancel();
     }
     return calls;
   }

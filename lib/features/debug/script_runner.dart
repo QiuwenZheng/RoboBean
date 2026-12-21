@@ -20,6 +20,9 @@ class ScriptRunner {
 
   /// `agent` 和 `ask` 命令用它创建模型客户端。
   final Future<ChatModel> Function() _createModel;
+
+  /// 正在执行的任务。结束后清空：它保存着整个过程的截图，脚本可能连着跑几十个任务。
+  PhoneAgent? _agent;
   Observation? _last;
   String? _lastText;
   final _stop = Completer<void>();
@@ -41,9 +44,10 @@ class ScriptRunner {
     if (_cancelled) return;
     _cancelledAt = _watch.elapsed;
     _stop.complete();
+    _agent?.cancel();
   }
 
-  /// 运行脚本。命令出错和停止都只记日志。
+  /// 运行脚本。命令出错和停止都只记日志，只有收尾失败时才抛出异常。
   Future<void> run(List<ScriptCommand> commands) async {
     final stopRequests = _automation.stopRequests.listen((_) {
       // 先停再记日志：写日志失败也不能让停止失效。
@@ -76,8 +80,11 @@ class ScriptRunner {
       _log('✖ 出错: $e');
     } finally {
       await stopRequests.cancel();
-      await _host.hideOverlay();
-      await _host.stopForegroundRun();
+      try {
+        await _host.hideOverlay();
+      } finally {
+        await _host.stopForegroundRun();
+      }
     }
   }
 
@@ -149,8 +156,11 @@ class ScriptRunner {
           log: _log,
           screenshots: _screenshotMode,
         );
-        unawaited(_stop.future.then((_) => agent.cancel()));
+        // 创建模型期间可能按了停止，这时不能再读屏。
+        if (_cancelled) return;
+        _agent = agent;
         (_results[argument!] ??= []).add(await agent.run(argument));
+        _agent = null;
         // Agent 操作过屏幕，之前的观察已经过时。
         _last = null;
         _lastText = null;

@@ -8,6 +8,7 @@ class FakeHost extends AutomationHostApi {
   Future<bool> Function()? onWaitForIdle;
   void Function(ActionRequest request)? onPerform;
   Future<Screenshot> Function()? onScreenshot;
+  Future<void> Function()? onHideOverlay;
   final calls = <String>[];
 
   /// 无障碍服务是否连着。
@@ -70,7 +71,10 @@ class FakeHost extends AutomationHostApi {
       systemCalls.add('installApk $path');
 
   @override
-  Future<void> hideOverlay() async => calls.add('hideOverlay');
+  Future<void> hideOverlay() async {
+    calls.add('hideOverlay');
+    await onHideOverlay?.call();
+  }
 
   @override
   Future<bool> launchApp(String packageName) async {
