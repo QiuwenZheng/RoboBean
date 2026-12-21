@@ -1,15 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 系统深色模式开启时，进程启动期间应用到 Android 窗口的主题 -->
+    <!-- 系统深色模式开启时用的窗口主题：Flutter 画出第一帧之前，看到的就是它的背景色。 -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <!-- 在 Activity 上显示启动画面。Flutter 引擎绘制第一帧时自动移除 -->
-        <item name="android:windowBackground">@drawable/launch_background</item>
-    </style>
-    <!-- 进程一启动就应用到 Android 窗口的主题。它决定 Flutter 界面初始化期间，
-         以及运行期间 Flutter 界面背后的 Android 窗口颜色。
-
-         这个主题只在 Flutter Android embedding V2 及以后使用。 -->
-    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
 </resources>

@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+    # 只改文档和笔记时不用重新构建。
+    paths-ignore: ['**.md', 'docs/**']
   pull_request:
 
 jobs:
