@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -89,14 +87,12 @@ class Messages extends Table {
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   /// 用户发的图片，存的是 ImageStore 里的文件名（第 3 版加的）。
-  TextColumn get images => text()
-      .map(const _StringListConverter())
-      .withDefault(const Constant('[]'))();
+  TextColumn get images =>
+      text().map(_stringList).withDefault(const Constant('[]'))();
 
   /// 这条回复要求调用的工具（第 4 版加的，下一列也是）。
-  TextColumn get toolCalls => text()
-      .map(const _ToolCallsConverter())
-      .withDefault(const Constant('[]'))();
+  TextColumn get toolCalls =>
+      text().map(_toolCalls).withDefault(const Constant('[]'))();
 
   /// role 是 tool 时，对应哪个工具调用。
   TextColumn get toolCallId => text().nullable()();
@@ -172,30 +168,16 @@ class AgentSteps extends Table {
   Set<Column> get primaryKey => {runId, number};
 }
 
-/// 字符串列表存成 JSON 文本。
-class _StringListConverter extends TypeConverter<List<String>, String> {
-  const _StringListConverter();
-
-  @override
-  List<String> fromSql(String fromDb) =>
-      (jsonDecode(fromDb) as List).cast<String>();
-
-  @override
-  String toSql(List<String> value) => jsonEncode(value);
-}
-
-class _ToolCallsConverter extends TypeConverter<List<ToolCall>, String> {
-  const _ToolCallsConverter();
-
-  @override
-  List<ToolCall> fromSql(String fromDb) => [
-    for (final call in jsonDecode(fromDb) as List)
+// 列表存成 JSON 文本。
+final _stringList = TypeConverter.json2<List<String>>(
+  fromJson: (json) => (json as List).cast(),
+);
+final _toolCalls = TypeConverter.json2<List<ToolCall>>(
+  fromJson: (json) => [
+    for (final call in json as List)
       ToolCall.fromJson(call as Map<String, dynamic>),
-  ];
-
-  @override
-  String toSql(List<ToolCall> value) => jsonEncode(value);
-}
+  ],
+);
 
 /// 一个能直接用的模型：模型本身加上它所属的服务商。
 class ResolvedModel {
@@ -222,8 +204,8 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'robobean'));
 
-  /// 还没发布，旧数据库只有测试机上那一份，已经是第 4 版，所以不留升级代码。
-  /// 改表结构时加一，写上让测试机升上去的那一步，升完再删（设计文档第 10 节）。
+  /// v0.1.0 发布时是第 4 版。改表结构时加一，并在 onUpgrade 里写升级步骤，
+  /// 写了就一直保留：用户手机上可能是任何一个旧版本（设计文档第 10 节）。
   @override
   int get schemaVersion => 4;
 

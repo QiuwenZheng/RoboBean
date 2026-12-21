@@ -1360,10 +1360,10 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
       const EnumNameConverter<MessageRole>(MessageRole.values);
   static JsonTypeConverter2<MessageStatus, String, String> $converterstatus =
       const EnumNameConverter<MessageStatus>(MessageStatus.values);
-  static TypeConverter<List<String>, String> $converterimages =
-      const _StringListConverter();
-  static TypeConverter<List<ToolCall>, String> $convertertoolCalls =
-      const _ToolCallsConverter();
+  static JsonTypeConverter2<List<String>, String, Object?> $converterimages =
+      _stringList;
+  static JsonTypeConverter2<List<ToolCall>, String, Object?>
+  $convertertoolCalls = _toolCalls;
 }
 
 class Message extends DataClass implements Insertable<Message> {
@@ -1483,8 +1483,12 @@ class Message extends DataClass implements Insertable<Message> {
       error: serializer.fromJson<String?>(json['error']),
       model: serializer.fromJson<String?>(json['model']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
-      images: serializer.fromJson<List<String>>(json['images']),
-      toolCalls: serializer.fromJson<List<ToolCall>>(json['toolCalls']),
+      images: $MessagesTable.$converterimages.fromJson(
+        serializer.fromJson<Object?>(json['images']),
+      ),
+      toolCalls: $MessagesTable.$convertertoolCalls.fromJson(
+        serializer.fromJson<Object?>(json['toolCalls']),
+      ),
       toolCallId: serializer.fromJson<String?>(json['toolCallId']),
     );
   }
@@ -1505,8 +1509,12 @@ class Message extends DataClass implements Insertable<Message> {
       'error': serializer.toJson<String?>(error),
       'model': serializer.toJson<String?>(model),
       'createdAt': serializer.toJson<DateTime>(createdAt),
-      'images': serializer.toJson<List<String>>(images),
-      'toolCalls': serializer.toJson<List<ToolCall>>(toolCalls),
+      'images': serializer.toJson<Object?>(
+        $MessagesTable.$converterimages.toJson(images),
+      ),
+      'toolCalls': serializer.toJson<Object?>(
+        $MessagesTable.$convertertoolCalls.toJson(toolCalls),
+      ),
       'toolCallId': serializer.toJson<String?>(toolCallId),
     };
   }
