@@ -508,6 +508,7 @@ class PhoneAgent {
     final query = _string(args['app']);
     if (query == null) return '失败：缺少 app';
     final apps = _apps ??= await _host.listLaunchableApps();
+    if (_cancelled) return '已停止，没有执行';
     final app = matchApp(apps, query);
     if (app == null) return '失败：已安装的应用里找不到"$query"';
     if (!await _host.launchApp(app.packageName)) return '失败：无法启动 ${app.label}';
@@ -673,7 +674,9 @@ class PhoneAgent {
     if (content != null && content.isNotEmpty) _log('  模型说：$content');
   }
 
+  /// 读一次屏幕；停止之后不再读。
   Future<void> _observe() async {
+    if (_cancelled) return;
     final observation = await _host.observe();
     _observation = observation;
     _screen = formatObservation(observation);
@@ -682,6 +685,7 @@ class PhoneAgent {
   /// 截一张图，[marks] 为 true 时按当前这次观察标上编号；任务被停止或截图失败时返回 null。
   /// 截图只是补充信息：失败时这一步照常只用文字描述，不让本来能做的任务出错结束。
   Future<Uint8List?> _screenshot({required bool marks}) async {
+    if (_cancelled) return null;
     try {
       final shot = await _unlessCancelled(_host.screenshot(marks));
       if (shot != null) {

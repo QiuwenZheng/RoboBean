@@ -8,8 +8,17 @@ class FakeHost extends AutomationHostApi {
   Future<bool> Function()? onWaitForIdle;
   void Function(ActionRequest request)? onPerform;
   Future<Screenshot> Function()? onScreenshot;
-  Future<void> Function()? onHideOverlay;
+
+  /// 调用过哪些方法。
   final calls = <String>[];
+
+  /// 每次记录调用时触发：测试可以在这里点停止，或者抛出异常。
+  void Function(String method)? onCall;
+
+  void _record(String method) {
+    calls.add(method);
+    onCall?.call(method);
+  }
 
   /// 无障碍服务是否连着。
   var connected = true;
@@ -36,10 +45,10 @@ class FakeHost extends AutomationHostApi {
   );
 
   @override
-  Future<void> startForegroundRun() async => calls.add('startForegroundRun');
+  Future<void> startForegroundRun() async => _record('startForegroundRun');
 
   @override
-  Future<void> stopForegroundRun() async => calls.add('stopForegroundRun');
+  Future<void> stopForegroundRun() async => _record('stopForegroundRun');
 
   @override
   Future<void> showOverlay(String text) async {}
@@ -71,19 +80,20 @@ class FakeHost extends AutomationHostApi {
       systemCalls.add('installApk $path');
 
   @override
-  Future<void> hideOverlay() async {
-    calls.add('hideOverlay');
-    await onHideOverlay?.call();
-  }
+  Future<void> hideOverlay() async => _record('hideOverlay');
 
   @override
   Future<bool> launchApp(String packageName) async {
     launched.add(packageName);
+    _record('launchApp');
     return true;
   }
 
   @override
-  Future<List<AppInfo>> listLaunchableApps() async => apps;
+  Future<List<AppInfo>> listLaunchableApps() async {
+    _record('listLaunchableApps');
+    return apps;
+  }
 
   @override
   Future<bool> waitForIdle(int quietMs, int timeoutMs) =>
@@ -91,21 +101,21 @@ class FakeHost extends AutomationHostApi {
 
   @override
   Future<Observation> observe() async {
-    calls.add('observe');
+    _record('observe');
     if (screens.isEmpty) return screen(1, []);
     return screens[min(_observed++, screens.length - 1)];
   }
 
   @override
   Future<Screenshot> screenshot(bool marks) {
-    calls.add(marks ? 'screenshot' : 'clean screenshot');
+    _record(marks ? 'screenshot' : 'clean screenshot');
     return onScreenshot?.call() ??
         Future.value(Screenshot(png: Uint8List(1), width: 1080, height: 2400));
   }
 
   @override
   Future<ActionResult> perform(ActionRequest request) async {
-    calls.add('perform');
+    _record('perform');
     performed.add(request);
     onPerform?.call(request);
     return ActionResult(success: true, method: 'node');

@@ -392,8 +392,11 @@ void main() {
     ]);
   });
 
-  test('收起悬浮条失败：回复不算发送失败，手机也照样放开', () async {
-    host.onHideOverlay = () => throw PlatformException(code: 'boom');
+  test('收尾的每一步都出错：互不影响，不算发送失败，手机也照样放开', () async {
+    const ending = ['launchApp', 'hideOverlay', 'stopForegroundRun'];
+    host.onCall = (method) {
+      if (ending.contains(method)) throw PlatformException(code: 'boom');
+    };
     model.onChat = () async =>
         toolReply('finish', {'success': true, 'summary': '深色模式已打开'});
     final requested = model.requested.future;
@@ -404,11 +407,34 @@ void main() {
     await model.reply.close();
     await again;
     await model.reply.close();
-    // 抛出异常的话，界面会提示发送失败，还把草稿放回输入框。
+    // 抛出异常的话，界面会提示发送失败，还把草稿放回输入框，用户重发就会再做一遍。
     await sending;
 
-    expect(host.calls.last, 'stopForegroundRun');
+    expect(host.calls, containsAllInOrder(ending));
     expect(container.read(phoneTaskProvider), isNull);
+  });
+
+  test('任务刚要开始时点停止：不读屏，直接收尾', () async {
+    host.onCall = (method) {
+      if (method == 'startForegroundRun') controller().stop();
+    };
+    await send('打开深色模式');
+    model.reply.add(operatePhone());
+    await model.reply.close();
+
+    final stopped = (await settled()).last;
+    expect(stopped.status, MessageStatus.stopped);
+    expect(
+      (await database.watchRun(stopped.id).first)?.outcome,
+      AgentOutcome.cancelled,
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(host.calls, [
+      'startForegroundRun',
+      'launchApp',
+      'hideOverlay',
+      'stopForegroundRun',
+    ]);
   });
 
   test('无障碍服务没开时不启动任务，把原因告诉模型', () async {

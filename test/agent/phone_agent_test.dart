@@ -458,6 +458,25 @@ void main() {
     expect(host.performed.map((r) => r.type), [ActionType.setText]);
   });
 
+  test('读应用列表时按了停止，不再打开应用，也不再读屏', () async {
+    late final PhoneAgent phoneAgent;
+    host
+      ..apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'))
+      ..onCall = (method) {
+        if (method == 'listLaunchableApps') phoneAgent.cancel();
+      };
+    phoneAgent = agent(
+      FakeModel([
+        call('open_app', {'app': '设置', 'purpose': '打开设置'}),
+      ]),
+    );
+
+    final result = await phoneAgent.run('打开设置');
+
+    expect(result.outcome, AgentOutcome.cancelled);
+    expect(host.calls, ['observe', 'listLaunchableApps']);
+  });
+
   test('按名称打开应用', () async {
     host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
     final model = FakeModel([

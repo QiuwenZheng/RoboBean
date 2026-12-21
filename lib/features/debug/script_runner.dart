@@ -184,6 +184,8 @@ class ScriptRunner {
   }
 
   Future<void> _act(ActionRequest request) async {
+    // 按文字找元素要先读屏，这期间可能按了停止。
+    if (_cancelled) return;
     final result = await _host.perform(request);
     _log(
       result.success
@@ -197,7 +199,7 @@ class ScriptRunner {
     final before = _lastText;
     final watch = Stopwatch()..start();
     final settled = await _unlessCancelled(_host.waitForIdle(400, timeoutMs));
-    if (settled == null) return;
+    if (settled == null || _cancelled) return;
     final observation = await _observe();
     final change = before == null
         ? ''

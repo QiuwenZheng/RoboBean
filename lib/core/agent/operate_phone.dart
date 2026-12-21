@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../llm/chat_types.dart';
@@ -62,7 +61,7 @@ class OperatePhone {
   final void Function() _stop;
 
   /// 整轮回复被停止时完成。
-  final Future<void> _stopped;
+  final Completer<void> _stopped;
 
   /// 占用手机期间监听悬浮条和通知上的停止；没占用时为空。
   StreamSubscription<void>? _stopRequests;
@@ -120,7 +119,9 @@ class OperatePhone {
       model: model,
       recorder: RunRecorder(db, images, runId),
     );
-    unawaited(_stopped.then((_) => agent?.cancel()));
+    unawaited(_stopped.future.then((_) => agent?.cancel()));
+    // 准备期间可能已经按了停止，上面的监听要等一下才触发，那时已经开始读屏了。
+    if (_stopped.isCompleted) agent.cancel();
     final result = await agent.run(goal);
     // 上面的监听会留到下一轮回复，不能让它一直引用着这次任务的截图。
     agent = null;
@@ -150,17 +151,20 @@ class OperatePhone {
     final stopRequests = _stopRequests;
     if (stopRequests == null) return;
     final host = _automation.host;
-    try {
-      await stopRequests.cancel();
-      if (!_stay) await host.launchApp(robobeanPackage);
-      await host.hideOverlay();
-    } on PlatformException catch (e) {
-      // 这时回复已经写好了，收尾出错不能让界面当成发送失败。
-      debugPrint('[robobean] 收尾出错：$e');
-    } finally {
-      // 前面出了什么错都要放开手机，否则之后的任务都会以为还有任务在跑。
-      _ref.read(phoneTaskProvider.notifier).set(null);
-      await host.stopForegroundRun();
+    for (final step in [
+      stopRequests.cancel,
+      if (!_stay) () => host.launchApp(robobeanPackage),
+      host.hideOverlay,
+      host.stopForegroundRun,
+    ]) {
+      // 一步出错不能影响后面的，也不能抛给界面：回复已经写好了，提示发送失败的话，
+      // 用户重发就会把事情再做一遍。
+      try {
+        await step();
+      } catch (e) {
+        debugPrint('[robobean] 收尾出错：$e');
+      }
     }
+    _ref.read(phoneTaskProvider.notifier).set(null);
   }
 }

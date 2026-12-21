@@ -99,7 +99,7 @@ class ChatController extends Notifier<Message?> {
 
   Future<void> _reply(int conversationId) async {
     _stop = Completer<void>();
-    final phone = OperatePhone(ref, stop: stop, stopped: _stop.future);
+    final phone = OperatePhone(ref, stop: stop, stopped: _stop);
     // 模型要求操作手机就去执行，把结果交给它再问一次，直到它直接回答。
     try {
       while (await _generate(conversationId, phone)) {}
