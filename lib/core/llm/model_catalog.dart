@@ -8,11 +8,11 @@ import 'openai_compatible_client.dart';
 /// 把数据库里的服务商和模型，加上加密存储里的 API Key，组装成能直接用的模型客户端。
 /// API Key 存在 flutter_secure_storage（Android Keystore 加密），不进数据库。
 class ModelCatalog {
-  ModelCatalog(this._db, [FlutterSecureStorage? storage])
-    : _storage = storage ?? const FlutterSecureStorage();
+  ModelCatalog(this._db);
+
+  static const _storage = FlutterSecureStorage();
 
   final AppDatabase _db;
-  final FlutterSecureStorage _storage;
 
   Future<String> apiKey(int providerId) async =>
       await _storage.read(key: _keyName(providerId)) ?? '';
@@ -34,14 +34,10 @@ class ModelCatalog {
         vision: resolved.model.vision,
       );
 
-  /// 默认模型的客户端。
-  Future<ChatModel> defaultChatModel() async {
-    final resolved = await _db.defaultModel();
-    if (resolved == null) {
-      throw StateError('还没有默认模型，先到设置里添加服务商和模型');
-    }
-    return chatModel(resolved);
-  }
+  /// 默认模型。没有时抛出异常，说明会直接显示给用户。
+  Future<ResolvedModel> defaultModel() async =>
+      await _db.defaultModel() ??
+      (throw const LlmException('还没有默认模型，先到设置里添加服务商和模型'));
 
   static String _keyName(int providerId) => 'provider.$providerId.apiKey';
 }

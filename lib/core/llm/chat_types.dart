@@ -48,17 +48,10 @@ class UserMessage extends ChatMessage {
 
 /// 按文件头判断图片格式：截图是 PNG，照片多半是 JPEG，data URL 里要写对。认不出时按 JPEG。
 String imageMimeType(Uint8List bytes) {
-  bool startsWith(List<int> magic, [int offset = 0]) {
-    if (bytes.length < offset + magic.length) return false;
-    for (var i = 0; i < magic.length; i++) {
-      if (bytes[offset + i] != magic[i]) return false;
-    }
-    return true;
-  }
-
-  if (startsWith([0x89, 0x50, 0x4E, 0x47])) return 'image/png';
-  if (startsWith(ascii.encode('GIF8'))) return 'image/gif';
-  if (startsWith(ascii.encode('WEBP'), 8)) return 'image/webp';
+  final head = String.fromCharCodes(bytes.take(12));
+  if (head.startsWith('\x89PNG')) return 'image/png';
+  if (head.startsWith('GIF8')) return 'image/gif';
+  if (head.endsWith('WEBP')) return 'image/webp';
   return 'image/jpeg';
 }
 
@@ -201,14 +194,9 @@ class ChatDelta {
 }
 
 class ChatResponse {
-  const ChatResponse({
-    required this.message,
-    this.finishReason,
-    this.usage = const ChatUsage(),
-  });
+  const ChatResponse({required this.message, this.usage = const ChatUsage()});
 
   final AssistantMessage message;
-  final String? finishReason;
   final ChatUsage usage;
 }
 
@@ -229,13 +217,11 @@ abstract interface class ChatModel {
   /// 能看图：设置里模型的"能看图"标记（设计文档 8.2）。为 false 时不发图片，Agent 只用 UI 树。
   bool get vision;
 
-  /// 一次性返回完整回复，Agent 用。
-  /// [requireTool] 为 true 时要求模型必须调用一个工具。
+  /// 一次性返回完整回复，Agent 用。给了 [tools] 时要求模型必须调用一个。
   /// [cancel] 完成时放弃这次请求。
   Future<ChatResponse> chat(
     List<ChatMessage> messages, {
     List<ToolSpec> tools = const [],
-    bool requireTool = false,
     Future<void>? cancel,
   });
 
@@ -279,7 +265,6 @@ ChatResponse parseChatResponse(Map<String, dynamic> json) {
       reasoning: message['reasoning_content'] as String?,
       toolCalls: toolCalls,
     ),
-    finishReason: choice['finish_reason'] as String?,
     usage: usage == null ? const ChatUsage() : _parseUsage(usage),
   );
 }

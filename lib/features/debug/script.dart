@@ -75,24 +75,8 @@ agent 在日历里加一个明天下午 3 点的"组会"
 agent 给我自己（手机号）发短信"测试"
 agent 在哔哩哔哩搜"Flutter 教程"，打开第一个视频''';
 
-const _kinds = {
-  'open': CommandKind.open,
-  'tap': CommandKind.tap,
-  'longpress': CommandKind.longPress,
-  'type': CommandKind.type,
-  'enter': CommandKind.enter,
-  'scroll': CommandKind.scroll,
-  'back': CommandKind.back,
-  'home': CommandKind.home,
-  'wait': CommandKind.wait,
-  'sleep': CommandKind.sleep,
-  'observe': CommandKind.observe,
-  'screenshot': CommandKind.screenshot,
-  'apps': CommandKind.apps,
-  'heartbeat': CommandKind.heartbeat,
-  'ask': CommandKind.ask,
-  'vision': CommandKind.vision,
-  'agent': CommandKind.agent,
+final _kinds = {
+  for (final kind in CommandKind.values) kind.name.toLowerCase(): kind,
 };
 
 const _needArgument = {

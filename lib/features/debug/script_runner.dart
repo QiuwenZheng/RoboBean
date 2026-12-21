@@ -10,24 +10,21 @@ import '../../core/llm/chat_types.dart';
 import '../../core/platform/automation.dart';
 import 'script.dart';
 
-typedef LogSink = void Function(String message);
-
 /// 按 Agent 执行一步的方式运行调试脚本：执行动作，等待界面稳定，重新观察，并报告界面是否变化。
+/// 每次运行新建一个。
 class ScriptRunner {
-  ScriptRunner(this._automation, this._log, {this.createModel});
+  ScriptRunner(this._automation, this._log, this._createModel);
 
   final Automation _automation;
-  final LogSink _log;
+  final void Function(String message) _log;
 
   /// `agent` 和 `ask` 命令用它创建模型客户端。
-  final Future<ChatModel> Function()? createModel;
-  PhoneAgent? _agent;
+  final Future<ChatModel> Function() _createModel;
   Observation? _last;
   String? _lastText;
-  var _stop = Completer<void>();
+  final _stop = Completer<void>();
   final _watch = Stopwatch();
   Duration? _cancelledAt;
-  bool _overlayFailed = false;
   int _screenshots = 0;
 
   /// 每个 agent 任务历次运行的结果，脚本结束时汇总。
@@ -44,21 +41,16 @@ class ScriptRunner {
     if (_cancelled) return;
     _cancelledAt = _watch.elapsed;
     _stop.complete();
-    _agent?.cancel();
   }
 
-  /// 运行脚本。不会抛出异常：出错和停止都只记日志。
+  /// 运行脚本。命令出错和停止都只记日志。
   Future<void> run(List<ScriptCommand> commands) async {
-    _stop = Completer<void>();
-    _cancelledAt = null;
     final stopRequests = _automation.stopRequests.listen((_) {
       // 先停再记日志：写日志失败也不能让停止失效。
       cancel();
       _log('收到停止请求');
     });
-    _watch
-      ..reset()
-      ..start();
+    _watch.start();
     try {
       if (!(await _host.getStatus()).connected) {
         _log('✖ 无障碍服务未连接，先到设置 > 手机操作里开启');
@@ -69,7 +61,7 @@ class ScriptRunner {
         final command = commands[i];
         final step = '${i + 1}/${commands.length}  ${command.source}';
         _log('▶ $step');
-        await _showOverlay(step);
+        await _host.showOverlay(step);
         if (_cancelled) break;
         await _execute(command);
       }
@@ -84,9 +76,8 @@ class ScriptRunner {
       _log('✖ 出错: $e');
     } finally {
       await stopRequests.cancel();
-      // 每一步清理单独兜底：一步失败既不能跳过后面的清理，也不能把异常抛给调用方。
-      await _cleanUp('隐藏悬浮条', _host.hideOverlay);
-      await _cleanUp('停止前台服务', _host.stopForegroundRun);
+      await _host.hideOverlay();
+      await _host.stopForegroundRun();
     }
   }
 
@@ -119,7 +110,7 @@ class ScriptRunner {
           ActionRequest(
             type: ActionType.scroll,
             direction: direction,
-            observationId: id == null ? null : _last!.observationId,
+            observationId: _last?.observationId,
             elementId: id,
           ),
         );
@@ -152,20 +143,14 @@ class ScriptRunner {
           _ => ScreenshotMode.auto,
         };
       case CommandKind.agent:
-        final agent = _agent = PhoneAgent(
+        final agent = PhoneAgent(
           automation: _automation,
-          model: await _model(),
+          model: await _createModel(),
           log: _log,
           screenshots: _screenshotMode,
         );
-        try {
-          if (!_cancelled) {
-            final result = await agent.run(argument!);
-            (_results[argument] ??= []).add(result);
-          }
-        } finally {
-          _agent = null;
-        }
+        unawaited(_stop.future.then((_) => agent.cancel()));
+        (_results[argument!] ??= []).add(await agent.run(argument));
         // Agent 操作过屏幕，之前的观察已经过时。
         _last = null;
         _lastText = null;
@@ -234,19 +219,16 @@ class ScriptRunner {
     final name = 'screenshot-${++_screenshots}.png';
     final directory = await getApplicationDocumentsDirectory();
     await File('${directory.path}/$name').writeAsBytes(shot.png);
-    final marks = shot.observationId == null
-        ? '没有标注'
-        : '编号来自观察 #${shot.observationId}';
     _log(
       '  截图 ${shot.width}×${shot.height} · ${shot.png.length ~/ 1024} KB'
-      ' · $milliseconds ms · $marks → app_flutter/$name',
+      ' · $milliseconds ms → app_flutter/$name',
     );
     return shot;
   }
 
   /// 只把截图和问题发给模型，不带 UI 树，看它能不能看懂截图、认出编号。
   Future<void> _ask(String question) async {
-    final model = await _model();
+    final model = await _createModel();
     final shot = await _screenshot();
     // 截图期间可能按了停止：截图本身没法打断，但不能再去请求模型。
     if (shot == null || _cancelled) return;
@@ -263,12 +245,6 @@ class ScriptRunner {
       ' · 输出 ${usage.completionTokens}',
     );
     _log('  模型说：${response.message.content?.trim()}');
-  }
-
-  Future<ChatModel> _model() {
-    final create = createModel;
-    if (create == null) throw StateError('没有配置模型，不能运行 agent 和 ask 命令');
-    return create();
   }
 
   Future<Observation> _observe() async {
@@ -314,9 +290,7 @@ class ScriptRunner {
         .split(' ')
         .where((w) => w.isNotEmpty)
         .toList();
-    final direction = ScrollDirection.values
-        .where((d) => d.name == words.firstOrNull)
-        .firstOrNull;
+    final direction = ScrollDirection.values.asNameMap()[words.firstOrNull];
     final rest = (direction == null ? words : words.skip(1)).join(' ');
     return (direction ?? ScrollDirection.down, rest.isEmpty ? null : rest);
   }
@@ -331,7 +305,7 @@ class ScriptRunner {
           '心跳 #$beat · ${watch.elapsed.inSeconds}s · 前台 ${observation.packageName}'
           ' · ${observation.elements.length} 个元素';
       _log('  $line');
-      await _showOverlay(line);
+      await _host.showOverlay(line);
       await _pause(const Duration(seconds: 5));
     }
   }
@@ -343,24 +317,5 @@ class ScriptRunner {
   /// 等待 [duration]，运行被取消时提前返回。
   Future<void> _pause(Duration duration) async {
     await _unlessCancelled(Future<void>.delayed(duration));
-  }
-
-  /// 悬浮条显示失败不应中断运行，但值得记一行日志。
-  Future<void> _showOverlay(String text) async {
-    try {
-      await _host.showOverlay(text);
-    } catch (e) {
-      if (_overlayFailed) return;
-      _overlayFailed = true;
-      _log('  悬浮条显示失败: $e');
-    }
-  }
-
-  Future<void> _cleanUp(String what, Future<void> Function() step) async {
-    try {
-      await step();
-    } catch (e) {
-      _log('✖ $what失败: $e');
-    }
   }
 }

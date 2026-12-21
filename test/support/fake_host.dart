@@ -6,7 +6,6 @@ import 'package:robobean/core/platform/automation.dart';
 /// 不连手机的假原生层：默认一切成功，个别方法可以替换行为，并记录调用了哪些方法。
 class FakeHost extends AutomationHostApi {
   Future<bool> Function()? onWaitForIdle;
-  Future<void> Function()? onStopForegroundRun;
   void Function(ActionRequest request)? onPerform;
   Future<Screenshot> Function()? onScreenshot;
   final calls = <String>[];
@@ -33,17 +32,13 @@ class FakeHost extends AutomationHostApi {
     notificationsAllowed: true,
     contactsAllowed: false,
     autoRestoreGranted: false,
-    restoredThisLaunch: false,
   );
 
   @override
   Future<void> startForegroundRun() async => calls.add('startForegroundRun');
 
   @override
-  Future<void> stopForegroundRun() async {
-    calls.add('stopForegroundRun');
-    await onStopForegroundRun?.call();
-  }
+  Future<void> stopForegroundRun() async => calls.add('stopForegroundRun');
 
   @override
   Future<void> showOverlay(String text) async {}
@@ -101,14 +96,7 @@ class FakeHost extends AutomationHostApi {
   Future<Screenshot> screenshot(bool marks) {
     calls.add(marks ? 'screenshot' : 'clean screenshot');
     return onScreenshot?.call() ??
-        Future.value(
-          Screenshot(
-            png: Uint8List(1),
-            width: 1080,
-            height: 2400,
-            observationId: 1,
-          ),
-        );
+        Future.value(Screenshot(png: Uint8List(1), width: 1080, height: 2400));
   }
 
   @override
@@ -126,8 +114,8 @@ class FakeHost extends AutomationHostApi {
   }
 
   @override
-  Future<bool> openSettings(String page) async {
-    systemCalls.add('openSettings $page');
+  Future<bool> openSettings(String action) async {
+    systemCalls.add('openSettings $action');
     return true;
   }
 
@@ -148,40 +136,60 @@ Observation screen(
   int observationId,
   List<UiElement> elements, {
   String packageName = 'com.example',
+  List<WindowSummary>? windows,
   bool locked = false,
   String? sensitiveApp,
 }) => Observation(
   observationId: observationId,
   packageName: packageName,
-  screenWidth: 1080,
-  screenHeight: 2400,
-  windows: [WindowSummary(index: 0, packageName: packageName, active: true)],
+  windows: windows ?? [WindowSummary(packageName: packageName, active: true)],
   elements: elements,
-  timestampMs: 0,
   locked: locked,
   sensitiveApp: sensitiveApp,
 );
 
-/// 一个可点击、带文字的元素。
-UiElement button(int id, String text) => UiElement(
+UiElement element(
+  int id,
+  String role, {
+  int parentId = -1,
+  int windowIndex = 0,
+  String? text,
+  String? description,
+  String? hint,
+  String? viewId,
+  bool clickable = false,
+  bool editable = false,
+  bool checkable = false,
+  bool enabled = true,
+  bool focused = false,
+  bool password = false,
+  double? rangeCurrent,
+  double? rangeMin,
+  double? rangeMax,
+}) => UiElement(
   id: id,
-  parentId: -1,
-  windowIndex: 0,
-  role: 'button',
+  parentId: parentId,
+  windowIndex: windowIndex,
+  role: role,
   text: text,
-  className: 'android.widget.Button',
-  clickable: true,
+  description: description,
+  hint: hint,
+  viewId: viewId,
+  clickable: clickable,
   longClickable: false,
   scrollable: false,
-  editable: false,
-  checkable: false,
+  editable: editable,
+  checkable: checkable,
   checked: false,
-  enabled: true,
-  focused: false,
+  enabled: enabled,
+  focused: focused,
   selected: false,
-  password: false,
-  left: 0,
-  top: 0,
-  right: 100,
-  bottom: 50,
+  password: password,
+  rangeCurrent: rangeCurrent,
+  rangeMin: rangeMin,
+  rangeMax: rangeMax,
 );
+
+/// 一个可点击、带文字的元素。
+UiElement button(int id, String text) =>
+    element(id, 'button', text: text, clickable: true);

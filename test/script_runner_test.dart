@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:robobean/core/platform/automation.dart';
 import 'package:robobean/features/debug/script.dart';
 import 'package:robobean/features/debug/script_runner.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/fake_host.dart';
@@ -20,6 +19,7 @@ void main() {
     final run = ScriptRunner(
       automation,
       logs.add,
+      () => throw UnimplementedError(),
     ).run(parseScript('open com.example; observe'));
     await Future<void>.delayed(const Duration(milliseconds: 50));
     automation.onStopRequested();
@@ -31,20 +31,5 @@ void main() {
       host.calls,
       containsAllInOrder(['hideOverlay', 'stopForegroundRun']),
     );
-  });
-
-  test('清理出错只记日志，不抛出，也不影响其他清理', () async {
-    final host = FakeHost()
-      ..onStopForegroundRun = () async => throw PlatformException(code: 'boom');
-    final logs = <String>[];
-
-    await ScriptRunner(
-      Automation(host: host),
-      logs.add,
-    ).run(parseScript('observe'));
-
-    expect(logs, contains(startsWith('■ 完成')));
-    expect(logs, contains(startsWith('✖ 停止前台服务失败')));
-    expect(host.calls, contains('hideOverlay'));
   });
 }

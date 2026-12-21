@@ -34,223 +34,151 @@ const _needsConfirm = {
   'description': '这一步执行后会不会立刻发出消息、发布、删除，或者造成其他难以撤回的结果',
 };
 
-Map<String, dynamic> _object(
-  Map<String, Object> properties,
-  List<String> required,
-) => {'type': 'object', 'properties': properties, 'required': required};
-
-/// 设置页的取值，和原生侧 SystemActions.SETTINGS_PAGES 一致。
+/// 设置页：给模型看的说明，和打开它的 Intent action。
 const settingsPages = {
-  'main': '设置首页',
-  'display': '显示和亮度（含深色模式）',
-  'wifi': 'WLAN',
-  'bluetooth': '蓝牙',
-  'sound': '声音',
-  'battery': '电池和省电',
-  'apps': '应用列表',
-  'accessibility': '无障碍',
-  'date': '日期和时间',
-  'location': '位置信息',
-  'nfc': 'NFC',
+  'main': ('设置首页', 'android.settings.SETTINGS'),
+  'display': ('显示和亮度（含深色模式）', 'android.settings.DISPLAY_SETTINGS'),
+  'wifi': ('WLAN', 'android.settings.WIFI_SETTINGS'),
+  'bluetooth': ('蓝牙', 'android.settings.BLUETOOTH_SETTINGS'),
+  'sound': ('声音', 'android.settings.SOUND_SETTINGS'),
+  'battery': ('电池和省电', 'android.settings.BATTERY_SAVER_SETTINGS'),
+  'apps': ('应用列表', 'android.settings.APPLICATION_SETTINGS'),
+  'accessibility': ('无障碍', 'android.settings.ACCESSIBILITY_SETTINGS'),
+  'date': ('日期和时间', 'android.settings.DATE_SETTINGS'),
+  'location': ('位置信息', 'android.settings.LOCATION_SOURCE_SETTINGS'),
+  'nfc': ('NFC', 'android.settings.NFC_SETTINGS'),
 };
+
+ToolSpec _tool(
+  String name,
+  String description,
+  Map<String, Object> args, {
+  Set<String> optional = const {},
+}) => ToolSpec(
+  name: name,
+  description: description,
+  parameters: {
+    'type': 'object',
+    'properties': args,
+    'required': [
+      for (final arg in args.keys)
+        if (!optional.contains(arg)) arg,
+    ],
+  },
+);
 
 /// 手机子 Agent 能用的工具（设计文档 5.4、5.6）。
 final phoneTools = <ToolSpec>[
-  ToolSpec(
-    name: 'tap',
-    description: '点击屏幕上的一个元素。',
-    parameters: _object(
-      {
-        'element': _element,
-        'purpose': _purpose,
-        'needs_confirm': _needsConfirm,
+  _tool('tap', '点击屏幕上的一个元素。', {
+    'element': _element,
+    'purpose': _purpose,
+    'needs_confirm': _needsConfirm,
+  }),
+  _tool('long_press', '长按屏幕上的一个元素。', {
+    'element': _element,
+    'purpose': _purpose,
+    'needs_confirm': _needsConfirm,
+  }),
+  _tool(
+    'type_text',
+    '在输入框里输入文字，会替换输入框原有的内容。',
+    {
+      'text': {'type': 'string', 'description': '要输入的文字'},
+      'element': {'type': 'integer', 'description': '输入框的编号；不填就输入到当前获得焦点的输入框'},
+      'submit': {'type': 'boolean', 'description': '输入后是否按输入法的回车（搜索、发送、前往）键'},
+      'purpose': _purpose,
+      'needs_confirm': _needsConfirm,
+    },
+    optional: {'element', 'submit'},
+  ),
+  _tool(
+    'scroll',
+    '滚动屏幕，查看当前看不到的内容。',
+    {
+      'direction': {
+        'type': 'string',
+        'enum': ['up', 'down', 'left', 'right'],
+        'description': '想看哪个方向的内容，down 表示看下面的内容',
       },
-      ['element', 'purpose', 'needs_confirm'],
-    ),
-  ),
-  ToolSpec(
-    name: 'long_press',
-    description: '长按屏幕上的一个元素。',
-    parameters: _object(
-      {
-        'element': _element,
-        'purpose': _purpose,
-        'needs_confirm': _needsConfirm,
+      'element': {
+        'type': 'integer',
+        'description': '要滚动的区域编号；不填就滚动屏幕上最大的可滚动区域',
       },
-      ['element', 'purpose', 'needs_confirm'],
-    ),
+      'purpose': _purpose,
+    },
+    optional: {'element'},
   ),
-  ToolSpec(
-    name: 'type_text',
-    description: '在输入框里输入文字，会替换输入框原有的内容。',
-    parameters: _object(
-      {
-        'text': {'type': 'string', 'description': '要输入的文字'},
-        'element': {
-          'type': 'integer',
-          'description': '输入框的编号；不填就输入到当前获得焦点的输入框',
-        },
-        'submit': {'type': 'boolean', 'description': '输入后是否按输入法的回车（搜索、发送、前往）键'},
-        'purpose': _purpose,
-        'needs_confirm': _needsConfirm,
-      },
-      ['text', 'purpose', 'needs_confirm'],
-    ),
-  ),
-  ToolSpec(
-    name: 'scroll',
-    description: '滚动屏幕，查看当前看不到的内容。',
-    parameters: _object(
-      {
-        'direction': {
-          'type': 'string',
-          'enum': ['up', 'down', 'left', 'right'],
-          'description': '想看哪个方向的内容，down 表示看下面的内容',
-        },
-        'element': {
-          'type': 'integer',
-          'description': '要滚动的区域编号；不填就滚动屏幕上最大的可滚动区域',
-        },
-        'purpose': _purpose,
-      },
-      ['direction', 'purpose'],
-    ),
-  ),
-  ToolSpec(
-    name: 'back',
-    description: '按返回键。',
-    parameters: _object({'purpose': _purpose}, ['purpose']),
-  ),
-  ToolSpec(
-    name: 'home',
-    description: '回到桌面。',
-    parameters: _object({'purpose': _purpose}, ['purpose']),
-  ),
-  ToolSpec(
-    name: 'open_app',
-    description: '打开一个已安装的应用。',
-    parameters: _object(
-      {
-        'app': {
-          'type': 'string',
-          'description': '应用名称或包名，例如"设置"或 com.android.settings',
-        },
-        'purpose': _purpose,
-      },
-      ['app', 'purpose'],
-    ),
-  ),
-  ToolSpec(
-    name: 'wait',
-    description: '等待几秒，让页面加载完成。',
-    parameters: _object(
-      {
-        'seconds': {'type': 'integer', 'minimum': 1, 'maximum': 10},
-        'purpose': _purpose,
-      },
-      ['seconds', 'purpose'],
-    ),
-  ),
-  ToolSpec(
-    name: 'look_at_screen',
-    description: '文字描述看不明白时调用，下一步会附上当前屏幕的截图。',
-    parameters: _object({'purpose': _purpose}, ['purpose']),
-  ),
-  ToolSpec(
-    name: 'set_alarm',
-    description:
-        '直接设一个闹钟，不用打开时钟应用。闹钟会在下一次到达这个时间时响，'
+  _tool('back', '按返回键。', {'purpose': _purpose}),
+  _tool('home', '回到桌面。', {'purpose': _purpose}),
+  _tool('open_app', '打开一个已安装的应用。', {
+    'app': {
+      'type': 'string',
+      'description': '应用名称或包名，例如"设置"或 com.android.settings',
+    },
+    'purpose': _purpose,
+  }),
+  _tool('wait', '等待几秒，让页面加载完成。', {
+    'seconds': {'type': 'integer', 'minimum': 1, 'maximum': 10},
+    'purpose': _purpose,
+  }),
+  _tool('look_at_screen', '文字描述看不明白时调用，下一步会附上当前屏幕的截图。', {'purpose': _purpose}),
+  _tool(
+    'set_alarm',
+    '直接设一个闹钟，不用打开时钟应用。闹钟会在下一次到达这个时间时响，'
         '例如现在是晚上，设 7:00 就是明天早上 7 点。调用后看一眼屏幕：有的时钟会弹出确认界面，需要再点保存。',
-    parameters: _object(
-      {
-        'hour': {'type': 'integer', 'minimum': 0, 'maximum': 23},
-        'minute': {'type': 'integer', 'minimum': 0, 'maximum': 59},
-        'label': {'type': 'string', 'description': '可选：闹钟备注'},
-        'purpose': _purpose,
+    {
+      'hour': {'type': 'integer', 'minimum': 0, 'maximum': 23},
+      'minute': {'type': 'integer', 'minimum': 0, 'maximum': 59},
+      'label': {'type': 'string', 'description': '可选：闹钟备注'},
+      'purpose': _purpose,
+    },
+    optional: {'label'},
+  ),
+  _tool(
+    'open_settings',
+    '直接打开系统设置的某一页：'
+        '${settingsPages.entries.map((e) => '${e.key}=${e.value.$1}').join('，')}。',
+    {
+      'page': {'type': 'string', 'enum': settingsPages.keys.toList()},
+      'purpose': _purpose,
+    },
+  ),
+  _tool(
+    'create_calendar_event',
+    '打开日历的新建日程页面并填好内容。之后还要在界面上点保存。',
+    {
+      'title': {'type': 'string'},
+      'start': {
+        'type': 'string',
+        'description': '开始时间，当地时间，格式 yyyy-MM-ddTHH:mm',
       },
-      ['hour', 'minute', 'purpose'],
-    ),
+      'end': {'type': 'string', 'description': '可选：结束时间，格式同上；不填就是开始后 1 小时'},
+      'location': {'type': 'string'},
+      'notes': {'type': 'string'},
+      'purpose': _purpose,
+    },
+    optional: {'end', 'location', 'notes'},
   ),
-  ToolSpec(
-    name: 'open_settings',
-    description:
-        '直接打开系统设置的某一页：'
-        '${settingsPages.entries.map((e) => '${e.key}=${e.value}').join('，')}。',
-    parameters: _object(
-      {
-        'page': {'type': 'string', 'enum': settingsPages.keys.toList()},
-        'purpose': _purpose,
-      },
-      ['page', 'purpose'],
-    ),
-  ),
-  ToolSpec(
-    name: 'create_calendar_event',
-    description: '打开日历的新建日程页面并填好内容。之后还要在界面上点保存。',
-    parameters: _object(
-      {
-        'title': {'type': 'string'},
-        'start': {
-          'type': 'string',
-          'description': '开始时间，当地时间，格式 yyyy-MM-ddTHH:mm',
-        },
-        'end': {'type': 'string', 'description': '可选：结束时间，格式同上；不填就是开始后 1 小时'},
-        'location': {'type': 'string'},
-        'notes': {'type': 'string'},
-        'purpose': _purpose,
-      },
-      ['title', 'start', 'purpose'],
-    ),
-  ),
-  ToolSpec(
-    name: 'list_apps',
-    description: '列出手机上能打开的应用名称。open_app 找不到应用时再用。',
-    parameters: _object({'purpose': _purpose}, ['purpose']),
-  ),
-  ToolSpec(
-    name: 'search_contacts',
-    description: '按名字在通讯录里找电话号码。找到几个人分不清是谁时，用 ask_user 问。',
-    parameters: _object(
-      {
-        'name': {'type': 'string'},
-        'purpose': _purpose,
-      },
-      ['name', 'purpose'],
-    ),
-  ),
-  ToolSpec(
-    name: 'compose_sms',
-    description: '打开短信编辑页面并填好号码和内容。之后还要在界面上点发送。',
-    parameters: _object(
-      {
-        'number': {'type': 'string', 'description': '收件人的电话号码'},
-        'text': {'type': 'string'},
-        'purpose': _purpose,
-      },
-      ['number', 'text', 'purpose'],
-    ),
-  ),
-  ToolSpec(
-    name: 'ask_user',
-    description:
-        '需要用户亲自处理（登录、验证码、支付、输入密码），或者信息不够没法继续时调用。'
+  _tool('list_apps', '列出手机上能打开的应用名称。open_app 找不到应用时再用。', {'purpose': _purpose}),
+  _tool('search_contacts', '按名字在通讯录里找电话号码。找到几个人分不清是谁时，用 ask_user 问。', {
+    'name': {'type': 'string'},
+    'purpose': _purpose,
+  }),
+  _tool('compose_sms', '打开短信编辑页面并填好号码和内容。之后还要在界面上点发送。', {
+    'number': {'type': 'string', 'description': '收件人的电话号码'},
+    'text': {'type': 'string'},
+    'purpose': _purpose,
+  }),
+  _tool(
+    'ask_user',
+    '需要用户亲自处理（登录、验证码、支付、输入密码），或者信息不够没法继续时调用。'
         '屏幕上会弹出你的问题，用户回答，或者处理好点继续之后，你接着做。',
-    parameters: _object(
-      {
-        'question': {'type': 'string', 'description': '要用户做什么或回答什么'},
-      },
-      ['question'],
-    ),
+    {
+      'question': {'type': 'string', 'description': '要用户做什么或回答什么'},
+    },
   ),
-  ToolSpec(
-    name: 'finish',
-    description: '结束任务。',
-    parameters: _object(
-      {
-        'success': {'type': 'boolean', 'description': '任务是否完成'},
-        'summary': {'type': 'string', 'description': '一句话告诉用户结果'},
-      },
-      ['success', 'summary'],
-    ),
-  ),
+  _tool('finish', '结束任务。', {
+    'success': {'type': 'boolean', 'description': '任务是否完成'},
+    'summary': {'type': 'string', 'description': '一句话告诉用户结果'},
+  }),
 ];

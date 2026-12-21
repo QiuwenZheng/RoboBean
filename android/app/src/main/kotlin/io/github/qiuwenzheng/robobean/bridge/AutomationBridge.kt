@@ -33,18 +33,15 @@ object AutomationBridge {
         return engine
     }
 
-    fun notifyServiceState(connected: Boolean) {
-        val api = events ?: return
-        scope.launch { runCatching { api.onServiceStateChanged(connected) } }
-    }
+    fun notifyServiceState() = send { onServiceStateChanged() }
 
-    fun requestStop() {
-        val api = events ?: return
-        scope.launch { runCatching { api.onStopRequested() } }
-    }
+    fun requestStop() = send { onStopRequested() }
 
-    fun notifyDebugScriptReady() {
+    fun notifyDebugScriptReady() = send { onDebugScriptReady() }
+
+    /** Dart 还没准备好时发不过去，忽略：它启动后会自己来读状态、取脚本。 */
+    private fun send(event: suspend AutomationEventsApi.() -> Unit) {
         val api = events ?: return
-        scope.launch { runCatching { api.onDebugScriptReady() } }
+        scope.launch { runCatching { api.event() } }
     }
 }

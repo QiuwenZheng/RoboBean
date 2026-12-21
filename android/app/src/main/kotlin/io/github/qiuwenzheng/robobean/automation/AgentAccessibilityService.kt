@@ -49,7 +49,7 @@ class AgentAccessibilityService : AccessibilityService() {
         overlay = OverlayController(this)
         instance = this
         AccessibilityRestorer.setWanted(this, true)
-        AutomationBridge.notifyServiceState(true)
+        AutomationBridge.notifyServiceState()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
@@ -67,7 +67,7 @@ class AgentAccessibilityService : AccessibilityService() {
         AccessibilityRestorer.setWanted(this, false)
         instance = null
         if (::overlay.isInitialized) overlay.hide()
-        AutomationBridge.notifyServiceState(false)
+        AutomationBridge.notifyServiceState()
         return super.onUnbind(intent)
     }
 
@@ -88,26 +88,15 @@ class AgentAccessibilityService : AccessibilityService() {
 
     /** 让悬浮条暂时不拦截触摸，派发 [gesture]，并挂起直到手势结束。 */
     suspend fun performGesture(gesture: GestureDescription): Boolean = withContext(Dispatchers.Main) {
-        val overlayShown = overlay.isShowing
-        if (overlayShown) {
-            overlay.setPassThrough(true)
-            delay(50)
-        }
-        try {
+        overlay.whilePassThrough {
             suspendCancellableCoroutine { continuation ->
                 val callback = object : GestureResultCallback() {
-                    override fun onCompleted(gestureDescription: GestureDescription) {
-                        if (continuation.isActive) continuation.resume(true)
-                    }
+                    override fun onCompleted(gestureDescription: GestureDescription) = continuation.resume(true)
 
-                    override fun onCancelled(gestureDescription: GestureDescription) {
-                        if (continuation.isActive) continuation.resume(false)
-                    }
+                    override fun onCancelled(gestureDescription: GestureDescription) = continuation.resume(false)
                 }
                 if (!dispatchGesture(gesture, callback, null)) continuation.resume(false)
             }
-        } finally {
-            if (overlayShown) overlay.setPassThrough(false)
         }
     }
 }

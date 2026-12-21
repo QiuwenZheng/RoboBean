@@ -16,7 +16,6 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
@@ -47,23 +46,17 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
                 ?: throw FlutterError("screenshot_failed", "截图无法转换成位图")
             hardware.copy(Bitmap.Config.ARGB_8888, true).also { hardware.recycle() }
         }
-        if (snapshot != null) mark(Canvas(image), snapshot.elements, max(image.width, image.height))
+        if (snapshot != null) mark(Canvas(image), snapshot.items, max(image.width, image.height))
         val png = ByteArrayOutputStream().use { out ->
             image.compress(Bitmap.CompressFormat.PNG, 100, out)
             out.toByteArray()
         }
-        return Screenshot(png, image.width.toLong(), image.height.toLong(), snapshot?.observationId)
+        return Screenshot(png, image.width.toLong(), image.height.toLong())
     }
 
     /** 截取整个屏幕，期间临时隐藏悬浮条。悬浮条只能在主线程操作。 */
     private suspend fun takeScreenshot(): AccessibilityService.ScreenshotResult = withContext(Dispatchers.Main) {
-        val overlay = service.overlay
-        val overlayShown = overlay.isShowing
-        if (overlayShown) {
-            overlay.setHidden(true)
-            delay(50) // 等隐藏后的画面真正显示到屏幕上
-        }
-        try {
+        service.overlay.whileHidden {
             suspendCancellableCoroutine { continuation ->
                 // 回调只交回结果，转换放到协程里做：出了异常由 Pigeon 转给 Dart，原生层不会崩溃。
                 service.takeScreenshot(
@@ -83,16 +76,14 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
                     },
                 )
             }
-        } finally {
-            if (overlayShown) overlay.setHidden(false)
         }
     }
 
     /** 只给可交互元素画框：滚动区域常常占满大半个屏幕，框上去只会挡住内容。 */
-    private fun mark(canvas: Canvas, elements: List<UiElement>, longEdge: Int) {
-        val marks = elements
-            .filter { it.clickable || it.longClickable || it.editable || it.checkable }
-            .map { it to RectF(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(), it.bottom.toFloat()) }
+    private fun mark(canvas: Canvas, items: List<UiTreeCollector.Item>, longEdge: Int) {
+        val marks = items
+            .map { it.element to RectF(it.rect) }
+            .filter { (it, _) -> it.clickable || it.longClickable || it.editable || it.checkable }
         val stroke = Paint().apply {
             style = Paint.Style.STROKE
             strokeWidth = max(2f, longEdge / 500f)

@@ -7,9 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ServiceInfo
 import android.graphics.drawable.Icon
-import android.os.Build
 import android.os.IBinder
 import io.github.qiuwenzheng.robobean.MainActivity
 import io.github.qiuwenzheng.robobean.R
@@ -23,11 +21,7 @@ class AgentForegroundService : Service() {
         private const val ACTION_STOP_RUN = "io.github.qiuwenzheng.robobean.action.STOP_RUN"
         private const val ACTION_SHUTDOWN = "io.github.qiuwenzheng.robobean.action.SHUTDOWN"
 
-        @Volatile
-        private var started = false
-
         fun start(context: Context) {
-            started = true
             context.startForegroundService(Intent(context, AgentForegroundService::class.java))
         }
 
@@ -38,8 +32,6 @@ class AgentForegroundService : Service() {
          * 而任务期间 App 有前台服务在跑，算作前台，startService() 不受后台限制。
          */
         fun stop(context: Context) {
-            if (!started) return
-            started = false
             val intent = Intent(context, AgentForegroundService::class.java).setAction(ACTION_SHUTDOWN)
             try {
                 context.startService(intent)
@@ -67,12 +59,7 @@ class AgentForegroundService : Service() {
         }
 
         // 每次 startForegroundService() 调用都必须用 startForeground() 回应。
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        startForeground(NOTIFICATION_ID, buildNotification())
         return START_NOT_STICKY
     }
 

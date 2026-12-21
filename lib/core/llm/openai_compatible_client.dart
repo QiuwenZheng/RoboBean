@@ -31,13 +31,10 @@ class OpenAiCompatibleClient implements ChatModel {
   static Future<List<String>> listModels({
     required String baseUrl,
     required String apiKey,
-    Dio? dio,
   }) async {
-    final client = dio ?? _createDio(apiKey);
     try {
-      final response = await client.get<Map<String, dynamic>>(
-        '${_normalize(baseUrl)}/models',
-      );
+      final response = await _createDio(apiKey)
+          .get<Map<String, dynamic>>('${_normalize(baseUrl)}/models');
       final data = response.data?['data'];
       if (data is! List) throw const LlmException('响应里没有 data 列表');
       return [
@@ -53,12 +50,11 @@ class OpenAiCompatibleClient implements ChatModel {
   Future<ChatResponse> chat(
     List<ChatMessage> messages, {
     List<ToolSpec> tools = const [],
-    bool requireTool = false,
     Future<void>? cancel,
   }) async {
     final cancelToken = CancelToken();
     cancel?.then((_) => cancelToken.cancel());
-    final useRequired = requireTool && !_requiredToolChoiceRejected;
+    final useRequired = tools.isNotEmpty && !_requiredToolChoiceRejected;
     try {
       return await _post(
         messages,

@@ -19,7 +19,6 @@ class ServiceStatus {
     required this.notificationsAllowed,
     required this.contactsAllowed,
     required this.autoRestoreGranted,
-    required this.restoredThisLaunch,
   });
 
   /// 服务在系统设置里已开启。
@@ -33,20 +32,15 @@ class ServiceStatus {
 
   /// 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。
   bool autoRestoreGranted;
-
-  /// 这次 App 启动时，无障碍服务是自动恢复回来的。
-  bool restoredThisLaunch;
 }
 
 class WindowSummary {
   WindowSummary({
-    required this.index,
     required this.packageName,
     this.title,
     required this.active,
   });
 
-  int index;
   String packageName;
   String? title;
   bool active;
@@ -63,7 +57,6 @@ class UiElement {
     this.description,
     this.hint,
     this.viewId,
-    required this.className,
     required this.clickable,
     required this.longClickable,
     required this.scrollable,
@@ -77,16 +70,14 @@ class UiElement {
     this.rangeCurrent,
     this.rangeMin,
     this.rangeMax,
-    required this.left,
-    required this.top,
-    required this.right,
-    required this.bottom,
   });
 
   int id;
 
   /// 最近一个被输出的祖先节点的编号；没有时为 -1。
   int parentId;
+
+  /// 在 [Observation.windows] 里的位置。
   int windowIndex;
 
   /// 取值之一：button、switch、checkbox、radio、edit、slider、image、item、scroll、text。
@@ -95,7 +86,6 @@ class UiElement {
   String? description;
   String? hint;
   String? viewId;
-  String className;
   bool clickable;
   bool longClickable;
   bool scrollable;
@@ -109,21 +99,14 @@ class UiElement {
   double? rangeCurrent;
   double? rangeMin;
   double? rangeMax;
-  int left;
-  int top;
-  int right;
-  int bottom;
 }
 
 class Observation {
   Observation({
     required this.observationId,
     required this.packageName,
-    required this.screenWidth,
-    required this.screenHeight,
     required this.windows,
     required this.elements,
-    required this.timestampMs,
     required this.locked,
     this.sensitiveApp,
   });
@@ -132,13 +115,10 @@ class Observation {
 
   /// 当前活动窗口的包名。
   String packageName;
-  int screenWidth;
-  int screenHeight;
 
   /// 最上层的窗口排在最前面。
   List<WindowSummary> windows;
   List<UiElement> elements;
-  int timestampMs;
 
   /// 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。
   bool locked;
@@ -153,10 +133,8 @@ enum ActionType {
   setText,
   imeEnter,
   scroll,
-  swipe,
   back,
   home,
-  recents,
 }
 
 enum ScrollDirection { up, down, left, right }
@@ -166,27 +144,15 @@ class ActionRequest {
     required this.type,
     this.observationId,
     this.elementId,
-    this.x,
-    this.y,
-    this.x2,
-    this.y2,
     this.text,
     this.direction,
-    this.durationMs,
   });
 
   ActionType type;
   int? observationId;
   int? elementId;
-
-  /// 单位是屏幕像素。
-  double? x;
-  double? y;
-  double? x2;
-  double? y2;
   String? text;
   ScrollDirection? direction;
-  int? durationMs;
 }
 
 class ActionResult {
@@ -208,12 +174,7 @@ class AppInfo {
 
 /// 一张截图，可交互元素上画了框和编号（设计文档 5.3）。
 class Screenshot {
-  Screenshot({
-    required this.png,
-    required this.width,
-    required this.height,
-    this.observationId,
-  });
+  Screenshot({required this.png, required this.width, required this.height});
 
   /// 原尺寸 PNG（无损）。客户端不缩放也不有损压缩：服务商会按模型自己的规则处理图片，
   /// 客户端再缩一遍等于缩两次，JPEG 还会让小字和编号变糊。
@@ -222,9 +183,6 @@ class Screenshot {
   /// 图片尺寸，就是屏幕分辨率，单位是像素。
   int width;
   int height;
-
-  /// 编号来自哪一次观察；还没读过屏幕、没有标注时为 null。
-  int? observationId;
 }
 
 @HostApi()
@@ -268,7 +226,7 @@ abstract class AutomationHostApi {
 
   void stopForegroundRun();
 
-  /// 显示悬浮状态条；已经显示时只更新文字。
+  /// 显示悬浮状态条；已经显示时只更新文字。无障碍服务没连着时不显示。
   void showOverlay(String text);
 
   void hideOverlay();
@@ -286,8 +244,8 @@ abstract class AutomationHostApi {
   /// 用系统闹钟 Intent 设一个闹钟，不经过界面操作。没有应用能处理时返回 false。
   bool setAlarm(int hour, int minute, String? label);
 
-  /// 打开一个系统设置页，[page] 的取值见设计文档 5.6。不认识或打不开时返回 false。
-  bool openSettings(String page);
+  /// 打开一个系统设置页，[action] 是它的 Intent action（设计文档 5.6）。打不开时返回 false。
+  bool openSettings(String action);
 
   /// 打开日历的新建日程页面并预填内容；保存还要在界面上点。打不开时返回 false。
   bool insertCalendarEvent(
@@ -316,7 +274,8 @@ abstract class AutomationHostApi {
 
 @FlutterApi()
 abstract class AutomationEventsApi {
-  void onServiceStateChanged(bool connected);
+  /// 无障碍服务连上或断开了。
+  void onServiceStateChanged();
 
   void onStopRequested();
 

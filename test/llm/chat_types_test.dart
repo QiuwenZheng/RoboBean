@@ -115,7 +115,6 @@ void main() {
     expect(call.name, 'open_app');
     expect(call.decodeArguments(), {'app': '设置'});
     expect(response.message.reasoning, '先打开设置');
-    expect(response.finishReason, 'tool_calls');
     expect(response.usage.promptTokens, 1200);
     expect(response.usage.cachedPromptTokens, 1024);
   });

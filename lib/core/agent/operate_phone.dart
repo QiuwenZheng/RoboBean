@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../llm/chat_types.dart';
@@ -114,13 +113,15 @@ class OperatePhone {
     final db = _ref.read(databaseProvider);
     final images = await _ref.read(imageStoreProvider.future);
     final runId = await db.startRun(messageId, goal);
-    final agent = PhoneAgent(
+    PhoneAgent? agent = PhoneAgent(
       automation: _automation,
       model: model,
       recorder: RunRecorder(db, images, runId),
     );
-    unawaited(_stopped.then((_) => agent.cancel()));
+    unawaited(_stopped.then((_) => agent?.cancel()));
     final result = await agent.run(goal);
+    // 上面的监听会留到下一轮回复，不能让它一直引用着这次任务的截图。
+    agent = null;
     await db.finishRun(runId, result.outcome, result.summary);
     return '${result.outcome.label}：${result.summary}';
   }
@@ -149,11 +150,7 @@ class OperatePhone {
     final host = _automation.host;
     await stopRequests.cancel();
     if (!_stay) await host.launchApp(robobeanPackage);
-    try {
-      await host.hideOverlay();
-    } on PlatformException {
-      // 无障碍服务中途断开了，悬浮条已经随它消失。
-    }
+    await host.hideOverlay();
     await host.stopForegroundRun();
     _ref.read(phoneTaskProvider.notifier).set(null);
   }

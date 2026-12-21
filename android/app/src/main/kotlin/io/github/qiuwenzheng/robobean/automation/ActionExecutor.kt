@@ -34,26 +34,19 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
             ActionType.SET_TEXT -> setText(request)
             ActionType.IME_ENTER -> imeEnter(request)
             ActionType.SCROLL -> scroll(request)
-            ActionType.SWIPE -> swipe(request)
             ActionType.BACK -> global(AccessibilityService.GLOBAL_ACTION_BACK)
             ActionType.HOME -> global(AccessibilityService.GLOBAL_ACTION_HOME)
-            ActionType.RECENTS -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
         }
     } catch (e: ActionError) {
         fail(e.message)
     }
 
     private suspend fun tap(request: ActionRequest, longPress: Boolean): ActionResult {
-        val target = target(request)
-        if (target != null) {
-            val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
-            val actionable = ancestorOrSelf(target.node) { if (longPress) it.isLongClickable else it.isClickable }
-            if (actionable?.performAction(action) == true) return ok("node")
-            return gesture(tapGesture(target.rect.exactCenterX(), target.rect.exactCenterY(), longPress))
-        }
-        val x = request.x ?: throw ActionError("点击需要元素编号或坐标")
-        val y = request.y ?: throw ActionError("点击需要元素编号或坐标")
-        return gesture(tapGesture(x.toFloat(), y.toFloat(), longPress))
+        val target = target(request) ?: throw ActionError("点击需要元素编号")
+        val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
+        val actionable = ancestorOrSelf(target.node) { if (longPress) it.isLongClickable else it.isClickable }
+        if (actionable?.performAction(action) == true) return ok("node")
+        return gesture(tapGesture(target.rect.exactCenterX(), target.rect.exactCenterY(), longPress))
     }
 
     /** 输入目标只能是指定的输入框或当前有焦点的输入框；确定不了就失败，不去猜。 */
@@ -101,19 +94,6 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         return gesture(scrollGesture(area, direction))
     }
 
-    private suspend fun swipe(request: ActionRequest): ActionResult {
-        val x1 = request.x
-        val y1 = request.y
-        val x2 = request.x2
-        val y2 = request.y2
-        if (x1 == null || y1 == null || x2 == null || y2 == null) throw ActionError("滑动需要起点和终点坐标")
-        val path = Path().apply {
-            moveTo(clampX(x1.toFloat()), clampY(y1.toFloat()))
-            lineTo(clampX(x2.toFloat()), clampY(y2.toFloat()))
-        }
-        return gesture(stroke(path, request.durationMs ?: 300))
-    }
-
     private fun global(action: Int): ActionResult =
         if (service.performGlobalAction(action)) ok("global") else fail("系统拒绝了全局动作")
 
@@ -128,11 +108,12 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         if (observationId != null && observationId != snapshot.observationId) {
             throw ActionError("元素编号来自过期的观察 #$observationId，当前是 #${snapshot.observationId}")
         }
-        val node = snapshot.nodes[id] ?: throw ActionError("没有编号为 $id 的元素")
+        val item = snapshot.items.getOrNull(id.toInt() - 1) ?: throw ActionError("没有编号为 $id 的元素")
+        val node = item.node
         // 视图已消失说明观察之后界面变了，旧坐标上可能已经换成别的控件（比如弹窗里的"删除"），绝不能盲点。
         if (!node.refresh()) throw ActionError("元素 [$id] 已经不在了，界面已变化，请重新观察")
         // 列表行被复用时节点还在、refresh() 也成功，但内容已经换成了别的条目，点下去就点错了。
-        val expected = snapshot.labels[id]
+        val expected = item.label
         if (expected != null) {
             val current = service.collector.labelOf(node)
             if (current != expected) {
@@ -162,7 +143,6 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
     }
 
     private fun editableWithin(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
-        if (node.isEditable) return node
         val queue = ArrayDeque(listOf(node to 0))
         while (queue.isNotEmpty()) {
             val (current, depth) = queue.removeFirst()
@@ -173,13 +153,13 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         return null
     }
 
-    private fun largestScrollable(): AccessibilityNodeInfo? {
-        val snapshot = service.collector.latest ?: return null
-        return snapshot.nodes.entries
-            .filter { it.value.refresh() && it.value.isScrollable }
-            .maxByOrNull { snapshot.bounds.getValue(it.key).let { r -> r.width() * r.height() } }
-            ?.value
-    }
+    /** refresh() 每次都要跨进程，所以先按观察时的结果从大到小排好，再逐个刷新，通常只刷新一个。 */
+    private fun largestScrollable(): AccessibilityNodeInfo? =
+        service.collector.latest?.items.orEmpty()
+            .filter { it.element.scrollable }
+            .sortedByDescending { it.rect.width() * it.rect.height() }
+            .firstOrNull { it.node.refresh() && it.node.isScrollable }
+            ?.node
 
     private suspend fun gesture(description: GestureDescription): ActionResult =
         if (service.performGesture(description)) ok("gesture") else fail("手势被取消")

@@ -207,10 +207,8 @@ enum class ActionType(val raw: Int) {
   SET_TEXT(2),
   IME_ENTER(3),
   SCROLL(4),
-  SWIPE(5),
-  BACK(6),
-  HOME(7),
-  RECENTS(8);
+  BACK(5),
+  HOME(6);
 
   companion object {
     fun ofRaw(raw: Int): ActionType? {
@@ -242,9 +240,7 @@ data class ServiceStatus (
   val notificationsAllowed: Boolean,
   val contactsAllowed: Boolean,
   /** 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。 */
-  val autoRestoreGranted: Boolean,
-  /** 这次 App 启动时，无障碍服务是自动恢复回来的。 */
-  val restoredThisLaunch: Boolean
+  val autoRestoreGranted: Boolean
 )
  {
   companion object {
@@ -255,8 +251,7 @@ data class ServiceStatus (
       val notificationsAllowed = pigeonVar_list[3] as Boolean
       val contactsAllowed = pigeonVar_list[4] as Boolean
       val autoRestoreGranted = pigeonVar_list[5] as Boolean
-      val restoredThisLaunch = pigeonVar_list[6] as Boolean
-      return ServiceStatus(enabled, connected, ignoringBatteryOptimizations, notificationsAllowed, contactsAllowed, autoRestoreGranted, restoredThisLaunch)
+      return ServiceStatus(enabled, connected, ignoringBatteryOptimizations, notificationsAllowed, contactsAllowed, autoRestoreGranted)
     }
   }
   fun toList(): List<Any?> {
@@ -267,7 +262,6 @@ data class ServiceStatus (
       notificationsAllowed,
       contactsAllowed,
       autoRestoreGranted,
-      restoredThisLaunch,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -278,7 +272,7 @@ data class ServiceStatus (
       return true
     }
     val other = other as ServiceStatus
-    return AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.connected, other.connected) && AutomationApiPigeonUtils.deepEquals(this.ignoringBatteryOptimizations, other.ignoringBatteryOptimizations) && AutomationApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && AutomationApiPigeonUtils.deepEquals(this.contactsAllowed, other.contactsAllowed) && AutomationApiPigeonUtils.deepEquals(this.autoRestoreGranted, other.autoRestoreGranted) && AutomationApiPigeonUtils.deepEquals(this.restoredThisLaunch, other.restoredThisLaunch)
+    return AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.connected, other.connected) && AutomationApiPigeonUtils.deepEquals(this.ignoringBatteryOptimizations, other.ignoringBatteryOptimizations) && AutomationApiPigeonUtils.deepEquals(this.notificationsAllowed, other.notificationsAllowed) && AutomationApiPigeonUtils.deepEquals(this.contactsAllowed, other.contactsAllowed) && AutomationApiPigeonUtils.deepEquals(this.autoRestoreGranted, other.autoRestoreGranted)
   }
 
   override fun hashCode(): Int {
@@ -289,17 +283,15 @@ data class ServiceStatus (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.notificationsAllowed)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.contactsAllowed)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.autoRestoreGranted)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.restoredThisLaunch)
     return result
   }
   override fun toString(): String {
-    return "ServiceStatus(enabled=$enabled, connected=$connected, ignoringBatteryOptimizations=$ignoringBatteryOptimizations, notificationsAllowed=$notificationsAllowed, contactsAllowed=$contactsAllowed, autoRestoreGranted=$autoRestoreGranted, restoredThisLaunch=$restoredThisLaunch)"
+    return "ServiceStatus(enabled=$enabled, connected=$connected, ignoringBatteryOptimizations=$ignoringBatteryOptimizations, notificationsAllowed=$notificationsAllowed, contactsAllowed=$contactsAllowed, autoRestoreGranted=$autoRestoreGranted)"
   }
 }
 
 /** Generated class from Pigeon that represents data sent in messages. */
 data class WindowSummary (
-  val index: Long,
   val packageName: String,
   val title: String? = null,
   val active: Boolean
@@ -307,16 +299,14 @@ data class WindowSummary (
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): WindowSummary {
-      val index = pigeonVar_list[0] as Long
-      val packageName = pigeonVar_list[1] as String
-      val title = pigeonVar_list[2] as String?
-      val active = pigeonVar_list[3] as Boolean
-      return WindowSummary(index, packageName, title, active)
+      val packageName = pigeonVar_list[0] as String
+      val title = pigeonVar_list[1] as String?
+      val active = pigeonVar_list[2] as Boolean
+      return WindowSummary(packageName, title, active)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
-      index,
       packageName,
       title,
       active,
@@ -330,19 +320,18 @@ data class WindowSummary (
       return true
     }
     val other = other as WindowSummary
-    return AutomationApiPigeonUtils.deepEquals(this.index, other.index) && AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.title, other.title) && AutomationApiPigeonUtils.deepEquals(this.active, other.active)
+    return AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.title, other.title) && AutomationApiPigeonUtils.deepEquals(this.active, other.active)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.index)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.packageName)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.title)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.active)
     return result
   }
   override fun toString(): String {
-    return "WindowSummary(index=$index, packageName=$packageName, title=$title, active=$active)"
+    return "WindowSummary(packageName=$packageName, title=$title, active=$active)"
   }
 }
 
@@ -355,6 +344,7 @@ data class UiElement (
   val id: Long,
   /** 最近一个被输出的祖先节点的编号；没有时为 -1。 */
   val parentId: Long,
+  /** 在 [Observation.windows] 里的位置。 */
   val windowIndex: Long,
   /** 取值之一：button、switch、checkbox、radio、edit、slider、image、item、scroll、text。 */
   val role: String,
@@ -362,7 +352,6 @@ data class UiElement (
   val description: String? = null,
   val hint: String? = null,
   val viewId: String? = null,
-  val className: String,
   val clickable: Boolean,
   val longClickable: Boolean,
   val scrollable: Boolean,
@@ -375,11 +364,7 @@ data class UiElement (
   val password: Boolean,
   val rangeCurrent: Double? = null,
   val rangeMin: Double? = null,
-  val rangeMax: Double? = null,
-  val left: Long,
-  val top: Long,
-  val right: Long,
-  val bottom: Long
+  val rangeMax: Double? = null
 )
  {
   companion object {
@@ -392,25 +377,20 @@ data class UiElement (
       val description = pigeonVar_list[5] as String?
       val hint = pigeonVar_list[6] as String?
       val viewId = pigeonVar_list[7] as String?
-      val className = pigeonVar_list[8] as String
-      val clickable = pigeonVar_list[9] as Boolean
-      val longClickable = pigeonVar_list[10] as Boolean
-      val scrollable = pigeonVar_list[11] as Boolean
-      val editable = pigeonVar_list[12] as Boolean
-      val checkable = pigeonVar_list[13] as Boolean
-      val checked = pigeonVar_list[14] as Boolean
-      val enabled = pigeonVar_list[15] as Boolean
-      val focused = pigeonVar_list[16] as Boolean
-      val selected = pigeonVar_list[17] as Boolean
-      val password = pigeonVar_list[18] as Boolean
-      val rangeCurrent = pigeonVar_list[19] as Double?
-      val rangeMin = pigeonVar_list[20] as Double?
-      val rangeMax = pigeonVar_list[21] as Double?
-      val left = pigeonVar_list[22] as Long
-      val top = pigeonVar_list[23] as Long
-      val right = pigeonVar_list[24] as Long
-      val bottom = pigeonVar_list[25] as Long
-      return UiElement(id, parentId, windowIndex, role, text, description, hint, viewId, className, clickable, longClickable, scrollable, editable, checkable, checked, enabled, focused, selected, password, rangeCurrent, rangeMin, rangeMax, left, top, right, bottom)
+      val clickable = pigeonVar_list[8] as Boolean
+      val longClickable = pigeonVar_list[9] as Boolean
+      val scrollable = pigeonVar_list[10] as Boolean
+      val editable = pigeonVar_list[11] as Boolean
+      val checkable = pigeonVar_list[12] as Boolean
+      val checked = pigeonVar_list[13] as Boolean
+      val enabled = pigeonVar_list[14] as Boolean
+      val focused = pigeonVar_list[15] as Boolean
+      val selected = pigeonVar_list[16] as Boolean
+      val password = pigeonVar_list[17] as Boolean
+      val rangeCurrent = pigeonVar_list[18] as Double?
+      val rangeMin = pigeonVar_list[19] as Double?
+      val rangeMax = pigeonVar_list[20] as Double?
+      return UiElement(id, parentId, windowIndex, role, text, description, hint, viewId, clickable, longClickable, scrollable, editable, checkable, checked, enabled, focused, selected, password, rangeCurrent, rangeMin, rangeMax)
     }
   }
   fun toList(): List<Any?> {
@@ -423,7 +403,6 @@ data class UiElement (
       description,
       hint,
       viewId,
-      className,
       clickable,
       longClickable,
       scrollable,
@@ -437,10 +416,6 @@ data class UiElement (
       rangeCurrent,
       rangeMin,
       rangeMax,
-      left,
-      top,
-      right,
-      bottom,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -451,7 +426,7 @@ data class UiElement (
       return true
     }
     val other = other as UiElement
-    return AutomationApiPigeonUtils.deepEquals(this.id, other.id) && AutomationApiPigeonUtils.deepEquals(this.parentId, other.parentId) && AutomationApiPigeonUtils.deepEquals(this.windowIndex, other.windowIndex) && AutomationApiPigeonUtils.deepEquals(this.role, other.role) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.description, other.description) && AutomationApiPigeonUtils.deepEquals(this.hint, other.hint) && AutomationApiPigeonUtils.deepEquals(this.viewId, other.viewId) && AutomationApiPigeonUtils.deepEquals(this.className, other.className) && AutomationApiPigeonUtils.deepEquals(this.clickable, other.clickable) && AutomationApiPigeonUtils.deepEquals(this.longClickable, other.longClickable) && AutomationApiPigeonUtils.deepEquals(this.scrollable, other.scrollable) && AutomationApiPigeonUtils.deepEquals(this.editable, other.editable) && AutomationApiPigeonUtils.deepEquals(this.checkable, other.checkable) && AutomationApiPigeonUtils.deepEquals(this.checked, other.checked) && AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.focused, other.focused) && AutomationApiPigeonUtils.deepEquals(this.selected, other.selected) && AutomationApiPigeonUtils.deepEquals(this.password, other.password) && AutomationApiPigeonUtils.deepEquals(this.rangeCurrent, other.rangeCurrent) && AutomationApiPigeonUtils.deepEquals(this.rangeMin, other.rangeMin) && AutomationApiPigeonUtils.deepEquals(this.rangeMax, other.rangeMax) && AutomationApiPigeonUtils.deepEquals(this.left, other.left) && AutomationApiPigeonUtils.deepEquals(this.top, other.top) && AutomationApiPigeonUtils.deepEquals(this.right, other.right) && AutomationApiPigeonUtils.deepEquals(this.bottom, other.bottom)
+    return AutomationApiPigeonUtils.deepEquals(this.id, other.id) && AutomationApiPigeonUtils.deepEquals(this.parentId, other.parentId) && AutomationApiPigeonUtils.deepEquals(this.windowIndex, other.windowIndex) && AutomationApiPigeonUtils.deepEquals(this.role, other.role) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.description, other.description) && AutomationApiPigeonUtils.deepEquals(this.hint, other.hint) && AutomationApiPigeonUtils.deepEquals(this.viewId, other.viewId) && AutomationApiPigeonUtils.deepEquals(this.clickable, other.clickable) && AutomationApiPigeonUtils.deepEquals(this.longClickable, other.longClickable) && AutomationApiPigeonUtils.deepEquals(this.scrollable, other.scrollable) && AutomationApiPigeonUtils.deepEquals(this.editable, other.editable) && AutomationApiPigeonUtils.deepEquals(this.checkable, other.checkable) && AutomationApiPigeonUtils.deepEquals(this.checked, other.checked) && AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.focused, other.focused) && AutomationApiPigeonUtils.deepEquals(this.selected, other.selected) && AutomationApiPigeonUtils.deepEquals(this.password, other.password) && AutomationApiPigeonUtils.deepEquals(this.rangeCurrent, other.rangeCurrent) && AutomationApiPigeonUtils.deepEquals(this.rangeMin, other.rangeMin) && AutomationApiPigeonUtils.deepEquals(this.rangeMax, other.rangeMax)
   }
 
   override fun hashCode(): Int {
@@ -464,7 +439,6 @@ data class UiElement (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.description)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.hint)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.viewId)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.className)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.clickable)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.longClickable)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.scrollable)
@@ -478,14 +452,10 @@ data class UiElement (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.rangeCurrent)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.rangeMin)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.rangeMax)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.left)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.top)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.right)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.bottom)
     return result
   }
   override fun toString(): String {
-    return "UiElement(id=$id, parentId=$parentId, windowIndex=$windowIndex, role=$role, text=$text, description=$description, hint=$hint, viewId=$viewId, className=$className, clickable=$clickable, longClickable=$longClickable, scrollable=$scrollable, editable=$editable, checkable=$checkable, checked=$checked, enabled=$enabled, focused=$focused, selected=$selected, password=$password, rangeCurrent=$rangeCurrent, rangeMin=$rangeMin, rangeMax=$rangeMax, left=$left, top=$top, right=$right, bottom=$bottom)"
+    return "UiElement(id=$id, parentId=$parentId, windowIndex=$windowIndex, role=$role, text=$text, description=$description, hint=$hint, viewId=$viewId, clickable=$clickable, longClickable=$longClickable, scrollable=$scrollable, editable=$editable, checkable=$checkable, checked=$checked, enabled=$enabled, focused=$focused, selected=$selected, password=$password, rangeCurrent=$rangeCurrent, rangeMin=$rangeMin, rangeMax=$rangeMax)"
   }
 }
 
@@ -494,12 +464,9 @@ data class Observation (
   val observationId: Long,
   /** 当前活动窗口的包名。 */
   val packageName: String,
-  val screenWidth: Long,
-  val screenHeight: Long,
   /** 最上层的窗口排在最前面。 */
   val windows: List<WindowSummary>,
   val elements: List<UiElement>,
-  val timestampMs: Long,
   /** 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。 */
   val locked: Boolean,
   /** 屏幕上有支付、银行、密码类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。 */
@@ -510,25 +477,19 @@ data class Observation (
     fun fromList(pigeonVar_list: List<Any?>): Observation {
       val observationId = pigeonVar_list[0] as Long
       val packageName = pigeonVar_list[1] as String
-      val screenWidth = pigeonVar_list[2] as Long
-      val screenHeight = pigeonVar_list[3] as Long
-      val windows = pigeonVar_list[4] as List<WindowSummary>
-      val elements = pigeonVar_list[5] as List<UiElement>
-      val timestampMs = pigeonVar_list[6] as Long
-      val locked = pigeonVar_list[7] as Boolean
-      val sensitiveApp = pigeonVar_list[8] as String?
-      return Observation(observationId, packageName, screenWidth, screenHeight, windows, elements, timestampMs, locked, sensitiveApp)
+      val windows = pigeonVar_list[2] as List<WindowSummary>
+      val elements = pigeonVar_list[3] as List<UiElement>
+      val locked = pigeonVar_list[4] as Boolean
+      val sensitiveApp = pigeonVar_list[5] as String?
+      return Observation(observationId, packageName, windows, elements, locked, sensitiveApp)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
       observationId,
       packageName,
-      screenWidth,
-      screenHeight,
       windows,
       elements,
-      timestampMs,
       locked,
       sensitiveApp,
     )
@@ -541,24 +502,21 @@ data class Observation (
       return true
     }
     val other = other as Observation
-    return AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.screenWidth, other.screenWidth) && AutomationApiPigeonUtils.deepEquals(this.screenHeight, other.screenHeight) && AutomationApiPigeonUtils.deepEquals(this.windows, other.windows) && AutomationApiPigeonUtils.deepEquals(this.elements, other.elements) && AutomationApiPigeonUtils.deepEquals(this.timestampMs, other.timestampMs) && AutomationApiPigeonUtils.deepEquals(this.locked, other.locked) && AutomationApiPigeonUtils.deepEquals(this.sensitiveApp, other.sensitiveApp)
+    return AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.packageName, other.packageName) && AutomationApiPigeonUtils.deepEquals(this.windows, other.windows) && AutomationApiPigeonUtils.deepEquals(this.elements, other.elements) && AutomationApiPigeonUtils.deepEquals(this.locked, other.locked) && AutomationApiPigeonUtils.deepEquals(this.sensitiveApp, other.sensitiveApp)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.observationId)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.packageName)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.screenWidth)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.screenHeight)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.windows)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.elements)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.timestampMs)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.locked)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.sensitiveApp)
     return result
   }
   override fun toString(): String {
-    return "Observation(observationId=$observationId, packageName=$packageName, screenWidth=$screenWidth, screenHeight=$screenHeight, windows=$windows, elements=$elements, timestampMs=$timestampMs, locked=$locked, sensitiveApp=$sensitiveApp)"
+    return "Observation(observationId=$observationId, packageName=$packageName, windows=$windows, elements=$elements, locked=$locked, sensitiveApp=$sensitiveApp)"
   }
 }
 
@@ -567,14 +525,8 @@ data class ActionRequest (
   val type: ActionType,
   val observationId: Long? = null,
   val elementId: Long? = null,
-  /** 单位是屏幕像素。 */
-  val x: Double? = null,
-  val y: Double? = null,
-  val x2: Double? = null,
-  val y2: Double? = null,
   val text: String? = null,
-  val direction: ScrollDirection? = null,
-  val durationMs: Long? = null
+  val direction: ScrollDirection? = null
 )
  {
   companion object {
@@ -582,14 +534,9 @@ data class ActionRequest (
       val type = pigeonVar_list[0] as ActionType
       val observationId = pigeonVar_list[1] as Long?
       val elementId = pigeonVar_list[2] as Long?
-      val x = pigeonVar_list[3] as Double?
-      val y = pigeonVar_list[4] as Double?
-      val x2 = pigeonVar_list[5] as Double?
-      val y2 = pigeonVar_list[6] as Double?
-      val text = pigeonVar_list[7] as String?
-      val direction = pigeonVar_list[8] as ScrollDirection?
-      val durationMs = pigeonVar_list[9] as Long?
-      return ActionRequest(type, observationId, elementId, x, y, x2, y2, text, direction, durationMs)
+      val text = pigeonVar_list[3] as String?
+      val direction = pigeonVar_list[4] as ScrollDirection?
+      return ActionRequest(type, observationId, elementId, text, direction)
     }
   }
   fun toList(): List<Any?> {
@@ -597,13 +544,8 @@ data class ActionRequest (
       type,
       observationId,
       elementId,
-      x,
-      y,
-      x2,
-      y2,
       text,
       direction,
-      durationMs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -614,7 +556,7 @@ data class ActionRequest (
       return true
     }
     val other = other as ActionRequest
-    return AutomationApiPigeonUtils.deepEquals(this.type, other.type) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.elementId, other.elementId) && AutomationApiPigeonUtils.deepEquals(this.x, other.x) && AutomationApiPigeonUtils.deepEquals(this.y, other.y) && AutomationApiPigeonUtils.deepEquals(this.x2, other.x2) && AutomationApiPigeonUtils.deepEquals(this.y2, other.y2) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.direction, other.direction) && AutomationApiPigeonUtils.deepEquals(this.durationMs, other.durationMs)
+    return AutomationApiPigeonUtils.deepEquals(this.type, other.type) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.elementId, other.elementId) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.direction, other.direction)
   }
 
   override fun hashCode(): Int {
@@ -622,17 +564,12 @@ data class ActionRequest (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.type)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.observationId)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.elementId)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.x)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.y)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.x2)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.y2)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.text)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.direction)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.durationMs)
     return result
   }
   override fun toString(): String {
-    return "ActionRequest(type=$type, observationId=$observationId, elementId=$elementId, x=$x, y=$y, x2=$x2, y2=$y2, text=$text, direction=$direction, durationMs=$durationMs)"
+    return "ActionRequest(type=$type, observationId=$observationId, elementId=$elementId, text=$text, direction=$direction)"
   }
 }
 
@@ -736,9 +673,7 @@ data class Screenshot (
   val png: ByteArray,
   /** 图片尺寸，就是屏幕分辨率，单位是像素。 */
   val width: Long,
-  val height: Long,
-  /** 编号来自哪一次观察；还没读过屏幕、没有标注时为 null。 */
-  val observationId: Long? = null
+  val height: Long
 )
  {
   companion object {
@@ -746,8 +681,7 @@ data class Screenshot (
       val png = pigeonVar_list[0] as ByteArray
       val width = pigeonVar_list[1] as Long
       val height = pigeonVar_list[2] as Long
-      val observationId = pigeonVar_list[3] as Long?
-      return Screenshot(png, width, height, observationId)
+      return Screenshot(png, width, height)
     }
   }
   fun toList(): List<Any?> {
@@ -755,7 +689,6 @@ data class Screenshot (
       png,
       width,
       height,
-      observationId,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -766,7 +699,7 @@ data class Screenshot (
       return true
     }
     val other = other as Screenshot
-    return AutomationApiPigeonUtils.deepEquals(this.png, other.png) && AutomationApiPigeonUtils.deepEquals(this.width, other.width) && AutomationApiPigeonUtils.deepEquals(this.height, other.height) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId)
+    return AutomationApiPigeonUtils.deepEquals(this.png, other.png) && AutomationApiPigeonUtils.deepEquals(this.width, other.width) && AutomationApiPigeonUtils.deepEquals(this.height, other.height)
   }
 
   override fun hashCode(): Int {
@@ -774,11 +707,10 @@ data class Screenshot (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.png)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.width)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.height)
-    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.observationId)
     return result
   }
   override fun toString(): String {
-    return "Screenshot(png=${png.contentToString()}, width=$width, height=$height, observationId=$observationId)"
+    return "Screenshot(png=${png.contentToString()}, width=$width, height=$height)"
   }
 }
 private open class AutomationApiPigeonCodec : StandardMessageCodec() {
@@ -912,7 +844,7 @@ interface AutomationHostApi {
   fun launchApp(packageName: String): Boolean
   fun startForegroundRun()
   fun stopForegroundRun()
-  /** 显示悬浮状态条；已经显示时只更新文字。 */
+  /** 显示悬浮状态条；已经显示时只更新文字。无障碍服务没连着时不显示。 */
   fun showOverlay(text: String)
   fun hideOverlay()
   /**
@@ -928,8 +860,8 @@ interface AutomationHostApi {
   fun takePendingDebugScript(): String?
   /** 用系统闹钟 Intent 设一个闹钟，不经过界面操作。没有应用能处理时返回 false。 */
   fun setAlarm(hour: Long, minute: Long, label: String?): Boolean
-  /** 打开一个系统设置页，[page] 的取值见设计文档 5.6。不认识或打不开时返回 false。 */
-  fun openSettings(page: String): Boolean
+  /** 打开一个系统设置页，[action] 是它的 Intent action（设计文档 5.6）。打不开时返回 false。 */
+  fun openSettings(action: String): Boolean
   /** 打开日历的新建日程页面并预填内容；保存还要在界面上点。打不开时返回 false。 */
   fun insertCalendarEvent(title: String, beginMillis: Long, endMillis: Long, location: String?, description: String?): Boolean
   /** 打开短信的编辑页面并预填内容；发送还要在界面上点。打不开时返回 false。 */
@@ -1278,9 +1210,9 @@ interface AutomationHostApi {
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val pageArg = args[0] as String
+            val actionArg = args[0] as String
             val wrapped: List<Any?> = try {
-              listOf(api.openSettings(pageArg))
+              listOf(api.openSettings(actionArg))
             } catch (exception: Throwable) {
               AutomationApiPigeonUtils.wrapError(exception)
             }
@@ -1408,13 +1340,14 @@ class AutomationEventsApi(private val binaryMessenger: BinaryMessenger, private 
       AutomationApiPigeonCodec()
     }
   }
-  suspend fun onServiceStateChanged(connectedArg: Boolean)
+  /** 无障碍服务连上或断开了。 */
+  suspend fun onServiceStateChanged()
 {
     val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
     return suspendCancellableCoroutine { continuation ->
       val channelName = "dev.flutter.pigeon.robobean.AutomationEventsApi.onServiceStateChanged$separatedMessageChannelSuffix"
       val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
-      channel.send(listOf(connectedArg)) {
+      channel.send(null) {
         if (it is List<*>) {
           if (it.size > 1) {
             continuation.resumeWithException(FlutterError(it[0] as String, it[1] as String, it[2] as String?))

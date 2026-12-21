@@ -22,6 +22,7 @@ import io.github.qiuwenzheng.robobean.R
 import io.github.qiuwenzheng.robobean.bridge.AutomationBridge
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
@@ -38,11 +39,8 @@ class OverlayController(private val service: AccessibilityService) {
     private val windowManager = service.getSystemService(WindowManager::class.java)
     private var root: View? = null
     private var label: TextView? = null
-    private var params: WindowManager.LayoutParams? = null
     private var panel: View? = null
     private var reply: Continuation<String?>? = null
-
-    val isShowing: Boolean get() = root != null
 
     fun show(text: String) {
         if (root == null) attach()
@@ -54,22 +52,33 @@ class OverlayController(private val service: AccessibilityService) {
         root?.let(windowManager::removeView)
         root = null
         label = null
-        params = null
     }
 
     /**
-     * 截图期间临时隐藏：悬浮条会被截进去，挡住下面的内容（实测）。
+     * 截图 [block] 期间临时隐藏：悬浮条会被截进去，挡住下面的内容（实测）。
      * 用透明度而不是 INVISIBLE：实测 INVISIBLE 后等 50 ms，截图里有时还是有悬浮条，推测是它要经过
      * 窗口管理器隐藏整个窗口，耗时不固定；改透明度只要重画一帧。
      */
-    fun setHidden(hidden: Boolean) {
-        root?.alpha = if (hidden) 0f else 1f
+    suspend fun <T> whileHidden(block: suspend () -> T): T =
+        whileChanged({ hidden -> root?.alpha = if (hidden) 0f else 1f }, block)
+
+    /** 注入手势 [block] 期间让触摸穿透悬浮条，以防手势正好落在悬浮条下面。 */
+    suspend fun <T> whilePassThrough(block: suspend () -> T): T = whileChanged(::setPassThrough, block)
+
+    private suspend fun <T> whileChanged(change: (Boolean) -> Unit, block: suspend () -> T): T {
+        if (root == null) return block()
+        change(true)
+        delay(50) // 等改动真正显示到屏幕上
+        return try {
+            block()
+        } finally {
+            change(false)
+        }
     }
 
-    /** 注入的手势执行期间让触摸穿透悬浮条，以防手势正好落在悬浮条下面。 */
-    fun setPassThrough(passThrough: Boolean) {
+    private fun setPassThrough(passThrough: Boolean) {
         val view = root ?: return
-        val layout = params ?: return
+        val layout = view.layoutParams as WindowManager.LayoutParams
         val notTouchable = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         layout.flags = if (passThrough) layout.flags or notTouchable else layout.flags and notTouchable.inv()
         windowManager.updateViewLayout(view, layout)
@@ -234,6 +243,5 @@ class OverlayController(private val service: AccessibilityService) {
         windowManager.addView(container, layout)
         root = container
         label = text
-        params = layout
     }
 }

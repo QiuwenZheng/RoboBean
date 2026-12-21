@@ -13,7 +13,11 @@ import 'screen_formatter.dart';
 
 export '../storage/database.dart' show AgentOutcome;
 
-typedef AgentLog = void Function(String message);
+const _maxSteps = 30;
+const _maxDuration = Duration(minutes: 10);
+
+/// 模型连续这么多次请求失败或没给出可用的工具调用，就放弃。
+const _maxModelErrors = 3;
 
 /// 什么时候给模型附截图（设计文档 5.2）。
 enum ScreenshotMode {
@@ -53,9 +57,6 @@ class PhoneAgent {
     required this._model,
     this._log = _noLog,
     this._recorder,
-    this.maxSteps = 30,
-    this.maxDuration = const Duration(minutes: 10),
-    this.maxModelErrors = 3,
     this.replyTimeout = const Duration(minutes: 5),
     this.screenshots = ScreenshotMode.auto,
     DateTime Function()? clock,
@@ -63,16 +64,11 @@ class PhoneAgent {
 
   final Automation _automation;
   final ChatModel _model;
-  final AgentLog _log;
+  final void Function(String message) _log;
 
   /// 把每一步存进数据库；调试脚本只看日志，不存。
   final RunRecorder? _recorder;
   final DateTime Function() _clock;
-  final int maxSteps;
-  final Duration maxDuration;
-
-  /// 模型连续这么多次请求失败或没给出可用的工具调用，就放弃。
-  final int maxModelErrors;
 
   /// 等用户确认或回答，超过这么久就结束任务。
   final Duration replyTimeout;
@@ -83,12 +79,14 @@ class PhoneAgent {
   ScreenshotMode get _screenshotMode =>
       _model.vision ? screenshots : ScreenshotMode.never;
 
-  final _stop = Completer<void>();
+  /// 停止任务时完成。每一步换一个新的：每次等待都会在它上面留下监听，监听又引用着请求和截图，
+  /// 整个任务共用一个的话，每一步的请求都要等任务结束才释放。
+  var _stop = Completer<void>();
 
   /// 整个操作过程：每一屏、模型的思考和动作、执行结果，每一步都全部发给模型。
   /// 只追加，前面的内容能命中服务商的上下文缓存（设计文档 6.2）。
   final _messages = <ChatMessage>[const SystemMessage(phoneAgentSystemPrompt)];
-  Observation? _observation;
+  late Observation _observation;
   String _screen = '';
   String? _feedback;
   List<AppInfo>? _apps;
@@ -101,7 +99,6 @@ class PhoneAgent {
 
   /// 任务用时，不算等用户的时间。
   final _watch = Stopwatch();
-  bool _overlayFailed = false;
 
   /// 下一步要附截图：模型调用了 look_at_screen，或者上一步之后界面没变化。
   bool _wantScreenshot = false;
@@ -148,21 +145,22 @@ class PhoneAgent {
 
       while (true) {
         if (_cancelled) return end(AgentOutcome.cancelled, '用户停止了任务');
+        _stop = Completer<void>();
         // 由代码强制停下，不交给模型判断：M1 实测模型会把锁屏当成"系统遮罩"，还会尝试上滑解锁。
-        if (_observation!.locked) {
+        if (_observation.locked) {
           return end(AgentOutcome.needsUser, '手机锁屏了。请先解锁再重新运行任务，机手包豆不会替你解锁。');
         }
-        if (steps >= maxSteps) {
-          return end(AgentOutcome.stepLimit, '达到 $maxSteps 步上限');
+        if (steps >= _maxSteps) {
+          return end(AgentOutcome.stepLimit, '达到 $_maxSteps 步上限');
         }
-        if (_watch.elapsed > maxDuration) {
+        if (_watch.elapsed > _maxDuration) {
           return end(
             AgentOutcome.timeLimit,
-            '超过 ${maxDuration.inMinutes} 分钟上限',
+            '超过 ${_maxDuration.inMinutes} 分钟上限',
           );
         }
 
-        final observation = _observation!;
+        final observation = _observation;
         _log(
           '── 观察 #${observation.observationId} · ${observation.packageName}'
           ' · ${observation.elements.length} 个元素',
@@ -189,15 +187,14 @@ class PhoneAgent {
             _model.chat(
               [..._messages, prompt],
               tools: phoneTools,
-              requireTool: true,
               cancel: _stop.future,
             ),
           );
         } on LlmException catch (e) {
           modelErrors++;
-          _log('  ✖ 模型请求失败（$modelErrors/$maxModelErrors）：$e');
-          if (modelErrors >= maxModelErrors) {
-            return end(AgentOutcome.error, '模型连续 $maxModelErrors 次请求失败：$e');
+          _log('  ✖ 模型请求失败（$modelErrors/$_maxModelErrors）：$e');
+          if (modelErrors >= _maxModelErrors) {
+            return end(AgentOutcome.error, '模型连续 $_maxModelErrors 次请求失败：$e');
           }
           await _pause(Duration(seconds: 2 * modelErrors));
           continue;
@@ -223,8 +220,11 @@ class PhoneAgent {
           modelErrors++;
           _feedback = problem;
           _log('  ✖ $problem');
-          if (modelErrors >= maxModelErrors) {
-            return end(AgentOutcome.error, '模型连续 $maxModelErrors 次没有给出可用的工具调用');
+          if (modelErrors >= _maxModelErrors) {
+            return end(
+              AgentOutcome.error,
+              '模型连续 $_maxModelErrors 次没有给出可用的工具调用',
+            );
           }
           continue;
         }
@@ -278,7 +278,7 @@ class PhoneAgent {
       args['purpose'] ?? args['summary'] ?? args['question'],
     );
     _log('▶ 步骤 $step：$description${purpose == null ? '' : '（$purpose）'}');
-    await _showOverlay('步骤 $step：${purpose ?? description}');
+    await _host.showOverlay('步骤 $step：${purpose ?? description}');
     final recorder = _recorder;
     if (recorder != null) {
       // 任务结束时补一张截图，用户能看到最后停在哪；这一步发给模型的截图就是同一屏，有就不用补。
@@ -297,7 +297,7 @@ class PhoneAgent {
     if (_cancelled) return null;
 
     final before = _screen;
-    final refused = await _guard(name, args, purpose);
+    final (refused, confirmed) = await _guard(name, args, purpose);
     if (_cancelled) return null;
     String result;
     switch (name) {
@@ -314,17 +314,17 @@ class PhoneAgent {
         final answer = await _prompt(purpose ?? '需要你处理一下', question: true);
         result = answer == '' ? '用户点了继续，可能已经在手机上处理好了，看看现在的屏幕' : '用户回答：$answer';
       case 'tap':
-        result = await _elementAction(ActionType.tap, args);
+        result = await _perform(ActionType.tap, args);
       case 'long_press':
-        result = await _elementAction(ActionType.longPress, args);
+        result = await _perform(ActionType.longPress, args);
       case 'type_text':
         result = await _typeText(args);
       case 'scroll':
-        result = await _scroll(args);
+        result = await _perform(ActionType.scroll, args);
       case 'back':
-        result = await _perform(ActionRequest(type: ActionType.back));
+        result = await _perform(ActionType.back, args);
       case 'home':
-        result = await _perform(ActionRequest(type: ActionType.home));
+        result = await _perform(ActionType.home, args);
       case 'open_app':
         result = await _openApp(args);
       case 'list_apps':
@@ -355,7 +355,7 @@ class PhoneAgent {
         result = '失败：没有叫 $name 的工具';
     }
     if (_cancelled) return null;
-    if (_confirmed) result = '用户点了执行，$result';
+    if (confirmed) result = '用户点了执行，$result';
 
     await _settleAndObserve();
     // 页面打开要一会儿，这时读到的还是原来的界面、机手包豆自己，或者什么都没有。
@@ -393,8 +393,8 @@ class PhoneAgent {
 
   bool get _launching =>
       !_cancelled &&
-      (_observation!.packageName == robobeanPackage ||
-          _observation!.packageName.isEmpty);
+      (_observation.packageName == robobeanPackage ||
+          _observation.packageName.isEmpty);
 
   /// 发现在原地打转就先提醒模型，还不改就问用户。
   Future<void> _checkLoop(
@@ -441,19 +441,17 @@ class PhoneAgent {
     }
   }
 
-  /// 这一步是用户在确认面板上点了执行的。
-  var _confirmed = false;
-
   /// 执行前的风险判断（设计文档 9.2）：付款不做，发送、删除这类先让用户确认。
-  /// 返回不执行的原因，可以执行时返回 null。
-  Future<String?> _guard(
+  /// 返回不执行的原因（可以执行时为 null），以及用户是不是在确认面板上点了执行。
+  Future<(String? refused, bool confirmed)> _guard(
     String name,
     Map<String, dynamic> args,
     String? purpose,
   ) async {
-    _confirmed = false;
-    if (!const {'tap', 'long_press', 'type_text'}.contains(name)) return null;
-    final elements = _observation!.elements;
+    if (!const {'tap', 'long_press', 'type_text'}.contains(name)) {
+      return (null, false);
+    }
+    final elements = _observation.elements;
     final target = elements.where((e) => e.id == _int(args['element']));
     final label = name == 'type_text'
         ? ''
@@ -464,9 +462,11 @@ class PhoneAgent {
       purpose: purpose,
     );
     if (risk == Risk.payment) {
-      return '失败：「$label」涉及付款，机手包豆不点。需要的话用 ask_user 交给用户';
+      return ('失败：「$label」涉及付款，机手包豆不点。需要的话用 ask_user 交给用户', false);
     }
-    if (risk == Risk.none && args['needs_confirm'] != true) return null;
+    if (risk == Risk.none && args['needs_confirm'] != true) {
+      return (null, false);
+    }
 
     // 只有 purpose 是模型说的，其余都是实际要做的动作和屏幕上的内容，用户拿来核对。
     final typed = elements
@@ -487,77 +487,21 @@ class PhoneAgent {
       question: false,
     );
     if (allowed == null) {
-      return '用户不同意，没有执行。不要换个方式做同样的事；没法继续就 finish 说明';
+      return ('用户不同意，没有执行。不要换个方式做同样的事；没法继续就 finish 说明', false);
     }
-    _confirmed = true;
     // 等确认时来了新消息、换了聊天对象，按钮可能还是那个"发送"，只有整屏对得上才执行。
     final shown = _screen;
     await _observe();
-    return _screen == shown ? null : '失败：等用户确认时屏幕内容变了，没有执行。按现在的屏幕重新判断';
-  }
-
-  Future<String> _elementAction(ActionType type, Map<String, dynamic> args) {
-    final id = _int(args['element']);
-    if (id == null || !_hasElement(id)) {
-      return Future.value('失败：当前屏幕没有编号为 ${args['element']} 的元素');
-    }
-    return _perform(
-      ActionRequest(
-        type: type,
-        observationId: _observation!.observationId,
-        elementId: id,
-      ),
-    );
+    return (_screen == shown ? null : '失败：等用户确认时屏幕内容变了，没有执行。按现在的屏幕重新判断', true);
   }
 
   Future<String> _typeText(Map<String, dynamic> args) async {
     final text = _string(args['text']);
     if (text == null) return '失败：缺少要输入的 text';
-    final id = _int(args['element']);
-    if (id != null && !_hasElement(id)) {
-      return '失败：当前屏幕没有编号为 $id 的元素';
-    }
-    final observationId = id == null ? null : _observation!.observationId;
-    var result = await _perform(
-      ActionRequest(
-        type: ActionType.setText,
-        text: text,
-        observationId: observationId,
-        elementId: id,
-      ),
-    );
-    if (args['submit'] == true && result.startsWith('成功')) {
-      // 回车发给刚输入的那个输入框：SET_TEXT 不会移动焦点，不指定的话会落到当前有焦点的别的输入框上。
-      final enter = await _perform(
-        ActionRequest(
-          type: ActionType.imeEnter,
-          observationId: observationId,
-          elementId: id,
-        ),
-      );
-      result = '$result；回车$enter';
-    }
-    return result;
-  }
-
-  Future<String> _scroll(Map<String, dynamic> args) {
-    final direction =
-        ScrollDirection.values
-            .where((d) => d.name == args['direction'])
-            .firstOrNull ??
-        ScrollDirection.down;
-    final id = _int(args['element']);
-    if (id != null && !_hasElement(id)) {
-      return Future.value('失败：当前屏幕没有编号为 $id 的元素');
-    }
-    return _perform(
-      ActionRequest(
-        type: ActionType.scroll,
-        direction: direction,
-        observationId: id == null ? null : _observation!.observationId,
-        elementId: id,
-      ),
-    );
+    final result = await _perform(ActionType.setText, args, text: text);
+    if (args['submit'] != true || !result.startsWith('成功')) return result;
+    // 回车发给刚输入的那个输入框：SET_TEXT 不会移动焦点，不指定的话会落到当前有焦点的别的输入框上。
+    return '$result；回车${await _perform(ActionType.imeEnter, args)}';
   }
 
   Future<String> _openApp(Map<String, dynamic> args) async {
@@ -570,11 +514,11 @@ class PhoneAgent {
     // 启动要一会儿，也可能被系统拦下，或者弹出来的是别的应用，看到它在前台才算打开。
     for (var i = 0; i < 6 && !_cancelled; i++) {
       await _settleAndObserve();
-      if (_observation!.packageName == app.packageName) {
+      if (_observation.packageName == app.packageName) {
         return '已打开 ${app.label}（${app.packageName}）';
       }
     }
-    return '失败：${app.label} 没有到前台，现在前台是 ${_observation!.packageName}。再试一次还不行就告诉用户';
+    return '失败：${app.label} 没有到前台，现在前台是 ${_observation.packageName}。再试一次还不行就告诉用户';
   }
 
   Future<String> _searchContacts(Map<String, dynamic> args) async {
@@ -614,12 +558,11 @@ class PhoneAgent {
   }
 
   Future<String> _openSettings(Map<String, dynamic> args) async {
-    final page = _string(args['page']);
-    if (page == null || !settingsPages.containsKey(page)) {
-      return '失败：不认识的设置页 $page';
-    }
-    return await _host.openSettings(page)
-        ? '已打开设置页：${settingsPages[page]}'
+    final page = args['page'];
+    final (description, action) = settingsPages[page] ?? (null, null);
+    if (action == null) return '失败：不认识的设置页 $page';
+    return await _host.openSettings(action)
+        ? '已打开设置页：$description'
         : '失败：打不开设置页 $page';
   }
 
@@ -642,10 +585,27 @@ class PhoneAgent {
     return opened ? '已打开新建日程页面并填好内容，还需要点保存' : '失败：没有日历应用能新建日程';
   }
 
-  Future<String> _perform(ActionRequest request) async {
+  /// 执行一个动作，[args] 里有元素编号就作用在那个元素上。
+  Future<String> _perform(
+    ActionType type,
+    Map<String, dynamic> args, {
+    String? text,
+  }) async {
     // 一个工具可能连发两个动作（输入后回车），停止后后面那个不能再发。
     if (_cancelled) return '已停止，没有执行';
-    final result = await _host.perform(request);
+    final id = _int(args['element']);
+    if (id != null && !_observation.elements.any((e) => e.id == id)) {
+      return '失败：当前屏幕没有编号为 $id 的元素';
+    }
+    final result = await _host.perform(
+      ActionRequest(
+        type: type,
+        observationId: _observation.observationId,
+        elementId: id,
+        text: text,
+        direction: ScrollDirection.values.asNameMap()[args['direction']],
+      ),
+    );
     return result.success
         ? '成功（${_methodLabels[result.method] ?? result.method}）'
         : '失败：${result.error ?? '原因不明'}';
@@ -672,8 +632,8 @@ class PhoneAgent {
     prompt.writeln('当前时间：${formatAgentTime(_clock())}');
     final feedback = _feedback;
     if (feedback != null) prompt.writeln('注意：$feedback');
-    prompt.writeln('当前屏幕（观察 #${_observation!.observationId}）：');
-    if (_observation!.packageName == robobeanPackage) {
+    prompt.writeln('当前屏幕（观察 #${_observation.observationId}）：');
+    if (_observation.packageName == robobeanPackage) {
       prompt.writeln('（这是机手包豆自己的界面，不要在这里操作）');
     }
     if (_attached != null) {
@@ -685,21 +645,21 @@ class PhoneAgent {
 
   /// 日志里的一行，例如 `tap [12]「显示和亮度」`。
   String _describeCall(String name, Map<String, dynamic> args) {
-    final rest = _actionArgs(args);
+    // purpose 和 needs_confirm 只用于说明和确认，剩下的才决定动作。
+    final rest = Map.of(args)
+      ..remove('purpose')
+      ..remove('needs_confirm');
     final id = _int(rest.remove('element'));
     final target = id == null ? '' : ' [$id]${_elementLabel(id)}';
     return '$name$target${rest.isEmpty ? '' : ' ${jsonEncode(rest)}'}';
   }
 
   String _elementLabel(int id) {
-    final element = _observation?.elements.where((e) => e.id == id).firstOrNull;
+    final element = _observation.elements.where((e) => e.id == id).firstOrNull;
     if (element == null) return '';
     final label = element.text ?? element.description ?? element.viewId;
     return label == null ? '' : '「$label」';
   }
-
-  bool _hasElement(int id) =>
-      _observation?.elements.any((e) => e.id == id) ?? false;
 
   void _logModelReply(ChatResponse response, int milliseconds) {
     final usage = response.usage;
@@ -749,16 +709,6 @@ class PhoneAgent {
   Future<void> _pause(Duration duration) async {
     await _unlessCancelled(Future<void>.delayed(duration));
   }
-
-  Future<void> _showOverlay(String text) async {
-    try {
-      await _host.showOverlay(text);
-    } catch (e) {
-      if (_overlayFailed) return;
-      _overlayFailed = true;
-      _log('  悬浮条显示失败: $e');
-    }
-  }
 }
 
 void _noLog(String message) {}
@@ -807,11 +757,6 @@ int? _int(Object? value) => switch (value) {
   String v => int.tryParse(v.trim()),
   _ => null,
 };
-
-/// 去掉只用于说明和确认的参数，剩下的才是真正决定动作的。
-Map<String, dynamic> _actionArgs(Map<String, dynamic> args) => Map.of(args)
-  ..remove('purpose')
-  ..remove('needs_confirm');
 
 /// 去掉元素编号和其他数字，比较两屏是不是同一个界面时用。
 String _withoutNumbers(String text) =>

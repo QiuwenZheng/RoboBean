@@ -187,7 +187,7 @@ M1 先实现了"上一步执行后界面没有变化"和"模型调用了 `look_a
 | `wait` | `seconds` | 等待后重新观察 | ✓ |
 | `ask_user` | `question` | 暂停；用户回答，或手动操作后点"继续" | ✓ |
 | `finish` | `success`、`summary` | 结束任务 | ✓ |
-| `swipe` | `from`、`to` | 坐标手势 | 原生已支持，还没给模型 |
+| `swipe` | `from`、`to` | 坐标手势 | 未排期 |
 | `look_at_screen` | — | 下一次观察强制附截图 | ✓ |
 
 每轮只执行一个手机动作。模型一次返回多个时只执行第一个，其余作废，并在下一轮告诉模型。锁屏时原生层拒绝执行任何动作（见 6.3）。
@@ -299,14 +299,14 @@ abstract class Tool {
 ```dart
 abstract interface class ChatModel {
   Future<ChatResponse> chat(List<ChatMessage> messages,
-      {List<ToolSpec> tools, bool requireTool, Future<void>? cancel});
+      {List<ToolSpec> tools, Future<void>? cancel});
   Stream<ChatDelta> stream(List<ChatMessage> messages, {List<ToolSpec> tools});
 }
 ```
 
 定义在 `lib/core/llm/chat_types.dart`，目前的实现只有 `OpenAiCompatibleClient`，Anthropic、Gemini 原生协议以后实现同一个接口。
 
-- `chat` 一次返回完整回复（包括工具调用），手机子 Agent 用。
+- `chat` 一次返回完整回复（包括工具调用），手机子 Agent 用。给了工具就要求模型必须调用一个（`tool_choice: required`，服务不支持时改用 `auto`）。
 - `stream` 按 SSE 流式返回 `ChatDelta`（正文、思考、用量），聊天用。请求带 `stream_options.include_usage`，最后一段里有用量。取消订阅就立刻中断 HTTP 请求（没用 `async*`：它要等走到下一个 `yield` 才结束，等响应头时会一直挂着）。没读到 `[DONE]` 连接就关了，按出错处理，已收到的内容保留。流式请求出错时，错误响应体也是流，要先读出来才能拿到服务商的错误信息（例如余额不足）。
 - 流式的工具调用：参数分成很多片传来，按 `index` 拼完整，在最后一个 `ChatDelta` 里一次给出。界面不需要看拼到一半的参数。
 - 消息：角色 + 内容片段（文本、图片）+ 工具调用 + 工具结果
@@ -404,7 +404,7 @@ Agent 不改机手包豆自己的权限，也不停止、不卸载它，用户�
 
 ## 10. 数据存储
 
-drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 4 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表，第 3 版给消息表加了 images 列，第 4 版给消息表加了工具调用的两列，并加了任务、步骤两张表，真机上三次升级都实测正常。发布前旧数据库只有测试机上那一份，升完的步骤就从代码里删掉，现在没有 `onUpgrade`；`schemaVersion` 不能往回改，否则 drift 会当成降级而报错。发布以后每一步升级都要一直保留，用户可能跳过几个版本才更新。
+drift 表，定义在 `lib/core/storage/database.dart`，改了表结构后用 `dart run build_runner build` 重新生成 `database.g.dart`。表随用随建，加表用 drift 的迁移（`schemaVersion` 加一，在 `onUpgrade` 里建新表）。目前是第 4 版：第 1 版是服务商、模型和设置三张表，第 2 版加了会话和消息表，第 3 版给消息表加了 images 列，第 4 版给消息表加了工具调用的两列，并加了任务、步骤两张表，真机上三次升级都实测正常。发布前旧数据库只有测试机上那一份，升完的步骤就从代码里删掉了，所以现在没有 `onUpgrade`；`schemaVersion` 不能往回改，否则 drift 会当成降级而报错。v0.1.0 发布时是第 4 版，从第 5 版起每一步升级都要一直保留，用户可能跳过几个版本才更新。
 
 | 表 | 主要字段 | 状态 |
 |---|---|---|

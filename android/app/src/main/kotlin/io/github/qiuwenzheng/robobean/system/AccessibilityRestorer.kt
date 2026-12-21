@@ -21,11 +21,6 @@ object AccessibilityRestorer {
     private const val PREFS = "accessibility_restorer"
     private const val KEY_WANTED = "wanted"
 
-    /** 这次进程启动时是否做过恢复，供调试页显示。 */
-    @Volatile
-    var restoredThisLaunch = false
-        private set
-
     fun component(context: Context) = ComponentName(context, AgentAccessibilityService::class.java)
 
     fun isGranted(context: Context): Boolean =
@@ -43,24 +38,19 @@ object AccessibilityRestorer {
         prefs(context).edit().putBoolean(KEY_WANTED, wanted).commit()
     }
 
-    /** 已授权、用户想要、服务却不在已开启列表里时，把它加回去。返回是否做了恢复。 */
-    fun restoreIfNeeded(context: Context): Boolean {
-        if (!isGranted(context) || !prefs(context).getBoolean(KEY_WANTED, false) || isEnabled(context)) {
-            return false
-        }
+    /** 已授权、用户想要、服务却不在已开启列表里时，把它加回去。 */
+    fun restoreIfNeeded(context: Context) {
+        if (!isGranted(context) || !prefs(context).getBoolean(KEY_WANTED, false) || isEnabled(context)) return
         val resolver = context.contentResolver
-        return try {
+        try {
             Settings.Secure.putString(
                 resolver,
                 Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
                 (enabledServices(context) + component(context).flattenToString()).joinToString(":"),
             )
             Settings.Secure.putInt(resolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
-            restoredThisLaunch = true
-            true
         } catch (e: SecurityException) {
             // 检查之后权限可能被收回（pm revoke），这里不能崩：崩溃本身就会再关掉一次服务。
-            false
         }
     }
 

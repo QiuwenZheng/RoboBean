@@ -38,7 +38,6 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         notificationsAllowed = context.getSystemService(NotificationManager::class.java).areNotificationsEnabled(),
         contactsAllowed = contactsAllowed(),
         autoRestoreGranted = AccessibilityRestorer.isGranted(context),
-        restoredThisLaunch = AccessibilityRestorer.restoredThisLaunch,
     )
 
     /**
@@ -72,23 +71,16 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
     override fun requestIgnoreBatteryOptimizations() =
         startSettings(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri()))
 
-    override suspend fun observe(): Observation {
-        val service = service()
-        return withContext(worker) { service.collector.collect() }
-    }
+    override suspend fun observe(): Observation = withContext(worker) { service().collector.collect() }
 
-    override suspend fun perform(request: ActionRequest): ActionResult {
-        val service = service()
-        return withContext(worker) { service.executor.perform(request) }
-    }
+    override suspend fun perform(request: ActionRequest): ActionResult =
+        withContext(worker) { service().executor.perform(request) }
 
     override suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean =
         service().waitForIdle(quietMs, timeoutMs)
 
-    override suspend fun screenshot(marks: Boolean): Screenshot {
-        val service = service()
-        return withContext(worker) { service.capturer.capture(marks) }
-    }
+    override suspend fun screenshot(marks: Boolean): Screenshot =
+        withContext(worker) { service().capturer.capture(marks) }
 
     override fun listLaunchableApps(): List<AppInfo> = AppLauncher.list(context)
 
@@ -98,7 +90,10 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
 
     override fun stopForegroundRun() = AgentForegroundService.stop(context)
 
-    override fun showOverlay(text: String) = service().overlay.show(text)
+    // 只是给用户看进度。服务断开时不显示，任务会在下一次读屏或操作时报错。
+    override fun showOverlay(text: String) {
+        AgentAccessibilityService.instance?.overlay?.show(text)
+    }
 
     override fun hideOverlay() {
         AgentAccessibilityService.instance?.overlay?.hide()
@@ -112,7 +107,7 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
     override fun setAlarm(hour: Long, minute: Long, label: String?): Boolean =
         SystemActions.setAlarm(launchContext(), hour.toInt(), minute.toInt(), label)
 
-    override fun openSettings(page: String): Boolean = SystemActions.openSettings(launchContext(), page)
+    override fun openSettings(action: String): Boolean = SystemActions.openSettings(launchContext(), action)
 
     override fun insertCalendarEvent(
         title: String,

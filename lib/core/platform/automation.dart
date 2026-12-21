@@ -15,14 +15,14 @@ class Automation implements AutomationEventsApi {
 
   final AutomationHostApi host;
   final _stopRequests = StreamController<void>.broadcast();
-  final _serviceState = StreamController<bool>.broadcast();
+  final _serviceState = StreamController<void>.broadcast();
   final _debugScriptReady = StreamController<void>.broadcast();
 
   /// 用户在悬浮条或通知上点了停止。
   Stream<void> get stopRequests => _stopRequests.stream;
 
-  /// 无障碍服务连上（true）或断开（false）。
-  Stream<bool> get serviceState => _serviceState.stream;
+  /// 无障碍服务连上或断开了。
+  Stream<void> get serviceState => _serviceState.stream;
 
   /// App 运行期间 adb 发来了调试脚本。
   Stream<void> get debugScriptReady => _debugScriptReady.stream;
@@ -31,7 +31,7 @@ class Automation implements AutomationEventsApi {
   void onStopRequested() => _stopRequests.add(null);
 
   @override
-  void onServiceStateChanged(bool connected) => _serviceState.add(connected);
+  void onServiceStateChanged() => _serviceState.add(null);
 
   @override
   void onDebugScriptReady() => _debugScriptReady.add(null);

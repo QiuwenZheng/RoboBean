@@ -7,24 +7,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
-import android.provider.Settings
 
 /** 不经过界面、直接用 Intent 完成的系统能力（设计文档 5.6，执行通道的第 1 层）。 */
 object SystemActions {
-    private val SETTINGS_PAGES = mapOf(
-        "main" to Settings.ACTION_SETTINGS,
-        "display" to Settings.ACTION_DISPLAY_SETTINGS,
-        "wifi" to Settings.ACTION_WIFI_SETTINGS,
-        "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
-        "sound" to Settings.ACTION_SOUND_SETTINGS,
-        "battery" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
-        "apps" to Settings.ACTION_APPLICATION_SETTINGS,
-        "accessibility" to Settings.ACTION_ACCESSIBILITY_SETTINGS,
-        "date" to Settings.ACTION_DATE_SETTINGS,
-        "location" to Settings.ACTION_LOCATION_SOURCE_SETTINGS,
-        "nfc" to Settings.ACTION_NFC_SETTINGS,
-    )
-
     /** EXTRA_SKIP_UI 请求时钟直接保存、不弹编辑界面；有的时钟 App 会忽略它，这时界面上还要确认。 */
     fun setAlarm(context: Context, hour: Int, minute: Int, label: String?): Boolean {
         val intent = Intent(AlarmClock.ACTION_SET_ALARM)
@@ -35,10 +20,7 @@ object SystemActions {
         return start(context, intent)
     }
 
-    fun openSettings(context: Context, page: String): Boolean {
-        val action = SETTINGS_PAGES[page] ?: return false
-        return start(context, Intent(action))
-    }
+    fun openSettings(context: Context, action: String): Boolean = start(context, Intent(action))
 
     fun insertCalendarEvent(
         context: Context,

@@ -35,7 +35,6 @@ class StreamModel implements ChatModel {
   Future<ChatResponse> chat(
     List<ChatMessage> messages, {
     List<ToolSpec> tools = const [],
-    bool requireTool = false,
     Future<void>? cancel,
   }) => onChat!();
 }

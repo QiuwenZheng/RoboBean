@@ -111,17 +111,7 @@ int _deepHash(Object? value) {
   return value.hashCode;
 }
 
-enum ActionType {
-  tap,
-  longPress,
-  setText,
-  imeEnter,
-  scroll,
-  swipe,
-  back,
-  home,
-  recents,
-}
+enum ActionType { tap, longPress, setText, imeEnter, scroll, back, home }
 
 enum ScrollDirection { up, down, left, right }
 
@@ -133,7 +123,6 @@ class ServiceStatus {
     required this.notificationsAllowed,
     required this.contactsAllowed,
     required this.autoRestoreGranted,
-    required this.restoredThisLaunch,
   });
 
   /// 服务在系统设置里已开启。
@@ -151,9 +140,6 @@ class ServiceStatus {
   /// 用户已用 adb 授予 WRITE_SECURE_SETTINGS，被系统清理后 App 能自己重新开启无障碍。
   bool autoRestoreGranted;
 
-  /// 这次 App 启动时，无障碍服务是自动恢复回来的。
-  bool restoredThisLaunch;
-
   List<Object?> _toList() {
     return <Object?>[
       enabled,
@@ -162,7 +148,6 @@ class ServiceStatus {
       notificationsAllowed,
       contactsAllowed,
       autoRestoreGranted,
-      restoredThisLaunch,
     ];
   }
 
@@ -179,7 +164,6 @@ class ServiceStatus {
       notificationsAllowed: result[3]! as bool,
       contactsAllowed: result[4]! as bool,
       autoRestoreGranted: result[5]! as bool,
-      restoredThisLaunch: result[6]! as bool,
     );
   }
 
@@ -200,8 +184,7 @@ class ServiceStatus {
         ) &&
         _deepEquals(notificationsAllowed, other.notificationsAllowed) &&
         _deepEquals(contactsAllowed, other.contactsAllowed) &&
-        _deepEquals(autoRestoreGranted, other.autoRestoreGranted) &&
-        _deepEquals(restoredThisLaunch, other.restoredThisLaunch);
+        _deepEquals(autoRestoreGranted, other.autoRestoreGranted);
   }
 
   @override
@@ -210,19 +193,12 @@ class ServiceStatus {
 
   @override
   String toString() {
-    return 'ServiceStatus(enabled: $enabled, connected: $connected, ignoringBatteryOptimizations: $ignoringBatteryOptimizations, notificationsAllowed: $notificationsAllowed, contactsAllowed: $contactsAllowed, autoRestoreGranted: $autoRestoreGranted, restoredThisLaunch: $restoredThisLaunch)';
+    return 'ServiceStatus(enabled: $enabled, connected: $connected, ignoringBatteryOptimizations: $ignoringBatteryOptimizations, notificationsAllowed: $notificationsAllowed, contactsAllowed: $contactsAllowed, autoRestoreGranted: $autoRestoreGranted)';
   }
 }
 
 class WindowSummary {
-  WindowSummary({
-    required this.index,
-    required this.packageName,
-    this.title,
-    required this.active,
-  });
-
-  int index;
+  WindowSummary({required this.packageName, this.title, required this.active});
 
   String packageName;
 
@@ -231,7 +207,7 @@ class WindowSummary {
   bool active;
 
   List<Object?> _toList() {
-    return <Object?>[index, packageName, title, active];
+    return <Object?>[packageName, title, active];
   }
 
   Object encode() {
@@ -241,10 +217,9 @@ class WindowSummary {
   static WindowSummary decode(Object result) {
     result as List<Object?>;
     return WindowSummary(
-      index: result[0]! as int,
-      packageName: result[1]! as String,
-      title: result[2] as String?,
-      active: result[3]! as bool,
+      packageName: result[0]! as String,
+      title: result[1] as String?,
+      active: result[2]! as bool,
     );
   }
 
@@ -257,8 +232,7 @@ class WindowSummary {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(index, other.index) &&
-        _deepEquals(packageName, other.packageName) &&
+    return _deepEquals(packageName, other.packageName) &&
         _deepEquals(title, other.title) &&
         _deepEquals(active, other.active);
   }
@@ -269,7 +243,7 @@ class WindowSummary {
 
   @override
   String toString() {
-    return 'WindowSummary(index: $index, packageName: $packageName, title: $title, active: $active)';
+    return 'WindowSummary(packageName: $packageName, title: $title, active: $active)';
   }
 }
 
@@ -284,7 +258,6 @@ class UiElement {
     this.description,
     this.hint,
     this.viewId,
-    required this.className,
     required this.clickable,
     required this.longClickable,
     required this.scrollable,
@@ -298,10 +271,6 @@ class UiElement {
     this.rangeCurrent,
     this.rangeMin,
     this.rangeMax,
-    required this.left,
-    required this.top,
-    required this.right,
-    required this.bottom,
   });
 
   int id;
@@ -309,6 +278,7 @@ class UiElement {
   /// 最近一个被输出的祖先节点的编号；没有时为 -1。
   int parentId;
 
+  /// 在 [Observation.windows] 里的位置。
   int windowIndex;
 
   /// 取值之一：button、switch、checkbox、radio、edit、slider、image、item、scroll、text。
@@ -321,8 +291,6 @@ class UiElement {
   String? hint;
 
   String? viewId;
-
-  String className;
 
   bool clickable;
 
@@ -350,14 +318,6 @@ class UiElement {
 
   double? rangeMax;
 
-  int left;
-
-  int top;
-
-  int right;
-
-  int bottom;
-
   List<Object?> _toList() {
     return <Object?>[
       id,
@@ -368,7 +328,6 @@ class UiElement {
       description,
       hint,
       viewId,
-      className,
       clickable,
       longClickable,
       scrollable,
@@ -382,10 +341,6 @@ class UiElement {
       rangeCurrent,
       rangeMin,
       rangeMax,
-      left,
-      top,
-      right,
-      bottom,
     ];
   }
 
@@ -404,24 +359,19 @@ class UiElement {
       description: result[5] as String?,
       hint: result[6] as String?,
       viewId: result[7] as String?,
-      className: result[8]! as String,
-      clickable: result[9]! as bool,
-      longClickable: result[10]! as bool,
-      scrollable: result[11]! as bool,
-      editable: result[12]! as bool,
-      checkable: result[13]! as bool,
-      checked: result[14]! as bool,
-      enabled: result[15]! as bool,
-      focused: result[16]! as bool,
-      selected: result[17]! as bool,
-      password: result[18]! as bool,
-      rangeCurrent: result[19] as double?,
-      rangeMin: result[20] as double?,
-      rangeMax: result[21] as double?,
-      left: result[22]! as int,
-      top: result[23]! as int,
-      right: result[24]! as int,
-      bottom: result[25]! as int,
+      clickable: result[8]! as bool,
+      longClickable: result[9]! as bool,
+      scrollable: result[10]! as bool,
+      editable: result[11]! as bool,
+      checkable: result[12]! as bool,
+      checked: result[13]! as bool,
+      enabled: result[14]! as bool,
+      focused: result[15]! as bool,
+      selected: result[16]! as bool,
+      password: result[17]! as bool,
+      rangeCurrent: result[18] as double?,
+      rangeMin: result[19] as double?,
+      rangeMax: result[20] as double?,
     );
   }
 
@@ -442,7 +392,6 @@ class UiElement {
         _deepEquals(description, other.description) &&
         _deepEquals(hint, other.hint) &&
         _deepEquals(viewId, other.viewId) &&
-        _deepEquals(className, other.className) &&
         _deepEquals(clickable, other.clickable) &&
         _deepEquals(longClickable, other.longClickable) &&
         _deepEquals(scrollable, other.scrollable) &&
@@ -455,11 +404,7 @@ class UiElement {
         _deepEquals(password, other.password) &&
         _deepEquals(rangeCurrent, other.rangeCurrent) &&
         _deepEquals(rangeMin, other.rangeMin) &&
-        _deepEquals(rangeMax, other.rangeMax) &&
-        _deepEquals(left, other.left) &&
-        _deepEquals(top, other.top) &&
-        _deepEquals(right, other.right) &&
-        _deepEquals(bottom, other.bottom);
+        _deepEquals(rangeMax, other.rangeMax);
   }
 
   @override
@@ -468,7 +413,7 @@ class UiElement {
 
   @override
   String toString() {
-    return 'UiElement(id: $id, parentId: $parentId, windowIndex: $windowIndex, role: $role, text: $text, description: $description, hint: $hint, viewId: $viewId, className: $className, clickable: $clickable, longClickable: $longClickable, scrollable: $scrollable, editable: $editable, checkable: $checkable, checked: $checked, enabled: $enabled, focused: $focused, selected: $selected, password: $password, rangeCurrent: $rangeCurrent, rangeMin: $rangeMin, rangeMax: $rangeMax, left: $left, top: $top, right: $right, bottom: $bottom)';
+    return 'UiElement(id: $id, parentId: $parentId, windowIndex: $windowIndex, role: $role, text: $text, description: $description, hint: $hint, viewId: $viewId, clickable: $clickable, longClickable: $longClickable, scrollable: $scrollable, editable: $editable, checkable: $checkable, checked: $checked, enabled: $enabled, focused: $focused, selected: $selected, password: $password, rangeCurrent: $rangeCurrent, rangeMin: $rangeMin, rangeMax: $rangeMax)';
   }
 }
 
@@ -476,11 +421,8 @@ class Observation {
   Observation({
     required this.observationId,
     required this.packageName,
-    required this.screenWidth,
-    required this.screenHeight,
     required this.windows,
     required this.elements,
-    required this.timestampMs,
     required this.locked,
     this.sensitiveApp,
   });
@@ -490,16 +432,10 @@ class Observation {
   /// 当前活动窗口的包名。
   String packageName;
 
-  int screenWidth;
-
-  int screenHeight;
-
   /// 最上层的窗口排在最前面。
   List<WindowSummary> windows;
 
   List<UiElement> elements;
-
-  int timestampMs;
 
   /// 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。
   bool locked;
@@ -511,11 +447,8 @@ class Observation {
     return <Object?>[
       observationId,
       packageName,
-      screenWidth,
-      screenHeight,
       windows,
       elements,
-      timestampMs,
       locked,
       sensitiveApp,
     ];
@@ -530,13 +463,10 @@ class Observation {
     return Observation(
       observationId: result[0]! as int,
       packageName: result[1]! as String,
-      screenWidth: result[2]! as int,
-      screenHeight: result[3]! as int,
-      windows: (result[4]! as List<Object?>).cast<WindowSummary>(),
-      elements: (result[5]! as List<Object?>).cast<UiElement>(),
-      timestampMs: result[6]! as int,
-      locked: result[7]! as bool,
-      sensitiveApp: result[8] as String?,
+      windows: (result[2]! as List<Object?>).cast<WindowSummary>(),
+      elements: (result[3]! as List<Object?>).cast<UiElement>(),
+      locked: result[4]! as bool,
+      sensitiveApp: result[5] as String?,
     );
   }
 
@@ -551,11 +481,8 @@ class Observation {
     }
     return _deepEquals(observationId, other.observationId) &&
         _deepEquals(packageName, other.packageName) &&
-        _deepEquals(screenWidth, other.screenWidth) &&
-        _deepEquals(screenHeight, other.screenHeight) &&
         _deepEquals(windows, other.windows) &&
         _deepEquals(elements, other.elements) &&
-        _deepEquals(timestampMs, other.timestampMs) &&
         _deepEquals(locked, other.locked) &&
         _deepEquals(sensitiveApp, other.sensitiveApp);
   }
@@ -566,7 +493,7 @@ class Observation {
 
   @override
   String toString() {
-    return 'Observation(observationId: $observationId, packageName: $packageName, screenWidth: $screenWidth, screenHeight: $screenHeight, windows: $windows, elements: $elements, timestampMs: $timestampMs, locked: $locked, sensitiveApp: $sensitiveApp)';
+    return 'Observation(observationId: $observationId, packageName: $packageName, windows: $windows, elements: $elements, locked: $locked, sensitiveApp: $sensitiveApp)';
   }
 }
 
@@ -575,13 +502,8 @@ class ActionRequest {
     required this.type,
     this.observationId,
     this.elementId,
-    this.x,
-    this.y,
-    this.x2,
-    this.y2,
     this.text,
     this.direction,
-    this.durationMs,
   });
 
   ActionType type;
@@ -590,34 +512,12 @@ class ActionRequest {
 
   int? elementId;
 
-  /// 单位是屏幕像素。
-  double? x;
-
-  double? y;
-
-  double? x2;
-
-  double? y2;
-
   String? text;
 
   ScrollDirection? direction;
 
-  int? durationMs;
-
   List<Object?> _toList() {
-    return <Object?>[
-      type,
-      observationId,
-      elementId,
-      x,
-      y,
-      x2,
-      y2,
-      text,
-      direction,
-      durationMs,
-    ];
+    return <Object?>[type, observationId, elementId, text, direction];
   }
 
   Object encode() {
@@ -630,13 +530,8 @@ class ActionRequest {
       type: result[0]! as ActionType,
       observationId: result[1] as int?,
       elementId: result[2] as int?,
-      x: result[3] as double?,
-      y: result[4] as double?,
-      x2: result[5] as double?,
-      y2: result[6] as double?,
-      text: result[7] as String?,
-      direction: result[8] as ScrollDirection?,
-      durationMs: result[9] as int?,
+      text: result[3] as String?,
+      direction: result[4] as ScrollDirection?,
     );
   }
 
@@ -652,13 +547,8 @@ class ActionRequest {
     return _deepEquals(type, other.type) &&
         _deepEquals(observationId, other.observationId) &&
         _deepEquals(elementId, other.elementId) &&
-        _deepEquals(x, other.x) &&
-        _deepEquals(y, other.y) &&
-        _deepEquals(x2, other.x2) &&
-        _deepEquals(y2, other.y2) &&
         _deepEquals(text, other.text) &&
-        _deepEquals(direction, other.direction) &&
-        _deepEquals(durationMs, other.durationMs);
+        _deepEquals(direction, other.direction);
   }
 
   @override
@@ -667,7 +557,7 @@ class ActionRequest {
 
   @override
   String toString() {
-    return 'ActionRequest(type: $type, observationId: $observationId, elementId: $elementId, x: $x, y: $y, x2: $x2, y2: $y2, text: $text, direction: $direction, durationMs: $durationMs)';
+    return 'ActionRequest(type: $type, observationId: $observationId, elementId: $elementId, text: $text, direction: $direction)';
   }
 }
 
@@ -770,12 +660,7 @@ class AppInfo {
 
 /// 一张截图，可交互元素上画了框和编号（设计文档 5.3）。
 class Screenshot {
-  Screenshot({
-    required this.png,
-    required this.width,
-    required this.height,
-    this.observationId,
-  });
+  Screenshot({required this.png, required this.width, required this.height});
 
   /// 原尺寸 PNG（无损）。客户端不缩放也不有损压缩：服务商会按模型自己的规则处理图片，
   /// 客户端再缩一遍等于缩两次，JPEG 还会让小字和编号变糊。
@@ -786,11 +671,8 @@ class Screenshot {
 
   int height;
 
-  /// 编号来自哪一次观察；还没读过屏幕、没有标注时为 null。
-  int? observationId;
-
   List<Object?> _toList() {
-    return <Object?>[png, width, height, observationId];
+    return <Object?>[png, width, height];
   }
 
   Object encode() {
@@ -803,7 +685,6 @@ class Screenshot {
       png: result[0]! as Uint8List,
       width: result[1]! as int,
       height: result[2]! as int,
-      observationId: result[3] as int?,
     );
   }
 
@@ -818,8 +699,7 @@ class Screenshot {
     }
     return _deepEquals(png, other.png) &&
         _deepEquals(width, other.width) &&
-        _deepEquals(height, other.height) &&
-        _deepEquals(observationId, other.observationId);
+        _deepEquals(height, other.height);
   }
 
   @override
@@ -828,7 +708,7 @@ class Screenshot {
 
   @override
   String toString() {
-    return 'Screenshot(png: $png, width: $width, height: $height, observationId: $observationId)';
+    return 'Screenshot(png: $png, width: $width, height: $height)';
   }
 }
 
@@ -1196,7 +1076,7 @@ class AutomationHostApi {
     );
   }
 
-  /// 显示悬浮状态条；已经显示时只更新文字。
+  /// 显示悬浮状态条；已经显示时只更新文字。无障碍服务没连着时不显示。
   Future<void> showOverlay(String text) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.robobean.AutomationHostApi.showOverlay$pigeonVar_messageChannelSuffix';
@@ -1302,8 +1182,8 @@ class AutomationHostApi {
     return pigeonVar_replyValue! as bool;
   }
 
-  /// 打开一个系统设置页，[page] 的取值见设计文档 5.6。不认识或打不开时返回 false。
-  Future<bool> openSettings(String page) async {
+  /// 打开一个系统设置页，[action] 是它的 Intent action（设计文档 5.6）。打不开时返回 false。
+  Future<bool> openSettings(String action) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.robobean.AutomationHostApi.openSettings$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1312,7 +1192,7 @@ class AutomationHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[page],
+      <Object?>[action],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
@@ -1459,7 +1339,8 @@ class AutomationHostApi {
 abstract class AutomationEventsApi {
   static const MessageCodec<Object?> pigeonChannelCodec = _PigeonCodec();
 
-  void onServiceStateChanged(bool connected);
+  /// 无障碍服务连上或断开了。
+  void onServiceStateChanged();
 
   void onStopRequested();
 
@@ -1484,10 +1365,8 @@ abstract class AutomationEventsApi {
         pigeonVar_channel.setMessageHandler(null);
       } else {
         pigeonVar_channel.setMessageHandler((Object? message) async {
-          final List<Object?> args = message! as List<Object?>;
-          final bool arg_connected = args[0]! as bool;
           try {
-            api.onServiceStateChanged(arg_connected);
+            api.onServiceStateChanged();
             return wrapResponse(empty: true);
           } on PlatformException catch (e) {
             return wrapResponse(error: e);

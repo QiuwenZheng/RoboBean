@@ -29,7 +29,7 @@ class MainActivity : FlutterActivity() {
         val relaunched = savedInstanceState != null ||
             (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
         // 引擎可能比 Activity 活得久（Activity 退出后引擎还在），这时 Dart 不会自己来取脚本，要通知它。
-        if (!relaunched && captureDebugScript(intent)) AutomationBridge.notifyDebugScriptReady()
+        if (!relaunched) captureDebugScript(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -37,19 +37,18 @@ class MainActivity : FlutterActivity() {
         setIntent(intent)
         if (intent.hasExtra(REQUEST_CONTACTS)) requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 0)
         // 已在运行的 Dart 侧自己察觉不到新 intent：Activity 可能一直处于 resumed 状态，不会触发 onResume。
-        if (captureDebugScript(intent)) AutomationBridge.notifyDebugScriptReady()
+        captureDebugScript(intent)
     }
 
     /**
      * 处理 `adb shell am start --activity-single-top -n <pkg>/.DebugScriptEntry --es script "open ...;observe"`。
      * 只认经过 DebugScriptEntry 来的 intent：这个入口只在 debug 包里有，而且要求只有 adb 才有的权限。
-     * 返回是否保存了脚本。
      */
-    private fun captureDebugScript(intent: Intent?): Boolean {
-        val script = intent?.getStringExtra("script") ?: return false
+    private fun captureDebugScript(intent: Intent) {
+        val script = intent.getStringExtra("script") ?: return
         intent.removeExtra("script")
-        if (intent.component?.className != "$packageName.DebugScriptEntry") return false
+        if (intent.component?.className != "$packageName.DebugScriptEntry") return
         AutomationBridge.pendingDebugScript = script
-        return true
+        AutomationBridge.notifyDebugScriptReady()
     }
 }

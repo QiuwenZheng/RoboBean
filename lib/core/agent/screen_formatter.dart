@@ -33,7 +33,6 @@ String formatObservation(Observation observation) {
     );
     return out.toString();
   }
-  final windows = {for (final w in observation.windows) w.index: w};
   final multiWindow = observation.windows.length > 1;
   final depths = <int, int>{};
   int? currentWindow;
@@ -41,11 +40,11 @@ String formatObservation(Observation observation) {
   for (final element in observation.elements) {
     if (element.windowIndex != currentWindow) {
       currentWindow = element.windowIndex;
-      final window = windows[currentWindow];
-      final title = window?.title;
+      final window = observation.windows[element.windowIndex];
+      final title = window.title;
       if (multiWindow) {
-        final name = title ?? window?.packageName ?? '未知';
-        out.writeln('== 窗口: $name${window?.active == true ? '（当前）' : ''} ==');
+        final name = title ?? window.packageName;
+        out.writeln('== 窗口: $name${window.active ? '（当前）' : ''} ==');
       } else if (title != null) {
         out.writeln('页面: $title');
       }
