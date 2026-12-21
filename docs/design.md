@@ -686,7 +686,7 @@ T3、T4 没到 80%，没有通过。原因和处理：
 
 ### 17.2 发布一个版本
 
-1. 改 `pubspec.yaml` 的 `version`，例如 `0.1.1+3`：`+` 前面是版本号，后面的数字每次加 1。第一次发布用的 `0.1.0+2` 已经改好。
+1. 改 `pubspec.yaml` 的 `version`，例如 `0.1.1+3`：`+` 前面是版本号，后面的数字每次加 1。
 2. 在 `CHANGELOG.md` 顶部加一节 `## 0.1.1`，它会成为 Release 说明，也显示在 App 的更新页里。
 3. 提交后打 tag 并推送：`git tag v0.1.1`，`git push origin v0.1.1`。[release.yml](../.github/workflows/release.yml) 会检查版本号和 tag 一致，构建签名的安装包，再分别发布到两边。一边失败时，在 Actions 页面只重跑失败的任务。Gitee 那边如果 Release 已经建好、只是安装包没传上去，重跑会接着用它（12-11 在本机用假的接口模拟过）。
 
