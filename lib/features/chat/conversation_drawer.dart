@@ -73,11 +73,14 @@ class _ConversationDrawerState extends ConsumerState<ConversationDrawer> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final current = ref.watch(currentConversationProvider).value;
-    final live = ref.watch(chatControllerProvider);
     // 正在生成回复的会话不能删：生成结束时还要把回复写回去。
-    final generating = live?.status == MessageStatus.streaming
-        ? live!.conversationId
-        : null;
+    final generating = ref.watch(
+      chatControllerProvider.select(
+        (live) => live?.status == MessageStatus.streaming
+            ? live!.conversationId
+            : null,
+      ),
+    );
     final conversations =
         ref.watch(_conversationsProvider(_keyword)).value ?? const [];
 

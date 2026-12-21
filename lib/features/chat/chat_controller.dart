@@ -28,7 +28,6 @@ final chatControllerProvider = NotifierProvider<ChatController, Message?>(
 );
 
 class ChatController extends Notifier<Message?> {
-  StreamSubscription<ChatDelta>? _subscription;
   final _content = StringBuffer();
   final _reasoning = StringBuffer();
   Timer? _refresh;
@@ -45,14 +44,12 @@ class ChatController extends Notifier<Message?> {
 
   AppDatabase get _db => ref.read(databaseProvider);
 
+  /// 正在生成的回复，内容是到目前为止收到的。
+  Message get _current =>
+      state!.copyWith(content: '$_content', reasoning: '$_reasoning');
+
   @override
-  Message? build() {
-    ref.onDispose(() {
-      _subscription?.cancel();
-      _refresh?.cancel();
-    });
-    return null;
-  }
+  Message? build() => null;
 
   /// 发一条消息，可以带图片（界面上只有默认模型能看图时才能选图）。
   /// 存图片或写数据库出错时消息没发出去，抛出异常，界面把草稿放回输入框。
@@ -127,12 +124,10 @@ class ChatController extends Notifier<Message?> {
     final ChatModel model;
     final List<ToolCall> calls;
     try {
-      final resolved = await _db.defaultModel();
-      if (resolved == null) {
-        throw const LlmException('还没有默认模型，先到设置里添加服务商和模型');
-      }
+      final catalog = ref.read(modelCatalogProvider);
+      final resolved = await catalog.defaultModel();
       state = state!.copyWith(model: Value(resolved.model.modelId));
-      model = await ref.read(modelCatalogProvider).chatModel(resolved);
+      model = await catalog.chatModel(resolved);
       calls = await _stream(model, await _history(rows, vision: model.vision));
     } catch (e) {
       // 读默认模型、API Key 或图片出错也记在这条回复上：界面上看得到，忙碌标志也会清掉。
@@ -147,12 +142,7 @@ class ChatController extends Notifier<Message?> {
     }
 
     final results = await _db.saveToolCalls(
-      state!.copyWith(
-        content: '$_content',
-        reasoning: '$_reasoning',
-        status: MessageStatus.done,
-        toolCalls: calls,
-      ),
+      _current.copyWith(status: MessageStatus.done, toolCalls: calls),
     );
     for (final (i, call) in calls.indexed) {
       // 执行完也先不改 state 里的状态，下一条消息会接上：中间闪一下"已完成"，发送按钮就露出来了。
@@ -193,7 +183,7 @@ class ChatController extends Notifier<Message?> {
     if (_stop.isCompleted) return const [];
     var calls = const <ToolCall>[];
     final done = Completer<void>();
-    final subscription = _subscription = model
+    final subscription = model
         .stream(history, tools: OperatePhone.tools)
         .listen(
           (delta) {
@@ -203,10 +193,7 @@ class ChatController extends Notifier<Message?> {
             // 每个分片都刷新界面太频繁，攒 50 毫秒刷新一次。
             _refresh ??= Timer(const Duration(milliseconds: 50), () {
               _refresh = null;
-              state = state!.copyWith(
-                content: '$_content',
-                reasoning: '$_reasoning',
-              );
+              state = _current;
             });
           },
           onError: done.completeError,
@@ -225,12 +212,7 @@ class ChatController extends Notifier<Message?> {
 
   Future<void> _finish(MessageStatus status, {String? error}) async {
     _busy = false;
-    final message = state!.copyWith(
-      content: '$_content',
-      reasoning: '$_reasoning',
-      status: status,
-      error: Value(error),
-    );
+    final message = _current.copyWith(status: status, error: Value(error));
     state = message;
     await _db.saveMessage(message);
   }

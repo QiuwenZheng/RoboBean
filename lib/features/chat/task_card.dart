@@ -85,7 +85,7 @@ class TaskCard extends ConsumerWidget {
             ),
           if (store != null && screenshot != null)
             ImageThumbnail(store.file(screenshot), width: 90, height: 196),
-          // 旧任务的步骤会被清理，只剩总结。
+          // 第一步之前就结束的任务（比如锁屏）没有步骤，只有总结。
           if (steps.isEmpty)
             Text(run.summary, style: theme.textTheme.bodySmall)
           else

@@ -64,13 +64,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
   /// 拍照、选图时 App 在后台，可能被系统杀掉（MagicOS 退到后台十几秒就会清理，见设计文档第 12 节）。
   /// 重新打开时把刚才拍的、选的图取回来。
   Future<void> _recoverLostImages() async {
-    final LostDataResponse lost;
-    try {
-      lost = await _picker.retrieveLostData();
-    } on MissingPluginException {
-      return; // 组件测试里没有这个插件。
-    }
-    final files = lost.files;
+    final files = (await _picker.retrieveLostData()).files;
     if (files != null && mounted) setState(() => _pending.addAll(files));
   }
 
@@ -132,10 +126,11 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     final l = AppLocalizations.of(context);
     final conversationId = ref.watch(currentConversationProvider).value;
     final model = ref.watch(defaultModelProvider);
-    final live = ref.watch(chatControllerProvider);
-    final busy = live?.status == MessageStatus.streaming;
-    final vision = model.value?.model.vision ?? false;
-    final controller = ref.read(chatControllerProvider.notifier);
+    final busy = ref.watch(
+      chatControllerProvider.select(
+        (live) => live?.status == MessageStatus.streaming,
+      ),
+    );
     final messages = conversationId == null
         ? const <Message>[]
         : ref.watch(_messagesProvider(conversationId)).value ?? const [];
@@ -212,24 +207,12 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       reverse: true,
                       padding: const EdgeInsets.all(16),
                       itemCount: messages.length,
-                      itemBuilder: (context, index) {
-                        final row = messages[messages.length - 1 - index];
-                        final message = live?.id == row.id ? live! : row;
-                        if (message.role == MessageRole.user) {
-                          return _UserMessage(message);
-                        }
-                        if (message.role == MessageRole.tool) {
-                          return TaskCard(message);
-                        }
-                        return _AssistantMessage(
-                          message,
-                          // 没有默认模型时和发送一样不能用，否则会先删掉回复再报错。
-                          onRegenerate:
-                              index == 0 && !busy && model.value != null
-                              ? () => controller.regenerate(message)
-                              : null,
-                        );
-                      },
+                      itemBuilder: (context, index) => _MessageItem(
+                        messages[messages.length - 1 - index],
+                        // 没有默认模型时和发送一样不能用，否则会先删掉回复再报错。
+                        canRegenerate:
+                            index == 0 && !busy && model.value != null,
+                      ),
                     ),
                   ),
           ),
@@ -246,7 +229,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                       onRemove: (image) =>
                           setState(() => _pending.remove(image)),
                     ),
-                  _inputRow(model, vision: vision, busy: busy),
+                  _inputRow(model, busy: busy),
                 ],
               ),
             ),
@@ -256,13 +239,9 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     );
   }
 
-  Widget _inputRow(
-    AsyncValue<ResolvedModel?> model, {
-    required bool vision,
-    required bool busy,
-  }) {
-    final controller = ref.read(chatControllerProvider.notifier);
+  Widget _inputRow(AsyncValue<ResolvedModel?> model, {required bool busy}) {
     final l = AppLocalizations.of(context);
+    final vision = model.value?.model.vision ?? false;
     return Row(
       children: [
         IconButton(
@@ -288,7 +267,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             ? IconButton.filledTonal(
                 tooltip: l.stop,
                 icon: const Icon(Icons.stop),
-                onPressed: controller.stop,
+                onPressed: ref.read(chatControllerProvider.notifier).stop,
               )
             : IconButton.filled(
                 tooltip: l.send,
@@ -331,6 +310,36 @@ class _EmptyHint extends StatelessWidget {
         _ => const SizedBox(),
       },
     );
+  }
+}
+
+/// 一条消息。正在生成的显示内存里的内容，每 50 毫秒重建一次；别的消息不跟着重建，
+/// 不然每次都要把所有回复的 Markdown 重新排版。
+class _MessageItem extends ConsumerWidget {
+  const _MessageItem(this.row, {required this.canRegenerate});
+
+  /// 数据库里存的。
+  final Message row;
+
+  final bool canRegenerate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final live = ref.watch(
+      chatControllerProvider.select((live) => live?.id == row.id ? live : null),
+    );
+    final message = live ?? row;
+    return switch (message.role) {
+      MessageRole.user => _UserMessage(message),
+      MessageRole.tool => TaskCard(message),
+      MessageRole.assistant => _AssistantMessage(
+        message,
+        onRegenerate: canRegenerate
+            ? () =>
+                  ref.read(chatControllerProvider.notifier).regenerate(message)
+            : null,
+      ),
+    };
   }
 }
 

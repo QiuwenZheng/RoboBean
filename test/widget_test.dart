@@ -38,6 +38,11 @@ Future<void> pumpApp(
   // 测试环境的系统语言默认是英文，大多数测试按中文界面断言。
   tester.platformDispatcher.localesTestValue = [systemLocale];
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+  // 聊天页启动时会找回上次没拿到的图片，回答"没有"。
+  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('plugins.flutter.io/image_picker'),
+    (_) async => null,
+  );
   // 组件测试里没有 path_provider，换成内存数据库和临时的图片目录。
   database ??= AppDatabase(NativeDatabase.memory());
   addTearDown(database.close);
@@ -62,6 +67,14 @@ Future<void> pumpApp(
   );
 }
 
+extension on WidgetTester {
+  /// 点一下，等动画结束。
+  Future<void> tapAndSettle(FinderBase<Element> finder) async {
+    await tap(finder);
+    await pumpAndSettle();
+  }
+}
+
 /// 测试结束前卸掉界面：drift 在最后一个监听者取消后用定时器关闭查询流，
 /// 要让这些定时器在测试里跑完，否则测试框架会报 "A Timer is still pending"。
 Future<void> unmountApp(WidgetTester tester) async {
@@ -75,8 +88,7 @@ void main() {
 
     expect(find.text('机手包豆'), findsOneWidget);
 
-    await tester.tap(find.byIcon(Icons.bug_report_outlined));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(Icons.bug_report_outlined));
 
     expect(find.byType(DebugPage), findsOneWidget);
     expect(find.text('模型：未选择'), findsOneWidget);
@@ -87,8 +99,7 @@ void main() {
     await pumpApp(tester, host: FakeHost()..connected = false);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('去开启'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('去开启'));
     expect(find.textContaining('会发送给你配置的模型服务商'), findsOneWidget);
     expect(find.text('无障碍服务'), findsOneWidget);
     expect(find.text('开关是灰色的？'), findsOneWidget);
@@ -109,8 +120,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('有新版本 0.2.0'), findsOneWidget);
-    await tester.tap(find.text('查看'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('查看'));
     expect(find.textContaining('更新内容'), findsOneWidget);
 
     await tester.tap(find.text('下载'));
@@ -136,13 +146,11 @@ void main() {
 
   testWidgets('设置里手动检查更新，没有新版本时说明', (tester) async {
     await pumpApp(tester, host: FakeHost());
-    await tester.tap(find.byIcon(Icons.settings_outlined));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(Icons.settings_outlined));
     await tester.scrollUntilVisible(find.text('检查更新'), 200);
     expect(find.text('当前版本 0.1.0'), findsOneWidget);
 
-    await tester.tap(find.text('检查更新'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('检查更新'));
     expect(find.text('已经是最新版本'), findsOneWidget);
     await unmountApp(tester);
   });
@@ -150,8 +158,7 @@ void main() {
   testWidgets('设置页在没有服务商时提示先添加', (tester) async {
     await pumpApp(tester);
 
-    await tester.tap(find.byIcon(Icons.settings_outlined));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(Icons.settings_outlined));
 
     expect(find.byType(SettingsPage), findsOneWidget);
     expect(find.text('先添加服务商和模型'), findsOneWidget);
@@ -253,15 +260,12 @@ void main() {
     expect(find.byTooltip('停止'), findsNothing);
     expect(find.text('1. 打开显示设置'), findsNothing);
 
-    await tester.tap(find.text('打开深色模式'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('打开深色模式'));
     expect(find.text('1. 打开显示设置'), findsOneWidget);
 
-    await tester.tap(find.text('任务过程'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('任务过程'));
     expect(find.textContaining('已完成 · 1 步'), findsOneWidget);
-    await tester.tap(find.text('1. 打开显示设置'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('1. 打开显示设置'));
     expect(find.text('模型的思考和回复'), findsOneWidget);
     await unmountApp(tester);
   });
@@ -343,8 +347,7 @@ void main() {
     Finder inDrawer(String text) =>
         find.descendant(of: find.byType(Drawer), matching: find.text(text));
     Future<void> openDrawer() async {
-      await tester.tap(find.byIcon(Icons.menu));
-      await tester.pumpAndSettle();
+      await tester.tapAndSettle(find.byIcon(Icons.menu));
     }
 
     // 启动时打开最近的会话，标题显示在顶栏。
@@ -360,17 +363,16 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(inDrawer('学 Flutter'), findsNothing);
-    await tester.tap(inDrawer('周末去哪玩'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(inDrawer('周末去哪玩'));
     expect(inAppBar('周末去哪玩'), findsOneWidget);
     expect(find.text('周末去哪玩？'), findsOneWidget);
 
     await openDrawer();
     final trip = find.widgetWithText(ListTile, '周末去哪玩');
-    await tester.tap(find.descendant(of: trip, matching: find.byTooltip('更多')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('重命名'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(
+      find.descendant(of: trip, matching: find.byTooltip('更多')),
+    );
+    await tester.tapAndSettle(find.text('重命名'));
     await tester.enterText(
       find.descendant(
         of: find.byType(AlertDialog),
@@ -378,20 +380,18 @@ void main() {
       ),
       '周末计划',
     );
-    await tester.tap(find.text('保存'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('保存'));
     expect(inAppBar('周末计划'), findsOneWidget);
 
     // 删除当前会话后回到新对话。
     final plan = find.widgetWithText(ListTile, '周末计划');
-    await tester.tap(find.descendant(of: plan, matching: find.byTooltip('更多')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('删除'));
-    await tester.pumpAndSettle();
-    await tester.tap(
+    await tester.tapAndSettle(
+      find.descendant(of: plan, matching: find.byTooltip('更多')),
+    );
+    await tester.tapAndSettle(find.text('删除'));
+    await tester.tapAndSettle(
       find.descendant(of: find.byType(AlertDialog), matching: find.text('删除')),
     );
-    await tester.pumpAndSettle();
     expect(inDrawer('周末计划'), findsNothing);
     expect(inDrawer('学 Flutter'), findsOneWidget);
     expect(inAppBar('机手包豆'), findsOneWidget);
@@ -407,15 +407,12 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byIcon(Icons.settings_outlined));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.byIcon(Icons.settings_outlined));
     await tester.ensureVisible(find.text('中文'));
-    await tester.tap(find.text('中文'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('中文'));
     expect(find.text('外观'), findsOneWidget);
 
-    await tester.tap(find.text('深色'));
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('深色'));
     final context = tester.element(find.byType(SettingsPage));
     expect(Theme.of(context).brightness, Brightness.dark);
     Future<List<String?>> saved() async => [
@@ -425,8 +422,7 @@ void main() {
     expect(await tester.runAsync(saved), ['zh', 'dark']);
 
     // 选回跟随系统时删掉这一项。两个"跟随系统"里第一个是主题的。
-    await tester.tap(find.text('跟随系统').first);
-    await tester.pumpAndSettle();
+    await tester.tapAndSettle(find.text('跟随系统').first);
     expect(await tester.runAsync(saved), ['zh', null]);
     await unmountApp(tester);
   });
