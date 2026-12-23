@@ -109,7 +109,7 @@ The UI and agent logic are written in Flutter; the accessibility service and oth
 
 ## Roadmap
 
-Web search and MCP come next, followed by Skills and a knowledge base. See the [project plan](docs/plan.md) (Chinese).
+Next up: faster, more reliable phone control that can handle several goals in one request. After that come web search and MCP, Skills, and a knowledge base. See the [project plan](docs/plan.md) (Chinese).
 
 ## Development
 

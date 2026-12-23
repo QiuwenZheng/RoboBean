@@ -108,7 +108,7 @@ flowchart LR
 
 ## 路线图
 
-接下来是联网搜索和 MCP，然后是 Skills 和知识库，见[工程计划](docs/plan.md)。
+接下来先让手机操作更快、更稳，能一次完成多个目标，然后是联网搜索和 MCP、Skills、知识库，见[工程计划](docs/plan.md)。
 
 ## 开发
 
