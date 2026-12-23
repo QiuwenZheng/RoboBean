@@ -213,7 +213,8 @@ class OverlayController(private val service: AccessibilityService) {
             textSize = 13f
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            maxWidth = (service.resources.displayMetrics.widthPixels * 0.6).toInt()
+            // 宽度固定：窗口大小随文字变化会触发 TYPE_WINDOWS_CHANGED，推迟界面稳定的判断（设计文档 16.9）。
+            setWidth((service.resources.displayMetrics.widthPixels * 0.6).toInt())
         }
         val stop = button(R.string.stop, RED).apply { setOnClickListener { AutomationBridge.requestStop() } }
         val container = LinearLayout(service).apply {
