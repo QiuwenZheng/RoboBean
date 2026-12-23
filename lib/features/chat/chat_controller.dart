@@ -58,6 +58,7 @@ class ChatController extends Notifier<Message?> {
   Future<void> send(String text, {List<XFile> images = const []}) async {
     if (_busy) return;
     _busy = true;
+    final timing = Timing();
     final int conversationId;
     try {
       // 点发送时就定下发到哪个会话：存图片期间用户可能切到了别的会话。
@@ -82,7 +83,7 @@ class ChatController extends Notifier<Message?> {
       _busy = false;
       rethrow;
     }
-    await _reply(conversationId);
+    await _reply(conversationId, timing);
   }
 
   /// 删掉这条回复，用当前的默认模型重新生成。前面的手机任务和它的结果留在历史里，不用重做。
@@ -90,8 +91,9 @@ class ChatController extends Notifier<Message?> {
   Future<void> regenerate(Message reply) async {
     if (_busy) return;
     _busy = true;
+    final timing = Timing();
     await _db.deleteMessage(reply.id);
-    await _reply(reply.conversationId);
+    await _reply(reply.conversationId, timing);
   }
 
   /// 停掉正在生成的回复，或者正在执行的手机任务。
@@ -99,15 +101,14 @@ class ChatController extends Notifier<Message?> {
     if (!_stop.isCompleted) _stop.complete();
   }
 
-  Future<void> _reply(int conversationId) async {
+  Future<void> _reply(int conversationId, Timing timing) async {
     _stop = Completer<void>();
-    final timing = Timing();
     final phone = OperatePhone(ref, stop: stop, stopped: _stop, timing: timing);
     // 模型要求操作手机就去执行，把结果交给它再问一次，直到它直接回答。
     try {
       while (await _generate(conversationId, phone, timing)) {}
     } finally {
-      await phone.end();
+      await timing.measure('收尾', phone.end);
       debugPrint('[robobean] 用时：$timing');
     }
   }

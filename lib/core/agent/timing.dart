@@ -1,38 +1,32 @@
-import 'dart:convert';
-
 import '../llm/chat_types.dart';
 
-/// 一轮回复的时间花在了哪里，用来找该优化什么（工程计划 M5.1）。
+/// 一轮回复里按顺序发生的事：各从什么时候开始、用了多久，用来找该优化什么（工程计划 M5.1）。
+/// 开始时间从用户点发送算起，单位都是毫秒。
 class Timing {
-  final _total = Stopwatch()..start();
-
-  /// 每一部分的次数和毫秒数。
-  final _parts = <String, (int, int)>{};
+  final _watch = Stopwatch()..start();
+  final _events = <String>[];
 
   var usage = const ChatUsage();
 
-  /// 模型一次要求调用几个工具时，没有执行的个数。
-  int droppedCalls = 0;
-
-  /// 执行 [run]，把用时记到 [part] 上。
-  Future<T> measure<T>(String part, Future<T> Function() run) async {
-    final watch = Stopwatch()..start();
+  /// 执行 [run]，记下用时。
+  Future<T> measure<T>(String event, Future<T> Function() run) async {
+    final start = _watch.elapsedMilliseconds;
     try {
       return await run();
     } finally {
-      final (count, ms) = _parts[part] ?? (0, 0);
-      _parts[part] = (count + 1, ms + watch.elapsedMilliseconds);
+      _events.add('$start +${_watch.elapsedMilliseconds - start} $event');
     }
   }
 
+  /// 记一件不用计时的事。
+  void mark(String event) =>
+      _events.add('${_watch.elapsedMilliseconds} $event');
+
+  /// 每件事一行：logcat 会截断太长的行。
   @override
-  String toString() => jsonEncode({
-    '总计': _total.elapsedMilliseconds,
-    for (final MapEntry(key: part, value: (count, ms)) in _parts.entries)
-      part: [count, ms],
-    '输入': usage.promptTokens,
-    '缓存命中': usage.cachedPromptTokens,
-    '输出': usage.completionTokens,
-    '没执行的工具': droppedCalls,
-  });
+  String toString() => [
+    '总计 ${_watch.elapsedMilliseconds} ms · 输入 ${usage.promptTokens}'
+        '（缓存命中 ${usage.cachedPromptTokens}）· 输出 ${usage.completionTokens}',
+    ..._events,
+  ].join('\n');
 }

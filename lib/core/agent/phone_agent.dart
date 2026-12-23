@@ -131,7 +131,7 @@ class PhoneAgent {
         ' · 输入 ${_usage.promptTokens} tokens（缓存命中 ${_usage.cachedPromptTokens}）'
         ' · 输出 ${_usage.completionTokens} · $summary',
       );
-      _log('  用时：$_timing');
+      _log('用时：$_timing');
       return AgentResult(
         outcome: outcome,
         summary: summary,
@@ -239,7 +239,9 @@ class PhoneAgent {
         }
         modelErrors = 0;
         if (response.message.toolCalls.length > 1) {
-          _timing.droppedCalls += response.message.toolCalls.length - 1;
+          _timing.mark(
+            '没执行 ${response.message.toolCalls.skip(1).map((c) => c.name).join('、')}',
+          );
           _feedback =
               '你一次调用了 ${response.message.toolCalls.length} 个工具，只执行了第一个（${call!.name}）。每次只调用一个。';
         }
@@ -282,6 +284,7 @@ class PhoneAgent {
     String modelOutput,
   ) async {
     final name = call.name;
+    _timing.mark('▶ $name');
     final description = _describeCall(name, args);
     // finish 和 ask_user 没有 purpose，用它们给用户的话。
     final purpose = _string(
@@ -338,7 +341,7 @@ class PhoneAgent {
       case 'open_app':
         result = await _openApp(args);
       case 'list_apps':
-        _apps ??= await _host.listLaunchableApps();
+        await _listApps();
         result = _apps!.map((app) => app.label).join('、');
       case 'search_contacts':
         result = await _searchContacts(args);
@@ -524,11 +527,13 @@ class PhoneAgent {
   Future<String> _openApp(Map<String, dynamic> args) async {
     final query = _string(args['app']);
     if (query == null) return '失败：缺少 app';
-    final apps = _apps ??= await _host.listLaunchableApps();
+    final apps = await _listApps();
     if (_cancelled) return '已停止，没有执行';
     final app = matchApp(apps, query);
     if (app == null) return '失败：已安装的应用里找不到"$query"';
-    if (!await _host.launchApp(app.packageName)) return '失败：无法启动 ${app.label}';
+    if (!await _act(() => _host.launchApp(app.packageName))) {
+      return '失败：无法启动 ${app.label}';
+    }
     // 启动要一会儿，也可能被系统拦下，或者弹出来的是别的应用，看到它在前台才算打开。
     for (var i = 0; i < 6 && !_cancelled; i++) {
       await _settleAndObserve();
@@ -542,7 +547,7 @@ class PhoneAgent {
   Future<String> _searchContacts(Map<String, dynamic> args) async {
     final name = _string(args['name']);
     if (name == null) return '失败：缺少 name';
-    final found = await _host.searchContacts(name);
+    final found = await _act(() => _host.searchContacts(name));
     if (found == null) {
       return '失败：没有通讯录权限。打开联系人应用去查';
     }
@@ -553,7 +558,7 @@ class PhoneAgent {
     final number = _string(args['number']);
     final text = _string(args['text']);
     if (number == null || text == null) return '失败：需要 number 和 text';
-    return await _host.composeSms(number, text)
+    return await _act(() => _host.composeSms(number, text))
         ? '已打开短信编辑页面并填好内容，还需要点发送'
         : '失败：没有短信应用';
   }
@@ -570,7 +575,9 @@ class PhoneAgent {
       return '失败：hour 要在 0–23、minute 要在 0–59 之间';
     }
     final time = '${_two(hour)}:${_two(minute)}';
-    return await _host.setAlarm(hour, minute, _string(args['label']))
+    return await _act(
+          () => _host.setAlarm(hour, minute, _string(args['label'])),
+        )
         ? '已请求设置 $time 的闹钟'
         : '失败：没有应用能处理设闹钟';
   }
@@ -579,7 +586,7 @@ class PhoneAgent {
     final page = args['page'];
     final (description, action) = settingsPages[page] ?? (null, null);
     if (action == null) return '失败：不认识的设置页 $page';
-    return await _host.openSettings(action)
+    return await _act(() => _host.openSettings(action))
         ? '已打开设置页：$description'
         : '失败：打不开设置页 $page';
   }
@@ -593,15 +600,23 @@ class PhoneAgent {
     final end =
         DateTime.tryParse(_string(args['end']) ?? '') ??
         start.add(const Duration(hours: 1));
-    final opened = await _host.insertCalendarEvent(
-      title,
-      start.millisecondsSinceEpoch,
-      end.millisecondsSinceEpoch,
-      _string(args['location']),
-      _string(args['notes']),
+    final opened = await _act(
+      () => _host.insertCalendarEvent(
+        title,
+        start.millisecondsSinceEpoch,
+        end.millisecondsSinceEpoch,
+        _string(args['location']),
+        _string(args['notes']),
+      ),
     );
     return opened ? '已打开新建日程页面并填好内容，还需要点保存' : '失败：没有日历应用能新建日程';
   }
+
+  Future<List<AppInfo>> _listApps() async =>
+      _apps ??= await _act<List<AppInfo>>(_host.listLaunchableApps);
+
+  /// 让手机做一件事，记下用时。
+  Future<T> _act<T>(Future<T> Function() run) => _timing.measure('动作', run);
 
   /// 执行一个动作，[args] 里有元素编号就作用在那个元素上。
   Future<String> _perform(
@@ -622,7 +637,7 @@ class PhoneAgent {
       text: text,
       direction: ScrollDirection.values.asNameMap()[args['direction']],
     );
-    final result = await _timing.measure('动作', () => _host.perform(request));
+    final result = await _act(() => _host.perform(request));
     return result.success
         ? '成功（${_methodLabels[result.method] ?? result.method}）'
         : '失败：${result.error ?? '原因不明'}';
@@ -725,6 +740,7 @@ class PhoneAgent {
       () => _unlessCancelled(_host.waitForIdle(400, 5000)),
     );
     if (settled == null) return;
+    if (!settled) _timing.mark('超时，界面还在变');
     await _observe();
   }
 

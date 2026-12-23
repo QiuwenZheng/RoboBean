@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:robobean/core/agent/phone_agent.dart' show robobeanPackage;
@@ -439,7 +438,7 @@ void main() {
     ]);
   });
 
-  test('回到聊天后打印一行用时：主对话和子 Agent 分开记，用量合在一起', () async {
+  test('整轮回复结束后打印用时：主对话和子 Agent 按顺序记，用量合在一起', () async {
     final original = debugPrint;
     addTearDown(() => debugPrint = original);
     final printed = <String>[];
@@ -457,13 +456,17 @@ void main() {
     await model.reply.close();
     await sending;
 
-    final timing =
-        jsonDecode(printed.single.split('用时：').last) as Map<String, dynamic>;
-    expect((timing['主对话模型'] as List).first, 2);
-    expect((timing['子 Agent 模型'] as List).first, 1);
-    expect((timing['读屏'] as List).first, 1);
-    expect(timing['输入'], 107);
-    expect(timing['总计'], isA<int>());
+    final [total, ...events] = printed.single.split('\n');
+    expect(total, contains('输入 107（'));
+    expect(events.map((e) => e.replaceFirst(RegExp(r'^\d+( \+\d+)? '), '')), [
+      '主对话模型',
+      '读屏',
+      '子 Agent 模型',
+      '▶ finish',
+      '截图',
+      '主对话模型',
+      '收尾',
+    ]);
   });
 
   test('无障碍服务没开时不启动任务，把原因告诉模型', () async {
