@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:robobean/core/agent/phone_agent.dart' show robobeanPackage;
@@ -10,6 +11,7 @@ import 'package:robobean/core/storage/database.dart';
 import 'package:robobean/core/storage/image_store.dart';
 import 'package:robobean/features/chat/chat_controller.dart';
 import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -435,6 +437,33 @@ void main() {
       'hideOverlay',
       'stopForegroundRun',
     ]);
+  });
+
+  test('回到聊天后打印一行用时：主对话和子 Agent 分开记，用量合在一起', () async {
+    final original = debugPrint;
+    addTearDown(() => debugPrint = original);
+    final printed = <String>[];
+    debugPrint = (message, {wrapWidth}) => printed.add(message!);
+    model.onChat = () async =>
+        toolReply('finish', {'success': true, 'summary': '深色模式已打开'});
+    final requested = model.requested.future;
+    final sending = controller().send('打开深色模式');
+    await requested;
+    final again = model.requested.future;
+    model.reply.add(operatePhone());
+    await model.reply.close();
+    await again;
+    model.reply.add(const ChatDelta(usage: ChatUsage(promptTokens: 7)));
+    await model.reply.close();
+    await sending;
+
+    final timing =
+        jsonDecode(printed.single.split('用时：').last) as Map<String, dynamic>;
+    expect((timing['主对话模型'] as List).first, 2);
+    expect((timing['子 Agent 模型'] as List).first, 1);
+    expect((timing['读屏'] as List).first, 1);
+    expect(timing['输入'], 107);
+    expect(timing['总计'], isA<int>());
   });
 
   test('无障碍服务没开时不启动任务，把原因告诉模型', () async {

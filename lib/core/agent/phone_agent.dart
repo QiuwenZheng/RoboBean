@@ -10,6 +10,7 @@ import 'phone_tools.dart';
 import 'risk.dart';
 import 'run_recorder.dart';
 import 'screen_formatter.dart';
+import 'timing.dart';
 
 export '../storage/database.dart' show AgentOutcome;
 
@@ -60,7 +61,9 @@ class PhoneAgent {
     this.replyTimeout = const Duration(minutes: 5),
     this.screenshots = ScreenshotMode.auto,
     DateTime Function()? clock,
-  }) : _clock = clock ?? DateTime.now;
+    Timing? timing,
+  }) : _clock = clock ?? DateTime.now,
+       _timing = timing ?? Timing();
 
   final Automation _automation;
   final ChatModel _model;
@@ -69,6 +72,7 @@ class PhoneAgent {
   /// 把每一步存进数据库；调试脚本只看日志，不存。
   final RunRecorder? _recorder;
   final DateTime Function() _clock;
+  final Timing _timing;
 
   /// 等用户确认或回答，超过这么久就结束任务。
   final Duration replyTimeout;
@@ -127,6 +131,7 @@ class PhoneAgent {
         ' · 输入 ${_usage.promptTokens} tokens（缓存命中 ${_usage.cachedPromptTokens}）'
         ' · 输出 ${_usage.completionTokens} · $summary',
       );
+      _log('  用时：$_timing');
       return AgentResult(
         outcome: outcome,
         summary: summary,
@@ -183,11 +188,14 @@ class PhoneAgent {
         final modelWatch = Stopwatch()..start();
         final ChatResponse? response;
         try {
-          response = await _unlessCancelled(
-            _model.chat(
-              [..._messages, prompt],
-              tools: phoneTools,
-              cancel: _stop.future,
+          response = await _timing.measure(
+            '子 Agent 模型',
+            () => _unlessCancelled(
+              _model.chat(
+                [..._messages, prompt],
+                tools: phoneTools,
+                cancel: _stop.future,
+              ),
             ),
           );
         } on LlmException catch (e) {
@@ -202,6 +210,7 @@ class PhoneAgent {
         if (response == null) continue;
 
         _usage += response.usage;
+        _timing.usage += response.usage;
         _logModelReply(response, modelWatch.elapsedMilliseconds);
 
         final call = response.message.toolCalls.firstOrNull;
@@ -230,6 +239,7 @@ class PhoneAgent {
         }
         modelErrors = 0;
         if (response.message.toolCalls.length > 1) {
+          _timing.droppedCalls += response.message.toolCalls.length - 1;
           _feedback =
               '你一次调用了 ${response.message.toolCalls.length} 个工具，只执行了第一个（${call!.name}）。每次只调用一个。';
         }
@@ -336,7 +346,10 @@ class PhoneAgent {
         result = await _composeSms(args);
       case 'wait':
         final seconds = (_int(args['seconds']) ?? 2).clamp(1, 10);
-        await _pause(Duration(seconds: seconds));
+        await _timing.measure(
+          '模型要求的等待',
+          () => _pause(Duration(seconds: seconds)),
+        );
         result = '等了 $seconds 秒';
       case 'look_at_screen':
         _wantScreenshot = true;
@@ -434,8 +447,12 @@ class PhoneAgent {
   Future<String?> _prompt(String text, {required bool question}) async {
     _watch.stop();
     try {
-      return await _unlessCancelled(_host.prompt(text, question))
-          .timeout(replyTimeout);
+      return await _timing.measure(
+        '等用户',
+        () =>
+            _unlessCancelled(_host.prompt(text, question))
+                .timeout(replyTimeout),
+      );
     } finally {
       _watch.start();
     }
@@ -598,15 +615,14 @@ class PhoneAgent {
     if (id != null && !_observation.elements.any((e) => e.id == id)) {
       return '失败：当前屏幕没有编号为 $id 的元素';
     }
-    final result = await _host.perform(
-      ActionRequest(
-        type: type,
-        observationId: _observation.observationId,
-        elementId: id,
-        text: text,
-        direction: ScrollDirection.values.asNameMap()[args['direction']],
-      ),
+    final request = ActionRequest(
+      type: type,
+      observationId: _observation.observationId,
+      elementId: id,
+      text: text,
+      direction: ScrollDirection.values.asNameMap()[args['direction']],
     );
+    final result = await _timing.measure('动作', () => _host.perform(request));
     return result.success
         ? '成功（${_methodLabels[result.method] ?? result.method}）'
         : '失败：${result.error ?? '原因不明'}';
@@ -677,7 +693,7 @@ class PhoneAgent {
   /// 读一次屏幕；停止之后不再读。
   Future<void> _observe() async {
     if (_cancelled) return;
-    final observation = await _host.observe();
+    final observation = await _timing.measure('读屏', _host.observe);
     _observation = observation;
     _screen = formatObservation(observation);
   }
@@ -687,7 +703,10 @@ class PhoneAgent {
   Future<Uint8List?> _screenshot({required bool marks}) async {
     if (_cancelled) return null;
     try {
-      final shot = await _unlessCancelled(_host.screenshot(marks));
+      final shot = await _timing.measure(
+        '截图',
+        () => _unlessCancelled(_host.screenshot(marks)),
+      );
       if (shot != null) {
         _log(
           '  截图 ${shot.width}×${shot.height} · ${shot.png.length ~/ 1024} KB',
@@ -701,7 +720,10 @@ class PhoneAgent {
   }
 
   Future<void> _settleAndObserve() async {
-    final settled = await _unlessCancelled(_host.waitForIdle(400, 5000));
+    final settled = await _timing.measure(
+      '等界面稳定',
+      () => _unlessCancelled(_host.waitForIdle(400, 5000)),
+    );
     if (settled == null) return;
     await _observe();
   }

@@ -1,10 +1,12 @@
 import 'dart:async';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 
 import '../../core/agent/operate_phone.dart';
+import '../../core/agent/timing.dart';
 import '../../core/llm/chat_types.dart';
 import '../../core/llm/model_catalog.dart';
 import '../../core/storage/database.dart';
@@ -99,17 +101,23 @@ class ChatController extends Notifier<Message?> {
 
   Future<void> _reply(int conversationId) async {
     _stop = Completer<void>();
-    final phone = OperatePhone(ref, stop: stop, stopped: _stop);
+    final timing = Timing();
+    final phone = OperatePhone(ref, stop: stop, stopped: _stop, timing: timing);
     // 模型要求操作手机就去执行，把结果交给它再问一次，直到它直接回答。
     try {
-      while (await _generate(conversationId, phone)) {}
+      while (await _generate(conversationId, phone, timing)) {}
     } finally {
       await phone.end();
+      debugPrint('[robobean] 用时：$timing');
     }
   }
 
   /// 请求一次模型，并执行它要求的工具。返回 true 表示工具执行完了，还要再请求一次。
-  Future<bool> _generate(int conversationId, OperatePhone phone) async {
+  Future<bool> _generate(
+    int conversationId,
+    OperatePhone phone,
+    Timing timing,
+  ) async {
     // 先读历史再插入这条空回复，它不会进历史。
     final rows = await _db.messagesOf(conversationId);
     state = await _db.addMessage(
@@ -128,7 +136,11 @@ class ChatController extends Notifier<Message?> {
       final resolved = await catalog.defaultModel();
       state = state!.copyWith(model: Value(resolved.model.modelId));
       model = await catalog.chatModel(resolved);
-      calls = await _stream(model, await _history(rows, vision: model.vision));
+      final history = await _history(rows, vision: model.vision);
+      calls = await timing.measure(
+        '主对话模型',
+        () => _stream(model, history, timing),
+      );
     } catch (e) {
       // 读默认模型、API Key 或图片出错也记在这条回复上：界面上看得到，忙碌标志也会清掉。
       await _finish(MessageStatus.error, error: '$e');
@@ -178,6 +190,7 @@ class ChatController extends Notifier<Message?> {
   Future<List<ToolCall>> _stream(
     ChatModel model,
     List<ChatMessage> history,
+    Timing timing,
   ) async {
     // 准备阶段（读 API Key 和图片）就点了停止，不发请求。
     if (_stop.isCompleted) return const [];
@@ -190,6 +203,7 @@ class ChatController extends Notifier<Message?> {
             _content.write(delta.content);
             _reasoning.write(delta.reasoning);
             if (delta.toolCalls.isNotEmpty) calls = delta.toolCalls;
+            if (delta.usage case final usage?) timing.usage += usage;
             // 每个分片都刷新界面太频繁，攒 50 毫秒刷新一次。
             _refresh ??= Timer(const Duration(milliseconds: 50), () {
               _refresh = null;

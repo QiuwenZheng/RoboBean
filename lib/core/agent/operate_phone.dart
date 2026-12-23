@@ -10,6 +10,7 @@ import '../storage/image_store.dart';
 import 'phone_agent.dart';
 import 'phone_task.dart';
 import 'run_recorder.dart';
+import 'timing.dart';
 
 /// 主对话的系统提示词（设计文档 6.1）。里面不写当前时间：时间每分钟都变，会让服务商的
 /// 上下文缓存失效，而手机子 Agent 自己知道时间。
@@ -30,7 +31,12 @@ const chatSystemPrompt = '''
 /// 从第一次操作手机到整轮回复结束（[end]）一直占用手机：模型可能接着做下一步，
 /// 最后停在哪个界面也要等它看过结果才定，这期间机手包豆在后台，进程不能被清理。
 class OperatePhone {
-  OperatePhone(this._ref, {required this._stop, required this._stopped});
+  OperatePhone(
+    this._ref, {
+    required this._stop,
+    required this._stopped,
+    required this._timing,
+  });
 
   static const tools = [
     ToolSpec(
@@ -62,6 +68,7 @@ class OperatePhone {
 
   /// 整轮回复被停止时完成。
   final Completer<void> _stopped;
+  final Timing _timing;
 
   /// 占用手机期间监听悬浮条和通知上的停止；没占用时为空。
   StreamSubscription<void>? _stopRequests;
@@ -118,6 +125,7 @@ class OperatePhone {
       automation: _automation,
       model: model,
       recorder: RunRecorder(db, images, runId),
+      timing: _timing,
     );
     unawaited(_stopped.future.then((_) => agent?.cancel()));
     // 准备期间可能已经按了停止，上面的监听要等一下才触发，那时已经开始读屏了。
