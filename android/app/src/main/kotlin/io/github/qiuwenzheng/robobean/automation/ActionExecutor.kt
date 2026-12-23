@@ -58,6 +58,9 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         // 密码一律不代输（设计文档 9.1 的 L3）。
         if (node.isPassword) throw ActionError("这是密码输入框，机手包豆不会代为输入，请交给用户")
 
+        // 先让输入框获得焦点：荣耀日历的备注框没有焦点时，填进去的字看得见，保存后却是空的（设计文档 16.8）。
+        // 已经有焦点时返回 false，所以不看结果。
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
