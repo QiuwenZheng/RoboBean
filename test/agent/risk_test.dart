@@ -15,13 +15,17 @@ void main() {
       '免密支付',
       '开通免密支付',
       '同意协议并开通',
+      '开通自动续费',
+      '同意并开启自动扣款',
+      '同意并授权扣款',
+      '¥15 开通连续包月',
       '塞钱进红包',
       '买入',
       r'Pay $9.99',
       'Confirm and pay',
       'Place your order',
     ]) {
-      expect(isPayment(label), isTrue, reason: label);
+      expect(ownerReason(label), 'payment', reason: label);
     }
   });
 
@@ -31,6 +35,9 @@ void main() {
       '支付宝',
       '支付设置',
       '自动续费',
+      '关闭自动续费',
+      '取消连续包月',
+      '授权管理',
       '购买记录',
       '立即购买',
       'Buy now',
@@ -41,7 +48,76 @@ void main() {
       '删除',
       '安装',
     ]) {
-      expect(isPayment(label), isFalse, reason: label);
+      expect(ownerReason(label), isNull, reason: label);
+    }
+  });
+
+  test('按钮只写着"确定"时，看这一页是不是在扣款', () {
+    for (final page in [
+      '付款金额\n¥25.00\n确定',
+      '确认转账\n收款人 小王\n确定',
+      '同意《自动续费服务协议》\n可随时取消自动续费\n确定',
+      '连续包月，每月 15 元\n确定',
+    ]) {
+      expect(ownerReason('确定', page: page), 'payment', reason: page);
+      expect(ownerReason('取消', page: page), isNull, reason: page);
+    }
+    for (final page in [
+      '确定要关闭自动续费吗？\n到期前每月 15 元\n确定',
+      '是否取消支付\n确定',
+      '支付设置\n自动续费\n确定',
+      '删除这条日程？\n确定',
+    ]) {
+      expect(ownerReason('确定', page: page), isNull, reason: page);
+    }
+  });
+
+  test('无法恢复的操作和系统权限', () {
+    for (final label in ['注销账号', '确认注销', '永久删除', '清空回收站', 'Factory reset']) {
+      expect(ownerReason(label), 'irreversible', reason: label);
+    }
+    expect(ownerReason('删除'), isNull);
+    const package = 'com.android.permissioncontroller';
+    for (final label in ['允许', '始终允许', '仅在使用中允许', 'While using the app']) {
+      expect(ownerReason(label, package: package), 'permission', reason: label);
+      expect(ownerReason(label), isNull, reason: label);
+    }
+    for (final label in ['不允许', '禁止', "Don't allow"]) {
+      expect(ownerReason(label, package: package), isNull, reason: label);
+    }
+  });
+
+  test('用户明说不要做的事', () {
+    for (final (request, label) in [
+      ('给我自己写一条短信"测试"，填好就停在编辑页面，不要发送', '使用卡 1 发送 68 / 1'),
+      ('只填写不发送', '发送'),
+      ('先不要发送，等我看完再说', '发送'),
+      ('写好评论但先别发', '发布'),
+      ('帮我填表，不要直接提交', '确认提交'),
+      ('看看有哪些重复照片，不要删除任何照片', '删除'),
+      ('改一下标题，不要保存', '保存'),
+      ('Reply to him, 先别发出去', 'Send'),
+    ]) {
+      expect(bannedButtons(request)?.hasMatch(label), isTrue, reason: request);
+    }
+    expect(bannedButtons('不要发送')!.hasMatch('发送记录'), isFalse);
+    expect(bannedButtons('不要发送')!.hasMatch('删除'), isFalse);
+  });
+
+  test('转告的内容、只管一部分的说法不算', () {
+    for (final request in [
+      '给张三发消息说明天见',
+      '告诉张三不要发送那个文件',
+      '告诉他先别发',
+      '给小李回复：不要删除原来的照片',
+      '给小李回复：先不要删',
+      '跟小李说先别发货',
+      '给妈妈发"不要保存"',
+      '把草稿箱里没发送的邮件发出去',
+      '删掉重复的照片，不要删除收藏的',
+      '看看要不要删除',
+    ]) {
+      expect(bannedButtons(request), isNull, reason: request);
     }
   });
 }

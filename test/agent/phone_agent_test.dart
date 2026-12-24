@@ -307,19 +307,68 @@ void main() {
     expect(host.prompted, isEmpty);
   });
 
-  test('付款按钮不点，让模型交给用户', () async {
+  test('付款按钮不点，直接弹出没有输入框的面板，用户做完再核对', () async {
     host.screens.add(screen(1, [button(1, '立即支付 ¥25.00')]));
     final model = FakeModel([
       call('tap', {'element': 1, 'purpose': '付款'}),
-      call('ask_user', {'question': '请核对金额并付款'}),
       finish(),
     ]);
 
     await agent(model).run('点一杯奶茶');
 
     expect(host.performed, isEmpty);
-    expect(model.prompts[1], contains('要用户亲自点'));
-    expect(host.prompted, ['请核对金额并付款']);
+    expect(host.prompted.single, startsWith('接管：这一步要你亲自来：付款'));
+    expect(model.prompts[1], contains('用户说处理好了。看现在的屏幕核对'));
+    // 用户动过手机，编号要换一批。
+    expect(model.prompts[1], contains('[2] '));
+  });
+
+  test('hand_over 用固定的文字，不认识的原因不弹', () async {
+    final model = FakeModel([
+      call('hand_over', {'reason': 'login', 'question': '要我代点吗'}),
+      call('hand_over', {'reason': 'other'}),
+      finish(),
+    ]);
+
+    await agent(model).run('查快递');
+
+    expect(host.prompted.single, startsWith('接管：这一步要你亲自来：登录'));
+    expect(host.prompted.single, isNot(contains('代点')));
+    expect(model.prompts[2], contains('reason 只能是 payment'));
+  });
+
+  test('用户说了不要发送，发送按钮和回车都不执行', () async {
+    host.screens.add(
+      screen(1, [
+        button(1, '发送'),
+        element(2, 'edit', hint: '输入消息', editable: true),
+        element(3, 'edit', hint: '搜索联系人', editable: true),
+      ]),
+    );
+    Map<String, Object> type(int id) => {
+      'element': id,
+      'text': '小王',
+      'submit': true,
+      'purpose': '输入',
+    };
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '发送'}),
+      call('type_text', type(2)),
+      call('type_text', type(3)),
+      finish(),
+    ]);
+
+    await agent(model)
+        .run('写给小王，先不要发送\n前面已经操作过，做好的不要再做：打开了聊天', request: '写给小王，先不要发送');
+
+    expect(model.prompts[1], contains('用户说了不要这样做，不能点「发送」'));
+    expect(model.prompts[2], contains('去掉 submit 再输入'));
+    expect(host.performed.map((r) => r.type), [
+      ActionType.setText,
+      ActionType.imeEnter,
+    ]);
+    expect(host.performed.first.elementId, 3);
+    expect(host.prompted, isEmpty);
   });
 
   test('ask_user 暂停等用户，拿到回答后接着做', () async {
@@ -338,16 +387,13 @@ void main() {
   });
 
   test('用户一直不回应，任务结束并交给用户', () async {
-    host.onPrompt = () => Completer<String?>().future;
+    // 原生层等到超时，关掉面板后返回 null。
+    host.onPrompt = () async => null;
     final model = FakeModel([
-      call('ask_user', {'question': '请登录'}),
+      call('ask_user', {'question': '发给哪个小王？'}),
     ]);
 
-    final result = await PhoneAgent(
-      automation: automation,
-      model: model,
-      replyTimeout: const Duration(milliseconds: 20),
-    ).run('查快递');
+    final result = await agent(model).run('查快递');
 
     expect(result.outcome, AgentOutcome.needsUser);
     expect(result.summary, contains('用户没有回应'));

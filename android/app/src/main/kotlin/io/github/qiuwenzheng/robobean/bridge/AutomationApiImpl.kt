@@ -99,7 +99,8 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
         AgentAccessibilityService.instance?.overlay?.hide()
     }
 
-    override suspend fun prompt(text: String): String? = service().overlay.prompt(text)
+    override suspend fun prompt(text: String, takeOver: Boolean, timeoutMs: Long): String? =
+        service().overlay.prompt(text, takeOver, timeoutMs)
 
     override fun takePendingDebugScript(): String? =
         AutomationBridge.pendingDebugScript.also { AutomationBridge.pendingDebugScript = null }

@@ -20,6 +20,12 @@ const _maxDuration = Duration(minutes: 10);
 /// 模型连续这么多次请求失败或没给出可用的工具调用，就放弃。
 const _maxModelErrors = 3;
 
+/// 会按下元素的工具。
+const _taps = {'tap', 'long_press'};
+
+/// 等用户回答或操作，超过这么久就结束任务。
+const _replyTimeout = Duration(minutes: 5);
+
 /// 什么时候给模型附截图（设计文档 5.2）。
 enum ScreenshotMode {
   /// 从不附图，只用 UI 树：模型不支持图片，或者做只用 UI 树的对照。
@@ -49,7 +55,7 @@ class AgentResult {
 }
 
 /// 手机操作子 Agent（设计文档 6.1–6.3）。每一步：观察屏幕，问模型下一步做什么，执行，
-/// 等界面稳定，直到模型调用 finish 或触发停止条件。发送、删除这类操作先让用户确认。
+/// 等界面稳定，直到模型调用 finish 或触发停止条件。
 ///
 /// 无障碍服务是否连着、前台服务、收起悬浮条、停止请求都由调用方负责。
 class PhoneAgent {
@@ -58,7 +64,6 @@ class PhoneAgent {
     required this._model,
     this._log = _noLog,
     this._recorder,
-    this.replyTimeout = const Duration(minutes: 5),
     this.screenshots = ScreenshotMode.auto,
     DateTime Function()? clock,
     Timing? timing,
@@ -73,9 +78,6 @@ class PhoneAgent {
   final RunRecorder? _recorder;
   final DateTime Function() _clock;
   final Timing _timing;
-
-  /// 等用户确认或回答，超过这么久就结束任务。
-  final Duration replyTimeout;
 
   final ScreenshotMode screenshots;
 
@@ -108,6 +110,9 @@ class PhoneAgent {
   /// 上次编号之后动过手机。
   bool _acted = false;
   String? _feedback;
+
+  /// 用户明说不要点的按钮。
+  RegExp? _banned;
   List<AppInfo>? _apps;
   ChatUsage _usage = const ChatUsage();
   String? _lastAction;
@@ -133,8 +138,10 @@ class PhoneAgent {
     if (!_cancelled) _stop.complete();
   }
 
-  /// 执行任务 [goal]。不会抛出异常：出错也作为 [AgentResult] 返回。
-  Future<AgentResult> run(String goal) async {
+  /// 执行任务 [goal]。[request] 是用户的原话，[goal] 里还有别的内容时要分开给，
+  /// 用来找用户明说不要做的事。不会抛出异常：出错也作为 [AgentResult] 返回。
+  Future<AgentResult> run(String goal, {String? request}) async {
+    _banned = bannedButtons(request ?? goal);
     _watch.start();
     var steps = 0;
     var modelErrors = 0;
@@ -285,7 +292,7 @@ class PhoneAgent {
     } on TimeoutException {
       return end(
         AgentOutcome.needsUser,
-        '等了 ${replyTimeout.inMinutes} 分钟，用户没有回应',
+        '等了 ${_replyTimeout.inMinutes} 分钟，用户没有回应',
       );
     } catch (e) {
       return end(AgentOutcome.error, '出错：$e');
@@ -327,10 +334,13 @@ class PhoneAgent {
 
     final before = _screen;
     final refused = _refusal(name, args);
+    final owner = _ownerReason(name, args);
     String result;
     switch (name) {
       case _ when refused != null:
         result = refused;
+      case _ when owner != null:
+        result = await _handOver(owner);
       case 'finish':
         return (
           args['success'] == true
@@ -341,6 +351,8 @@ class PhoneAgent {
       case 'ask_user':
         final answer = await _prompt(purpose ?? '需要你处理一下');
         result = answer == '' ? '用户点了继续，可能已经在手机上处理好了，看看现在的屏幕' : '用户回答：$answer';
+      case 'hand_over':
+        result = await _handOver(args['reason']);
       case 'tap':
         result = await _perform(ActionType.tap, args);
       case 'long_press':
@@ -407,7 +419,12 @@ class PhoneAgent {
     final changed = _screen != before;
     // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。提问和查询本来就不会改变界面。
     if (!changed &&
-        !const {'ask_user', 'list_apps', 'search_contacts'}.contains(name)) {
+        !const {
+          'ask_user',
+          'hand_over',
+          'list_apps',
+          'search_contacts',
+        }.contains(name)) {
       _wantScreenshot = true;
     }
     final outcome = '$result，${changed ? '界面已变化' : '文字描述没变化'}';
@@ -416,7 +433,7 @@ class PhoneAgent {
     await recorder?.finish(step, result: result, changed: changed);
 
     // 等待和提问本来就可能没变化，不算重复。
-    if (name == 'wait' || name == 'ask_user') return null;
+    if (const {'wait', 'ask_user', 'hand_over'}.contains(name)) return null;
     await _checkLoop(_withoutNumbers(description), before, changed: changed);
     return null;
   }
@@ -459,20 +476,54 @@ class PhoneAgent {
     }
   }
 
-  /// 向用户提问，返回值见 [AutomationHostApi.prompt]。
-  Future<String?> _prompt(String text) async {
+  /// 弹出面板等用户，返回他的回答，任务被停止时为 null。一直没回应就抛出 [TimeoutException]。
+  Future<String?> _prompt(String text, {bool takeOver = false}) async {
+    _log('  ⏸ 等用户：$text');
     _watch.stop();
+    // 用户可能动过手机，之前的编号不能再用。
+    _acted = true;
     try {
-      return await _timing.measure(
+      final answer = await _timing.measure(
         '等用户',
-        () => _unlessCancelled(_host.prompt(text)).timeout(replyTimeout),
+        () => _unlessCancelled(
+          _host.prompt(text, takeOver, _replyTimeout.inMilliseconds),
+        ),
       );
+      if (answer == null && !_cancelled) throw TimeoutException(text);
+      return answer;
     } finally {
       _watch.start();
     }
   }
 
-  /// 执行前的检查：编号、方向写得不对的不做，花钱的最后一步交给用户（设计文档 9.1）。
+  /// 请用户亲自做一步。文字是固定的：模型自己写时，会问用户要不要它代点（设计文档 16.14）。
+  Future<String> _handOver(Object? reason) async {
+    final what = ownerReasons[reason];
+    if (what == null) return '失败：reason 只能是 ${ownerReasons.keys.join('、')}';
+    await _prompt(
+      '这一步要你亲自来：$what。\n机手包豆不会替你做。请核对后直接在手机上操作，'
+      '完成了再点"我处理好了"，它会看屏幕核对，然后接着做；不想做就点"停止"。',
+      takeOver: true,
+    );
+    return '这一步（$what）交给了用户，用户说处理好了。看现在的屏幕核对：成功了就接着做；'
+        '没看到成功，就 finish 如实说明，不要自己点';
+  }
+
+  /// 这一步要用户亲自做时，返回 [ownerReasons] 里的键（设计文档 9.1）。
+  String? _ownerReason(String name, Map<String, dynamic> args) {
+    final target = _target(args);
+    if (target == null || !_taps.contains(name)) return null;
+    final page = [
+      for (final e in _observation.elements) ?e.text ?? e.description,
+    ].join('\n');
+    return ownerReason(
+      _labelOf(target),
+      page: page,
+      package: _observation.windows[target.windowIndex].packageName,
+    );
+  }
+
+  /// 执行前的检查：编号、方向写得不对的，还有用户明说不要做的，都不做。
   /// 返回不执行的原因，可以执行时为 null。
   String? _refusal(String name, Map<String, dynamic> args) {
     final target = _target(args);
@@ -482,12 +533,23 @@ class PhoneAgent {
     if (name == 'scroll' && !_directions.containsKey(args['direction'])) {
       return '失败：没有 ${args['direction']} 这个方向，只能是 ${_directions.keys.join('、')}';
     }
-    final label = target?.text ?? target?.description ?? '';
-    if (const {'tap', 'long_press'}.contains(name) && isPayment(label)) {
-      return '失败：「$label」可能会花钱或开通扣款，要用户亲自点。用 ask_user 请用户核对并操作';
+    final banned = _banned;
+    if (banned == null) return null;
+    final label = target == null ? '' : _labelOf(target);
+    if (_taps.contains(name) && banned.hasMatch(label)) {
+      return '失败：用户说了不要这样做，不能点「$label」。别的都做完了就 finish，告诉用户停在了哪里';
+    }
+    // 聊天软件里回车就是发送；搜索框里的回车不受影响。
+    if (args['submit'] == true &&
+        banned.hasMatch('发送') &&
+        !RegExp('搜|search').hasMatch('$label ${target?.hint}'.toLowerCase())) {
+      return '失败：用户说了不要发送，回车可能会发出去，去掉 submit 再输入';
     }
     return null;
   }
+
+  String _labelOf(UiElement element) =>
+      element.text ?? element.description ?? '';
 
   Future<String> _typeText(Map<String, dynamic> args) async {
     final text = _string(args['text']);

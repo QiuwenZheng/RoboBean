@@ -1116,8 +1116,9 @@ class AutomationHostApi {
   }
 
   /// 在屏幕上弹出一块面板等用户回应，期间收起状态条；[hideOverlay] 会关掉它。
-  /// 用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
-  Future<String?> prompt(String text) async {
+  /// 用户可以先去操作手机，点按钮后返回他填的回答，没填就是空字符串。[timeoutMs] 内没回应时关掉面板，返回 null。
+  /// [takeOver] 为 true 时是请用户亲自操作，没有输入框：免得有人把密码填进来，发给模型。
+  Future<String?> prompt(String text, bool takeOver, int timeoutMs) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.robobean.AutomationHostApi.prompt$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1126,7 +1127,7 @@ class AutomationHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[text],
+      <Object?>[text, takeOver, timeoutMs],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 

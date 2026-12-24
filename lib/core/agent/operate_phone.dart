@@ -105,7 +105,7 @@ class OperatePhone {
         ].join('\n');
         final problem = await _begin();
         if (problem != null) return problem;
-        final result = await _operate(goal, messageId, model);
+        final result = await _operate(goal, request, messageId, model);
         _done.add(result);
         return '$result\n$_returnHint';
       case 'stay_in_app':
@@ -116,7 +116,12 @@ class OperatePhone {
     }
   }
 
-  Future<String> _operate(String goal, int messageId, ChatModel model) async {
+  Future<String> _operate(
+    String goal,
+    String request,
+    int messageId,
+    ChatModel model,
+  ) async {
     _stay = false;
     final db = _ref.read(databaseProvider);
     final images = await _ref.read(imageStoreProvider.future);
@@ -130,7 +135,7 @@ class OperatePhone {
     unawaited(_stopped.future.then((_) => agent?.cancel()));
     // 准备期间可能已经按了停止，上面的监听要等一下才触发，那时已经开始读屏了。
     if (_stopped.isCompleted) agent.cancel();
-    final result = await agent.run(goal);
+    final result = await agent.run(goal, request: request);
     // 上面的监听会留到下一轮回复，不能让它一直引用着这次任务的截图。
     agent = null;
     await db.finishRun(runId, result.outcome, result.summary);

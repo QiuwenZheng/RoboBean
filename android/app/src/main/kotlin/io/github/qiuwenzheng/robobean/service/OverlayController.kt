@@ -24,6 +24,7 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 带停止按钮的悬浮状态条，以及向用户提问的面板。由无障碍服务以无障碍浮层的方式添加，所以不需要"显示在其他应用上层"权限。
@@ -84,22 +85,31 @@ class OverlayController(private val service: AccessibilityService) {
     }
 
     /** 弹出面板等用户回应，返回值见 Pigeon 接口。 */
-    suspend fun prompt(text: String): String? {
+    suspend fun prompt(text: String, takeOver: Boolean, timeoutMs: Long): String? {
         closePanel(null)
-        return suspendCancellableCoroutine { continuation ->
-            reply = continuation
-            // 状态条会挡着下面的内容，用户要看、要操作，先收起来。
-            root?.visibility = View.GONE
-            attachPanel(text)
+        return withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine { continuation ->
+                reply = continuation
+                // 超时后任务会接着做，面板不能留在屏幕上。
+                continuation.invokeOnCancellation { removePanel() }
+                // 状态条会挡着下面的内容，用户要看、要操作，先收起来。
+                root?.visibility = View.GONE
+                attachPanel(text, takeOver)
+            }
         }
     }
 
     private fun closePanel(answer: String?) {
+        val waiting = reply
+        removePanel()
+        waiting?.resume(answer)
+    }
+
+    private fun removePanel() {
+        reply = null
         panel?.let(windowManager::removeView)
         panel = null
         root?.visibility = View.VISIBLE
-        reply?.resume(answer)
-        reply = null
     }
 
     /**
@@ -107,7 +117,7 @@ class OverlayController(private val service: AccessibilityService) {
      * 面板外面的触摸照常交给下面的应用，用户可以先去处理。
      */
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachPanel(text: String) {
+    private fun attachPanel(text: String, takeOver: Boolean) {
         val metrics = service.resources.displayMetrics
         val layout = WindowManager.LayoutParams(
             (metrics.widthPixels * 0.92).toInt(),
@@ -170,14 +180,16 @@ class OverlayController(private val service: AccessibilityService) {
             }
             false
         }
-        container.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        if (!takeOver) container.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val buttons = LinearLayout(service).apply { gravity = Gravity.END }
         fun addButton(label: Int, color: Int, onClick: () -> Unit) = buttons.addView(
             button(label, color).apply { setOnClickListener { onClick() } },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) },
         )
         addButton(R.string.stop, RED) { AutomationBridge.requestStop() }
-        addButton(R.string.prompt_continue, GREEN) { closePanel(input.text.toString().trim()) }
+        addButton(if (takeOver) R.string.prompt_handled else R.string.prompt_continue, GREEN) {
+            closePanel(input.text.toString().trim())
+        }
         container.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
         windowManager.addView(container, layout)
         panel = container

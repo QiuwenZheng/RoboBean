@@ -56,13 +56,13 @@ class FakeHost extends AutomationHostApi {
   @override
   Future<void> showOverlay(String text) async {}
 
-  /// 弹给用户看的文字，以及用户的回应：默认一律同意（或者点继续）。
+  /// 弹给用户看的文字，以及用户的回应：默认直接点按钮。
   final prompted = <String>[];
   Future<String?> Function()? onPrompt;
 
   @override
-  Future<String?> prompt(String text) {
-    prompted.add(text);
+  Future<String?> prompt(String text, bool takeOver, int timeoutMs) {
+    prompted.add(takeOver ? '接管：$text' : text);
     return onPrompt?.call() ?? Future.value('');
   }
 

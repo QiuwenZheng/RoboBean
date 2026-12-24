@@ -849,9 +849,10 @@ interface AutomationHostApi {
   fun hideOverlay()
   /**
    * 在屏幕上弹出一块面板等用户回应，期间收起状态条；[hideOverlay] 会关掉它。
-   * 用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
+   * 用户可以先去操作手机，点按钮后返回他填的回答，没填就是空字符串。[timeoutMs] 内没回应时关掉面板，返回 null。
+   * [takeOver] 为 true 时是请用户亲自操作，没有输入框：免得有人把密码填进来，发给模型。
    */
-  suspend fun prompt(text: String): String?
+  suspend fun prompt(text: String, takeOver: Boolean, timeoutMs: Long): String?
   /**
    * 通过 `adb shell am start ... --es script "..."` 传入的脚本（仅限 debug 包）。
    * 没有时返回 null。
@@ -1156,9 +1157,11 @@ interface AutomationHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val textArg = args[0] as String
+            val takeOverArg = args[1] as Boolean
+            val timeoutMsArg = args[2] as Long
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.prompt(textArg))
+                listOf(api.prompt(textArg, takeOverArg, timeoutMsArg))
               } catch (exception: Throwable) {
                 AutomationApiPigeonUtils.wrapError(exception)
               }
