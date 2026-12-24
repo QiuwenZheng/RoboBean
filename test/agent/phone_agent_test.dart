@@ -648,4 +648,12 @@ void main() {
     expect(matchApp(apps, '助手')?.packageName, 'com.example.settingsplus');
     expect(matchApp(apps, '微信'), isNull);
   });
+
+  test('matchApp 认得系统应用的其他叫法，没有时才找名字里带这个词的应用', () {
+    final cloud = AppInfo(packageName: 'com.example.cloud', label: '云相册');
+    final gallery = AppInfo(packageName: 'com.hihonor.photos', label: '图库');
+
+    expect(matchApp([cloud, gallery], '相册'), gallery);
+    expect(matchApp([cloud], '相册'), cloud);
+  });
 }

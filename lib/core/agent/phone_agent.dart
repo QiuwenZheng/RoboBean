@@ -760,13 +760,24 @@ const robobeanPackage = 'io.github.qiuwenzheng.robobean';
 
 const _methodLabels = {'node': '控件动作', 'gesture': '手势', 'global': '系统按键'};
 
-/// 按包名、名称完全一致、名称开头、名称包含的顺序找应用。
+/// 同一种系统应用在不同手机上的叫法，例如荣耀的相册叫"图库"。
+const _appAliases = [
+  {'相册', '图库'},
+  {'短信', '信息'},
+  {'通讯录', '联系人'},
+  {'应用商店', '应用市场'},
+];
+
+/// 按包名、名称完全一致、别名、名称开头、名称包含的顺序找应用。别名排在后两种前面：
+/// 说"相册"多半是指系统相册，不是名字里带"相册"的其他应用。
 AppInfo? matchApp(List<AppInfo> apps, String query) {
   final q = query.trim().toLowerCase();
+  final aliases = _appAliases.where((names) => names.contains(q)).firstOrNull;
   bool label(AppInfo app, bool Function(String) test) =>
       test(app.label.toLowerCase());
   return apps.where((a) => a.packageName.toLowerCase() == q).firstOrNull ??
       apps.where((a) => label(a, (l) => l == q)).firstOrNull ??
+      apps.where((a) => aliases?.contains(a.label) ?? false).firstOrNull ??
       apps.where((a) => label(a, (l) => l.startsWith(q))).firstOrNull ??
       apps.where((a) => label(a, (l) => l.contains(q))).firstOrNull;
 }
