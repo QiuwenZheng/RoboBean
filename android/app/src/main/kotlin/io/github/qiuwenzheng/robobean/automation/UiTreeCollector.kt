@@ -10,6 +10,7 @@ import io.github.qiuwenzheng.robobean.bridge.Observation
 import io.github.qiuwenzheng.robobean.bridge.UiElement
 import io.github.qiuwenzheng.robobean.bridge.WindowSummary
 import io.github.qiuwenzheng.robobean.system.SensitiveApps
+import kotlin.math.min
 
 private const val MAX_TEXT = 80
 private const val MAX_ABSORBED_PARTS = 6
@@ -76,7 +77,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
         val builder = Builder(screenBounds())
         if (sensitiveApp == null) {
             visible.forEachIndexed { index, (_, root) ->
-                builder.walk(root, parentId = -1, windowIndex = index.toLong(), depth = 0, textAbsorbed = false)
+                builder.walk(root, parentId = -1, windowIndex = index.toLong(), depth = 0, textAbsorbed = false, inClickable = false)
             }
         }
         val summaries = visible.map { (window, root) ->
@@ -99,10 +100,17 @@ class UiTreeCollector(private val service: AccessibilityService) {
         val items = mutableListOf<Item>()
 
         /**
-         * 输出可交互的节点和带文字的节点。自身没有标签的可点击节点，在子节点文字不多时会把它们吸收为
-         * 自己的标签（典型的是列表行），这些只有文字的子节点随后就不再单独输出。
+         * 输出可交互的节点、带文字的节点和没有文字的图片。自身没有标签的可点击节点，在子节点文字不多时会把
+         * 它们吸收为自己的标签（典型的是列表行），这些只有文字的子节点随后就不再单独输出。
          */
-        fun walk(node: AccessibilityNodeInfo, parentId: Long, windowIndex: Long, depth: Int, textAbsorbed: Boolean) {
+        fun walk(
+            node: AccessibilityNodeInfo,
+            parentId: Long,
+            windowIndex: Long,
+            depth: Int,
+            textAbsorbed: Boolean,
+            inClickable: Boolean,
+        ) {
             if (depth > MAX_DEPTH || items.size >= MAX_ELEMENTS) return
             if (!node.isVisibleToUser) return
             val rect = Rect()
@@ -124,19 +132,27 @@ class UiTreeCollector(private val service: AccessibilityService) {
                     // 只有完整吸收了子节点的文字，才跳过这些子节点。
                     absorbChildren = content?.text != null
                 }
-            } else if (!textAbsorbed && ownLabelOf(node) != null) {
+            } else if (!textAbsorbed && ownLabelOf(node) != null || !inClickable && isPicture(node, rect)) {
                 id = emit(node, rect, parentId, windowIndex, null)
             }
 
+            val clickable = inClickable || node.isClickable || node.isLongClickable
             val children = (0 until node.childCount).mapNotNull(node::getChild)
             // 两个全屏页面叠在同一个窗口里时（例如聊天页盖在列表上），下面那层也算 isVisibleToUser，
             // 但看不到、点不着，不输出。
             val cover = children.filter { children.size > 1 && coversScreen(it) }.maxOfOrNull { it.drawingOrder }
             for (child in children) {
                 if (cover != null && child.drawingOrder < cover) continue
-                walk(child, id, windowIndex, depth + 1, absorbChildren)
+                walk(child, id, windowIndex, depth + 1, absorbChildren, clickable)
             }
         }
+
+        /**
+         * 相册里的缩略图：没有文字，也不说自己能点，但点得开，看截图能认出来（设计文档 5.2）。
+         * 太小的多半是装饰；在可点击容器里的不用单独列，点容器就行。
+         */
+        private fun isPicture(node: AccessibilityNodeInfo, rect: Rect): Boolean =
+            isImage(node) && min(rect.width(), rect.height()) >= screen.width() / 8
 
         /** 铺满屏幕、会接住触摸的页面：自己或里面某一层可点击、有内容。 */
         private fun coversScreen(node: AccessibilityNodeInfo): Boolean {
@@ -192,8 +208,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
                 cls.contains("CheckBox") || node.isCheckable -> "checkbox"
                 cls.contains("SeekBar") || cls.contains("Slider") || (node.rangeInfo != null && interactive) -> "slider"
                 cls.endsWith("Button") -> "button"
-                cls.contains("Image") && (node.isClickable || node.isLongClickable) -> "button"
-                cls.contains("Image") -> "image"
+                isImage(node) && (node.isClickable || node.isLongClickable) -> "button"
+                isImage(node) -> "image"
                 node.isClickable || node.isLongClickable -> "item"
                 node.isScrollable -> "scroll"
                 else -> "text"
@@ -201,6 +217,10 @@ class UiTreeCollector(private val service: AccessibilityService) {
         }
     }
 }
+
+/** Drawee 是图片库 Fresco 的控件，荣耀图库的缩略图用的就是它。 */
+private fun isImage(node: AccessibilityNodeInfo): Boolean =
+    node.className?.let { "Image" in it || "Drawee" in it } == true
 
 private class Content(
     /** 完整收集到的文字；没有文字，或者文字多到收不全时为 null。 */

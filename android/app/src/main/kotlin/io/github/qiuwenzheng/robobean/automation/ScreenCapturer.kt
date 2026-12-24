@@ -20,7 +20,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 
 /**
- * 截图，并按最近一次观察给可交互元素画框、标上和 UI 树相同的编号（设计文档 5.3 的 Set-of-Mark），
+ * 截图，并按最近一次观察给可交互元素和图片画框、标上和 UI 树相同的编号（设计文档 5.3 的 Set-of-Mark），
  * 这样模型看图后同样回答"点第几个"。
  */
 class ScreenCapturer(private val service: AgentAccessibilityService) {
@@ -79,11 +79,11 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
         }
     }
 
-    /** 只给可交互元素画框：滚动区域常常占满大半个屏幕，框上去只会挡住内容。 */
+    /** 只给可交互元素和图片画框：滚动区域常常占满大半个屏幕，框上去只会挡住内容。 */
     private fun mark(canvas: Canvas, items: List<UiTreeCollector.Item>, longEdge: Int) {
         val marks = items
             .map { it.element to RectF(it.rect) }
-            .filter { (it, _) -> it.clickable || it.longClickable || it.editable || it.checkable }
+            .filter { (it, _) -> it.clickable || it.longClickable || it.editable || it.checkable || it.role == "image" }
         val stroke = Paint().apply {
             style = Paint.Style.STROKE
             strokeWidth = max(2f, longEdge / 500f)

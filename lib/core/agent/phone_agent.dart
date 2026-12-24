@@ -669,7 +669,7 @@ class PhoneAgent {
       prompt.writeln('（这是机手包豆自己的界面，不要在这里操作）');
     }
     if (_attached != null) {
-      prompt.writeln('（附图是这一屏的截图，可交互元素画了框，框上的编号和下面一致）');
+      prompt.writeln('（附图是这一屏的截图，可交互元素和图片画了框，框上的编号和下面一致）');
     }
     prompt.write(_screen);
     return prompt.toString();
