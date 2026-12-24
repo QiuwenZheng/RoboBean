@@ -492,6 +492,22 @@ void main() {
     expect(model.prompts[1], contains('没有调用工具'));
   });
 
+  test('翻到下一张是看右边的内容，上一张是看左边的', () async {
+    host.screens.add(screen(1, [button(1, '照片')]));
+    final model = FakeModel([
+      call('scroll', {'direction': 'next', 'purpose': '看下一张'}),
+      call('scroll', {'direction': 'previous', 'purpose': '看上一张'}),
+      finish(),
+    ]);
+
+    await agent(model).run('翻照片');
+
+    expect(host.performed.map((r) => r.direction), [
+      ScrollDirection.right,
+      ScrollDirection.left,
+    ]);
+  });
+
   test('输入后按回车，回车发给同一个输入框', () async {
     host.screens.add(screen(1, [button(1, '搜索框')]));
     final model = FakeModel([

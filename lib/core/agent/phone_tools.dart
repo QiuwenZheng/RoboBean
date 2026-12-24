@@ -97,10 +97,9 @@ final phoneTools = <ToolSpec>[
     {
       'direction': {
         'type': 'string',
-        'enum': ['up', 'down', 'left', 'right'],
+        'enum': ['up', 'down', 'next', 'previous'],
         'description':
-            '想看的内容在哪边，和手指划动的方向相反：down 看下面，up 看上面，'
-            'right 看右边（例如下一张照片），left 看左边（上一张）',
+            'down 看下面的内容，up 看上面的；next 横着翻到下一张、下一页，也就是右边的内容，previous 翻回上一张',
       },
       'element': {
         'type': 'integer',

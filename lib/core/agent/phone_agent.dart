@@ -646,7 +646,7 @@ class PhoneAgent {
       observationId: _observation.observationId,
       elementId: _target(args)?.id,
       text: text,
-      direction: ScrollDirection.values.asNameMap()[args['direction']],
+      direction: _directions[args['direction']],
     );
     final result = await _act(() => _host.perform(request));
     return result.success
@@ -781,6 +781,14 @@ void _noLog(String message) {}
 const robobeanPackage = 'io.github.qiuwenzheng.robobean';
 
 const _methodLabels = {'node': '控件动作', 'gesture': '手势', 'global': '系统按键'};
+
+/// 横着翻不让模型说左右：它容易当成手指划的方向，翻反（设计文档 16.13）。
+const _directions = {
+  'up': ScrollDirection.up,
+  'down': ScrollDirection.down,
+  'next': ScrollDirection.right,
+  'previous': ScrollDirection.left,
+};
 
 /// 同一种系统应用在不同手机上的叫法，例如荣耀的相册叫"图库"。
 const _appAliases = [
