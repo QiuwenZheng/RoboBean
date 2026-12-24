@@ -4,15 +4,11 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * 支付、银行、证券、密码类应用：不读屏、不截图、不操作（设计文档 9.4）。
- * 按应用名里的关键词判断：国内的银行和支付应用太多，列包名列不全。
+ * 密码管理器和验证器：里面是账号的钥匙，不读屏、不截图、不操作（设计文档 9.4）。
+ * 按应用名里的关键词判断。
  */
 object SensitiveApps {
-    private val KEYWORDS = Regex(
-        "银行|钱包|支付|闪付|人民币|证券|基金|股票|金融|财富|同花顺|密码|验证器|" +
-            "bank|wallet|\\bpay|alipay|authenticator|1password|bitwarden",
-        RegexOption.IGNORE_CASE,
-    )
+    private val KEYWORDS = Regex("密码|验证器|password|authenticator|bitwarden", RegexOption.IGNORE_CASE)
 
     /** 包名对应的应用名，不是这类应用时存空字符串。 */
     private val names = HashMap<String, String>()

@@ -61,7 +61,7 @@ class FakeHost extends AutomationHostApi {
   Future<String?> Function()? onPrompt;
 
   @override
-  Future<String?> prompt(String text, bool question) {
+  Future<String?> prompt(String text) {
     prompted.add(text);
     return onPrompt?.call() ?? Future.value('');
   }

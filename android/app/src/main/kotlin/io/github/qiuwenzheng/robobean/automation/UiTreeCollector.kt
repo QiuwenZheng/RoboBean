@@ -66,7 +66,7 @@ class UiTreeCollector(private val service: AccessibilityService) {
             window to root
         }
 
-    /** 屏幕上有支付、银行、密码类应用时返回它的名字。 */
+    /** 屏幕上有密码管理类应用时返回它的名字。 */
     fun sensitiveApp(visible: List<Pair<AccessibilityWindowInfo, AccessibilityNodeInfo>> = windows()): String? =
         visible.firstNotNullOfOrNull { (_, root) -> SensitiveApps.nameOf(service, root.packageName?.toString().orEmpty()) }
 

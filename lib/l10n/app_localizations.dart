@@ -395,7 +395,7 @@ abstract class AppLocalizations {
   /// No description provided for @phonePrivacy.
   ///
   /// In zh, this message translates to:
-  /// **'执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\n机手包豆按应用名称识别支付、银行、密码类应用，不读取也不操作它们；名称里看不出来的可能漏掉。认出发送、删除这类操作时会先问你，付款留给你自己来；识别靠按钮上的文字和 AI 的判断，也可能漏掉。'**
+  /// **'执行手机任务时，屏幕上的文字和截图会发送给你配置的模型服务商，任务以外不会读屏。\n\n你交代的事它会直接做完，包括发消息和删除，不再逐次问你。付款、转账、开通免密支付的最后一步留给你亲自点；识别靠按钮上的文字和 AI 的判断，可能漏掉。它能读支付和银行应用里的内容，不读密码管理器和验证器。'**
   String get phonePrivacy;
 
   /// No description provided for @setupRequired.

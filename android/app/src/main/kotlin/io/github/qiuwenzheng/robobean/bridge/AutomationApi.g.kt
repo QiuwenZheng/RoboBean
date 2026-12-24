@@ -469,7 +469,7 @@ data class Observation (
   val elements: List<UiElement>,
   /** 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。 */
   val locked: Boolean,
-  /** 屏幕上有支付、银行、密码类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。 */
+  /** 屏幕上有密码管理类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。 */
   val sensitiveApp: String? = null
 )
  {
@@ -849,10 +849,9 @@ interface AutomationHostApi {
   fun hideOverlay()
   /**
    * 在屏幕上弹出一块面板等用户回应，期间收起状态条；[hideOverlay] 会关掉它。
-   * [question] 为 false 时请用户确认一步操作：同意返回空字符串，不同意返回 null。
-   * 为 true 时是提问：用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
+   * 用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
    */
-  suspend fun prompt(text: String, question: Boolean): String?
+  suspend fun prompt(text: String): String?
   /**
    * 通过 `adb shell am start ... --es script "..."` 传入的脚本（仅限 debug 包）。
    * 没有时返回 null。
@@ -1157,10 +1156,9 @@ interface AutomationHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val textArg = args[0] as String
-            val questionArg = args[1] as Boolean
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.prompt(textArg, questionArg))
+                listOf(api.prompt(textArg))
               } catch (exception: Throwable) {
                 AutomationApiPigeonUtils.wrapError(exception)
               }

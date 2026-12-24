@@ -290,84 +290,36 @@ void main() {
     expect(model.prompts.last, isNot(contains('先想想任务是不是已经做完了')));
   });
 
-  test('发送前让用户确认，同意后才点', () async {
-    host.screens.add(screen(1, [button(1, '发送')]));
-    // 模型没标 needs_confirm，按钮文字也会触发确认。
+  test('任务交代的发送、删除直接做，不问用户', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '发送')]),
+      screen(2, [button(1, '确认删除')]),
+    ]);
     final model = FakeModel([
       call('tap', {'element': 1, 'purpose': '发给妈妈'}),
+      call('tap', {'element': 2, 'purpose': '删掉草稿'}),
       finish(),
     ]);
 
-    await agent(model).run('告诉妈妈晚点回家');
+    await agent(model).run('告诉妈妈晚点回家，再把草稿删了');
 
-    expect(host.prompted.single, contains('目的：发给妈妈'));
-    expect(host.prompted.single, contains('点击「发送」'));
-    expect(host.performed, hasLength(1));
-    expect(model.prompts[1], contains('用户点了执行'));
+    expect(host.performed, hasLength(2));
+    expect(host.prompted, isEmpty);
   });
 
-  test('用户确认后重新读了屏，界面没变就还点原来那个元素', () async {
-    host.screens.addAll([
-      screen(1, [button(1, '打开聊天')]),
-      screen(2, [button(1, '返回'), button(2, '发送')]),
-      screen(3, [button(1, '返回'), button(2, '发送')]),
-    ]);
-    final model = FakeModel([
-      call('tap', {'element': 1, 'purpose': '打开聊天'}),
-      call('tap', {'element': 3, 'purpose': '发给妈妈'}),
-      finish(),
-    ]);
-
-    await agent(model).run('告诉妈妈晚点回家');
-
-    expect(host.prompted.single, contains('点击「发送」'));
-    expect(host.performed.last.elementId, 2);
-    expect(host.performed.last.observationId, 3);
-  });
-
-  test('用户不同意就不执行，并告诉模型', () async {
-    host
-      ..screens.add(screen(1, [button(1, '小猫表情')]))
-      ..onPrompt = () async => null;
-    final model = FakeModel([
-      call('tap', {'element': 1, 'purpose': '发送表情', 'needs_confirm': true}),
-      finish(),
-    ]);
-
-    await agent(model).run('发个表情');
-
-    expect(host.performed, isEmpty);
-    expect(model.prompts[1], contains('用户不同意，没有执行'));
-  });
-
-  test('等确认时屏幕变了，同意了也不执行', () async {
-    host.screens.addAll([
-      screen(1, [button(1, '发送'), button(2, '妈妈')]),
-      screen(2, [button(1, '发送'), button(2, '老板')]),
-    ]);
-    final model = FakeModel([
-      call('tap', {'element': 1, 'purpose': '发给妈妈', 'needs_confirm': true}),
-      finish(),
-    ]);
-
-    await agent(model).run('告诉妈妈晚点回家');
-
-    expect(host.performed, isEmpty);
-    expect(model.prompts[1], contains('屏幕内容变了'));
-  });
-
-  test('付款按钮一律不点，也不问用户要不要点', () async {
+  test('付款按钮不点，让模型交给用户', () async {
     host.screens.add(screen(1, [button(1, '立即支付 ¥25.00')]));
     final model = FakeModel([
       call('tap', {'element': 1, 'purpose': '付款'}),
+      call('ask_user', {'question': '请核对金额并付款'}),
       finish(),
     ]);
 
     await agent(model).run('点一杯奶茶');
 
     expect(host.performed, isEmpty);
-    expect(host.prompted, isEmpty);
-    expect(model.prompts[1], contains('涉及付款'));
+    expect(model.prompts[1], contains('要用户亲自点'));
+    expect(host.prompted, ['请核对金额并付款']);
   });
 
   test('ask_user 暂停等用户，拿到回答后接着做', () async {
@@ -401,13 +353,13 @@ void main() {
     expect(result.summary, contains('用户没有回应'));
   });
 
-  test('支付、银行类应用在屏幕上时，只告诉模型名字', () async {
-    host.screens.add(screen(1, [], sensitiveApp: '荣耀钱包'));
+  test('密码管理器在屏幕上时，只告诉模型名字', () async {
+    host.screens.add(screen(1, [], sensitiveApp: '密码保险箱'));
     final model = FakeModel([finish()]);
 
-    await agent(model).run('打开钱包');
+    await agent(model).run('打开密码保险箱');
 
-    expect(model.prompts.single, contains('屏幕上是「荣耀钱包」'));
+    expect(model.prompts.single, contains('屏幕上是「密码保险箱」'));
   });
 
   test('应用还没启动好时，多等一会儿再给模型看', () async {
@@ -528,6 +480,19 @@ void main() {
       ScrollDirection.right,
       ScrollDirection.left,
     ]);
+  });
+
+  test('没有的滚动方向不执行，告诉模型能用哪些', () async {
+    host.screens.add(screen(1, [button(1, '照片')]));
+    final model = FakeModel([
+      call('scroll', {'direction': 'left', 'purpose': '看下一张'}),
+      finish(),
+    ]);
+
+    await agent(model).run('翻照片');
+
+    expect(host.performed, isEmpty);
+    expect(model.prompts[1], contains('只能是 up、down、next、previous'));
   });
 
   test('输入后按回车，回车发给同一个输入框', () async {

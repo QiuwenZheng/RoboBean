@@ -26,13 +26,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 /**
- * 带停止按钮的悬浮状态条，以及请用户确认、回答的面板。由无障碍服务以无障碍浮层的方式添加，所以不需要"显示在其他应用上层"权限。
+ * 带停止按钮的悬浮状态条，以及向用户提问的面板。由无障碍服务以无障碍浮层的方式添加，所以不需要"显示在其他应用上层"权限。
  * 显示期间还会保持屏幕常亮：屏幕熄灭后任务既看不到也点不了。只能在主线程调用。
  */
 class OverlayController(private val service: AccessibilityService) {
     private companion object {
         const val RED = 0xFFD93025.toInt()
-        const val GREY = 0xFF5F6368.toInt()
         const val GREEN = 0xFF188038.toInt()
     }
 
@@ -85,13 +84,13 @@ class OverlayController(private val service: AccessibilityService) {
     }
 
     /** 弹出面板等用户回应，返回值见 Pigeon 接口。 */
-    suspend fun prompt(text: String, question: Boolean): String? {
+    suspend fun prompt(text: String): String? {
         closePanel(null)
         return suspendCancellableCoroutine { continuation ->
             reply = continuation
-            // 状态条正好挡着聊天标题，用户要核对发给谁，先收起来。
+            // 状态条会挡着下面的内容，用户要看、要操作，先收起来。
             root?.visibility = View.GONE
-            attachPanel(text, question)
+            attachPanel(text)
         }
     }
 
@@ -104,11 +103,11 @@ class OverlayController(private val service: AccessibilityService) {
     }
 
     /**
-     * 放在屏幕偏上的位置，聊天标题（发给谁）和底部的输入框（发什么）都露在外面；挡到东西时可以上下拖。
+     * 放在屏幕偏上的位置，标题和底部的按钮都露在外面；挡到东西时可以上下拖。
      * 面板外面的触摸照常交给下面的应用，用户可以先去处理。
      */
     @SuppressLint("ClickableViewAccessibility")
-    private fun attachPanel(text: String, question: Boolean) {
+    private fun attachPanel(text: String) {
         val metrics = service.resources.displayMetrics
         val layout = WindowManager.LayoutParams(
             (metrics.widthPixels * 0.92).toInt(),
@@ -145,7 +144,7 @@ class OverlayController(private val service: AccessibilityService) {
                     windowManager.updateViewLayout(container, layout)
                 }
                 // 点到下面的应用里，把输入焦点还给它，否则用户在那边打不了字。
-                MotionEvent.ACTION_OUTSIDE -> if (question) setFocusable(false)
+                MotionEvent.ACTION_OUTSIDE -> setFocusable(false)
             }
             true
         }
@@ -157,35 +156,28 @@ class OverlayController(private val service: AccessibilityService) {
             maxLines = 12
             ellipsize = TextUtils.TruncateAt.END
         })
-        val input = if (question) EditText(service) else null
-        if (input != null) {
-            input.setHint(R.string.prompt_answer_hint)
-            input.setTextColor(Color.WHITE)
-            input.setHintTextColor(0x99FFFFFF.toInt())
-            input.textSize = 14f
-            // 平时不占输入焦点，点了输入框才要，并弹出键盘。
-            input.setOnTouchListener { view, event ->
-                if (event.action == MotionEvent.ACTION_UP) {
-                    setFocusable(true)
-                    view.requestFocus()
-                    view.post { service.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0) }
-                }
-                false
+        val input = EditText(service)
+        input.setHint(R.string.prompt_answer_hint)
+        input.setTextColor(Color.WHITE)
+        input.setHintTextColor(0x99FFFFFF.toInt())
+        input.textSize = 14f
+        // 平时不占输入焦点，点了输入框才要，并弹出键盘。
+        input.setOnTouchListener { view, event ->
+            if (event.action == MotionEvent.ACTION_UP) {
+                setFocusable(true)
+                view.requestFocus()
+                view.post { service.getSystemService(InputMethodManager::class.java).showSoftInput(view, 0) }
             }
-            container.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            false
         }
+        container.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         val buttons = LinearLayout(service).apply { gravity = Gravity.END }
         fun addButton(label: Int, color: Int, onClick: () -> Unit) = buttons.addView(
             button(label, color).apply { setOnClickListener { onClick() } },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = dp(10) },
         )
         addButton(R.string.stop, RED) { AutomationBridge.requestStop() }
-        if (question) {
-            addButton(R.string.prompt_continue, GREEN) { closePanel(input?.text.toString().trim()) }
-        } else {
-            addButton(R.string.prompt_deny, GREY) { closePanel(null) }
-            addButton(R.string.prompt_allow, GREEN) { closePanel("") }
-        }
+        addButton(R.string.prompt_continue, GREEN) { closePanel(input.text.toString().trim()) }
         container.addView(buttons, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
         windowManager.addView(container, layout)
         panel = container

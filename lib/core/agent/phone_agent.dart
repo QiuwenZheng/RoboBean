@@ -326,8 +326,7 @@ class PhoneAgent {
     if (_cancelled) return null;
 
     final before = _screen;
-    final (refused, confirmed) = await _guard(name, args, purpose);
-    if (_cancelled) return null;
+    final refused = _refusal(name, args);
     String result;
     switch (name) {
       case _ when refused != null:
@@ -340,7 +339,7 @@ class PhoneAgent {
           _string(args['summary']) ?? '',
         );
       case 'ask_user':
-        final answer = await _prompt(purpose ?? '需要你处理一下', question: true);
+        final answer = await _prompt(purpose ?? '需要你处理一下');
         result = answer == '' ? '用户点了继续，可能已经在手机上处理好了，看看现在的屏幕' : '用户回答：$answer';
       case 'tap':
         result = await _perform(ActionType.tap, args);
@@ -387,7 +386,6 @@ class PhoneAgent {
         result = '失败：没有叫 $name 的工具';
     }
     if (_cancelled) return null;
-    if (confirmed) result = '用户点了执行，$result';
 
     await _settleAndObserve();
     // 页面打开要一会儿，这时读到的还是原来的界面、机手包豆自己，或者什么都没有。
@@ -450,7 +448,6 @@ class PhoneAgent {
     if (_repeats >= 3 || visits >= 5) {
       final answer = await _prompt(
         '机手包豆好像在原地打转，一直在做：$action\n可以告诉它接下来怎么做，也可以停止任务。',
-        question: true,
       );
       _feedback = '你一直在原地打转，用户${answer == '' ? '点了继续' : '说：$answer'}';
       _repeats = 0;
@@ -462,75 +459,34 @@ class PhoneAgent {
     }
   }
 
-  /// 请用户确认，或者向用户提问，返回值见 [AutomationHostApi.prompt]。
-  Future<String?> _prompt(String text, {required bool question}) async {
+  /// 向用户提问，返回值见 [AutomationHostApi.prompt]。
+  Future<String?> _prompt(String text) async {
     _watch.stop();
     try {
       return await _timing.measure(
         '等用户',
-        () =>
-            _unlessCancelled(_host.prompt(text, question))
-                .timeout(replyTimeout),
+        () => _unlessCancelled(_host.prompt(text)).timeout(replyTimeout),
       );
     } finally {
       _watch.start();
     }
   }
 
-  /// 执行前的检查：编号对不上的不做；付款不做，发送、删除这类先让用户确认（设计文档 9.2）。
-  /// 返回不执行的原因（可以执行时为 null），以及用户是不是在确认面板上点了执行。
-  Future<(String? refused, bool confirmed)> _guard(
-    String name,
-    Map<String, dynamic> args,
-    String? purpose,
-  ) async {
+  /// 执行前的检查：编号、方向写得不对的不做，花钱的最后一步交给用户（设计文档 9.1）。
+  /// 返回不执行的原因，可以执行时为 null。
+  String? _refusal(String name, Map<String, dynamic> args) {
     final target = _target(args);
     if (args['element'] != null && target == null) {
-      return ('失败：当前屏幕没有编号 ${args['element']}，界面变了编号就会换，用最新一屏的', false);
+      return '失败：当前屏幕没有编号 ${args['element']}，界面变了编号就会换，用最新一屏的';
     }
-    if (!const {'tap', 'long_press', 'type_text'}.contains(name)) {
-      return (null, false);
+    if (name == 'scroll' && !_directions.containsKey(args['direction'])) {
+      return '失败：没有 ${args['direction']} 这个方向，只能是 ${_directions.keys.join('、')}';
     }
-    final label = name == 'type_text'
-        ? ''
-        : target?.text ?? target?.description ?? '';
-    final risk = riskOf(
-      label: label,
-      submit: args['submit'] == true,
-      purpose: purpose,
-    );
-    if (risk == Risk.payment) {
-      return ('失败：「$label」涉及付款，机手包豆不点。需要的话用 ask_user 交给用户', false);
+    final label = target?.text ?? target?.description ?? '';
+    if (const {'tap', 'long_press'}.contains(name) && isPayment(label)) {
+      return '失败：「$label」可能会花钱或开通扣款，要用户亲自点。用 ask_user 请用户核对并操作';
     }
-    if (risk == Risk.none && args['needs_confirm'] != true) {
-      return (null, false);
-    }
-
-    // 只有 purpose 是模型说的，其余都是实际要做的动作和屏幕上的内容，用户拿来核对。
-    final typed = _observation.elements
-        .where((e) => e.editable && !e.password)
-        .map((e) => e.text)
-        .nonNulls;
-    final allowed = await _prompt(
-      [
-        '要执行这一步吗？请核对屏幕上的对象和内容。',
-        '目的：${purpose ?? '没有说明'}',
-        if (name == 'type_text')
-          '操作：输入「${args['text']}」${args['submit'] == true ? '并按回车' : ''}'
-        else ...[
-          '操作：${name == 'tap' ? '点击' : '长按'}${label.isEmpty ? '一个没有文字的按钮' : '「$label」'}',
-          if (typed.isNotEmpty) '输入框里是：${typed.join('；')}',
-        ],
-      ].join('\n'),
-      question: false,
-    );
-    if (allowed == null) {
-      return ('用户不同意，没有执行。不要换个方式做同样的事；没法继续就 finish 说明', false);
-    }
-    // 等确认时来了新消息、换了聊天对象，按钮可能还是那个"发送"，只有整屏对得上才执行。
-    final shown = _screen;
-    await _observe();
-    return (_screen == shown ? null : '失败：等用户确认时屏幕内容变了，没有执行。按现在的屏幕重新判断', true);
+    return null;
   }
 
   Future<String> _typeText(Map<String, dynamic> args) async {
@@ -692,7 +648,8 @@ class PhoneAgent {
     return prompt.toString();
   }
 
-  /// 给这一屏的元素编号。界面没变时编号也不变：模型看完截图，还能用看之前就想好的编号。
+  /// 给这一屏的元素编号。只是看了看、界面也没变时编号不变：模型看完截图，还能用看之前就想好的编号。
+  /// 动过手机就一定换一批：照片翻到下一页，文字描述可能和上一页一模一样。
   void _number() {
     if (!_acted && formatObservation(_observation, offset: _offset) == _shown) {
       return;
@@ -713,10 +670,8 @@ class PhoneAgent {
 
   /// 日志里的一行，例如 `tap [12]「显示和亮度」`。
   String _describeCall(String name, Map<String, dynamic> args) {
-    // purpose 和 needs_confirm 只用于说明和确认，剩下的才决定动作。
-    final rest = Map.of(args)
-      ..remove('purpose')
-      ..remove('needs_confirm');
+    // purpose 只用于说明，剩下的才决定动作。
+    final rest = Map.of(args)..remove('purpose');
     final id = rest.remove('element');
     final element = _target(args);
     final label = element?.text ?? element?.description ?? element?.viewId;

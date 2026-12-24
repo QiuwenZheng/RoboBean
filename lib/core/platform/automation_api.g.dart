@@ -440,7 +440,7 @@ class Observation {
   /// 手机处于锁屏状态（KeyguardManager.isKeyguardLocked）。这时 Agent 必须停下，不能尝试解锁。
   bool locked;
 
-  /// 屏幕上有支付、银行、密码类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。
+  /// 屏幕上有密码管理类应用时是它的名字，这时不读任何元素，也不能截图和操作（设计文档 9.4）。
   String? sensitiveApp;
 
   List<Object?> _toList() {
@@ -1116,9 +1116,8 @@ class AutomationHostApi {
   }
 
   /// 在屏幕上弹出一块面板等用户回应，期间收起状态条；[hideOverlay] 会关掉它。
-  /// [question] 为 false 时请用户确认一步操作：同意返回空字符串，不同意返回 null。
-  /// 为 true 时是提问：用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
-  Future<String?> prompt(String text, bool question) async {
+  /// 用户可以先去操作手机，点"继续"后返回他填的回答，没填就是空字符串。
+  Future<String?> prompt(String text) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.robobean.AutomationHostApi.prompt$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1127,7 +1126,7 @@ class AutomationHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(
-      <Object?>[text, question],
+      <Object?>[text],
     );
     final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
 
