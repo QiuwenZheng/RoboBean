@@ -119,7 +119,7 @@ void main() {
     expect(assistant.reasoning, '深色模式在显示设置里');
     expect(tool.toolCallId, assistant.toolCalls.single.id);
     expect(tool.content, '成功（控件动作），界面已变化');
-    expect((last as UserMessage).content, contains('[1] 按钮 "深色模式"'));
+    expect((last as UserMessage).content, contains('[2] 按钮 "深色模式"'));
   });
 
   test('屏幕上没有的元素编号不会执行，并告诉模型', () async {
@@ -132,7 +132,63 @@ void main() {
     await agent(model).run('随便点点');
 
     expect(host.performed, isEmpty);
-    expect(model.prompts[1], contains('没有编号为 99 的元素'));
+    expect(model.prompts[1], contains('当前屏幕没有编号 99'));
+  });
+
+  test('界面变了就换一批编号，用之前的编号点不到新页面上的东西', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '照片'), button(2, '排序')]),
+      screen(2, [button(1, '返回'), button(2, '删除')]),
+    ]);
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '查看照片'}),
+      call('tap', {'element': 2, 'purpose': '打开排序'}),
+      call('tap', {'element': 3, 'purpose': '返回'}),
+      finish(),
+    ]);
+
+    await agent(model).run('看看照片');
+
+    expect(model.prompts[1], contains(r'[4] 按钮 \"删除\"'));
+    expect(model.prompts[2], contains('当前屏幕没有编号 2'));
+    expect(host.performed.map((r) => (r.observationId, r.elementId)), [
+      (1, 1),
+      (2, 1),
+    ]);
+  });
+
+  test('界面没变时编号也不变，截图上标的是同样的编号', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '相册')]),
+      screen(2, [button(1, '照片')]),
+      screen(3, [button(1, '照片')]),
+    ]);
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '打开相册'}),
+      call('look_at_screen', {'purpose': '看看照片'}),
+      call('tap', {'element': 2, 'purpose': '打开照片'}),
+      finish(),
+    ]);
+
+    await agent(model).run('看看照片');
+
+    expect(host.markOffsets.first, 1);
+    expect(host.performed.last.elementId, 1);
+    expect(host.performed.last.observationId, 3);
+  });
+
+  test('编号写得不对就不执行，不会当成没指定输入框', () async {
+    host.screens.add(screen(1, [button(1, '备注')]));
+    final model = FakeModel([
+      call('tap', {'element': 1.9, 'purpose': '点备注'}),
+      call('type_text', {'element': '[1]', 'text': '你好', 'purpose': '写备注'}),
+      finish(),
+    ]);
+
+    await agent(model).run('写备注');
+
+    expect(host.performed, isEmpty);
+    expect(model.prompts[2], contains('当前屏幕没有编号 [1]'));
   });
 
   test('同一个动作连续 3 次界面都没变化，就问用户，再按回答继续', () async {
@@ -180,7 +236,8 @@ void main() {
       return null;
     };
     final model = FakeModel([
-      call('tap', {'element': 1, 'purpose': '来回点'}),
+      for (var i = 0; i < 12; i++)
+        call('tap', {'element': 2 * i + 1, 'purpose': '来回点'}),
     ]);
 
     phoneAgent = agent(model);
@@ -198,11 +255,15 @@ void main() {
       for (var i = 0; i < 9; i++)
         screen(i, [button(1, '增加'), button(2, '音量 $i')]),
     ]);
-    final tap = call('tap', {'element': 1, 'purpose': '调大音量'});
-    final model = FakeModel([for (var i = 0; i < 8; i++) tap, finish()]);
+    final model = FakeModel([
+      for (var i = 0; i < 8; i++)
+        call('tap', {'element': 2 * i + 1, 'purpose': '调大音量'}),
+      finish(),
+    ]);
 
     await agent(model).run('音量调到 8');
 
+    expect(host.performed, hasLength(8));
     expect(host.prompted, isEmpty);
     expect(model.prompts.last, isNot(contains('先想想任务是不是已经做完了')));
   });
@@ -221,6 +282,25 @@ void main() {
     expect(host.prompted.single, contains('点击「发送」'));
     expect(host.performed, hasLength(1));
     expect(model.prompts[1], contains('用户点了执行'));
+  });
+
+  test('用户确认后重新读了屏，界面没变就还点原来那个元素', () async {
+    host.screens.addAll([
+      screen(1, [button(1, '打开聊天')]),
+      screen(2, [button(1, '返回'), button(2, '发送')]),
+      screen(3, [button(1, '返回'), button(2, '发送')]),
+    ]);
+    final model = FakeModel([
+      call('tap', {'element': 1, 'purpose': '打开聊天'}),
+      call('tap', {'element': 3, 'purpose': '发给妈妈'}),
+      finish(),
+    ]);
+
+    await agent(model).run('告诉妈妈晚点回家');
+
+    expect(host.prompted.single, contains('点击「发送」'));
+    expect(host.performed.last.elementId, 2);
+    expect(host.performed.last.observationId, 3);
   });
 
   test('用户不同意就不执行，并告诉模型', () async {
@@ -568,8 +648,11 @@ void main() {
     host.screens.addAll([
       for (var i = 1; i <= 5; i++) screen(i, [button(1, '第 $i 页')]),
     ]);
-    final tap = call('tap', {'element': 1, 'purpose': '下一页'});
-    final model = FakeModel([tap, tap, tap, tap, finish()]);
+    final model = FakeModel([
+      for (var i = 1; i <= 4; i++)
+        call('tap', {'element': i, 'purpose': '下一页'}),
+      finish(),
+    ]);
 
     await agent(model, screenshots: ScreenshotMode.always).run('翻页');
 

@@ -21,8 +21,8 @@ const _emptyScreen =
     '在里面点不了也输入不了。看截图就能回答的任务，看图回答；'
     '要在里面点击或输入的，不要再试，直接 finish 如实告诉用户做不到）';
 
-/// 把一次观察渲染成给模型阅读的精简文本（设计文档 5.2）。
-String formatObservation(Observation observation) {
+/// 把一次观察渲染成给模型阅读的精简文本（设计文档 5.2）。元素编号都加上 [offset]。
+String formatObservation(Observation observation, {int offset = 0}) {
   final out = StringBuffer('app: ${observation.packageName}\n');
   if (observation.locked) out.writeln('（手机处于锁屏状态）');
   final sensitiveApp = observation.sensitiveApp;
@@ -54,7 +54,7 @@ String formatObservation(Observation observation) {
         : (depths[element.parentId] ?? -1) + 1;
     depths[element.id] = depth;
     out.writeln(
-      '${'  ' * depth.clamp(0, _maxIndent)}${describeElement(element)}',
+      '${'  ' * depth.clamp(0, _maxIndent)}${describeElement(element, offset: offset)}',
     );
   }
 
@@ -63,11 +63,11 @@ String formatObservation(Observation observation) {
 }
 
 /// 生成一行元素描述，例如 `[3] 开关 "深色模式" 关`。
-String describeElement(UiElement element) {
+String describeElement(UiElement element, {int offset = 0}) {
   final role = element.password
       ? '密码框'
       : _roleLabels[element.role] ?? element.role;
-  final parts = ['[${element.id}]', role];
+  final parts = ['[${element.id + offset}]', role];
   final label = _label(element);
   if (label != null) parts.add(label);
   if (element.editable &&

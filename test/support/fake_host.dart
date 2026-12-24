@@ -9,6 +9,9 @@ class FakeHost extends AutomationHostApi {
   void Function(ActionRequest request)? onPerform;
   Future<Screenshot> Function()? onScreenshot;
 
+  /// 每次截图时编号加了多少，不画框的是 null。
+  final markOffsets = <int?>[];
+
   /// 调用过哪些方法。
   final calls = <String>[];
 
@@ -107,8 +110,9 @@ class FakeHost extends AutomationHostApi {
   }
 
   @override
-  Future<Screenshot> screenshot(bool marks) {
-    _record(marks ? 'screenshot' : 'clean screenshot');
+  Future<Screenshot> screenshot(int? markOffset) {
+    _record(markOffset != null ? 'screenshot' : 'clean screenshot');
+    markOffsets.add(markOffset);
     return onScreenshot?.call() ??
         Future.value(Screenshot(png: Uint8List(1), width: 1080, height: 2400));
   }

@@ -79,8 +79,8 @@ class AutomationApiImpl(private val context: Context) : AutomationHostApi {
     override suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean =
         service().waitForIdle(quietMs, timeoutMs)
 
-    override suspend fun screenshot(marks: Boolean): Screenshot =
-        withContext(worker) { service().capturer.capture(marks) }
+    override suspend fun screenshot(markOffset: Long?): Screenshot =
+        withContext(worker) { service().capturer.capture(markOffset) }
 
     override fun listLaunchableApps(): List<AppInfo> = AppLauncher.list(context)
 

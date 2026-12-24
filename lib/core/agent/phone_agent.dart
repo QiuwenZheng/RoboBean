@@ -91,7 +91,19 @@ class PhoneAgent {
   /// 只追加，前面的内容能命中服务商的上下文缓存（设计文档 6.2）。
   final _messages = <ChatMessage>[const SystemMessage(phoneAgentSystemPrompt)];
   late Observation _observation;
+
+  /// 当前这一屏，用原生层的编号，比较界面有没有变化时用。
   String _screen = '';
+
+  /// 给模型看的这一屏。编号在整个任务里不重复（设计文档 5.2）：界面变了就接着往下数，
+  /// 模型误用之前的编号时什么都对不上，不会点到新页面上同号的东西。
+  String _shown = '';
+
+  /// 模型看到的编号减去它，就是原生层的编号。
+  int _offset = 0;
+
+  /// 已经给模型用掉了多少个编号。
+  int _numbered = 0;
   String? _feedback;
   List<AppInfo>? _apps;
   ChatUsage _usage = const ChatUsage();
@@ -166,11 +178,12 @@ class PhoneAgent {
         }
 
         final observation = _observation;
+        _number();
         _log(
           '── 观察 #${observation.observationId} · ${observation.packageName}'
           ' · ${observation.elements.length} 个元素',
         );
-        _log(_screen);
+        _log(_shown);
         final attach = switch (_screenshotMode) {
           ScreenshotMode.never => false,
           ScreenshotMode.auto => _wantScreenshot,
@@ -300,7 +313,7 @@ class PhoneAgent {
         step,
         action: description,
         purpose: purpose,
-        screen: _screen,
+        screen: _shown,
         modelOutput: modelOutput,
         screenshot:
             _attached ?? (ending ? await _screenshot(marks: false) : null),
@@ -461,21 +474,23 @@ class PhoneAgent {
     }
   }
 
-  /// 执行前的风险判断（设计文档 9.2）：付款不做，发送、删除这类先让用户确认。
+  /// 执行前的检查：编号对不上的不做；付款不做，发送、删除这类先让用户确认（设计文档 9.2）。
   /// 返回不执行的原因（可以执行时为 null），以及用户是不是在确认面板上点了执行。
   Future<(String? refused, bool confirmed)> _guard(
     String name,
     Map<String, dynamic> args,
     String? purpose,
   ) async {
+    final target = _target(args);
+    if (args['element'] != null && target == null) {
+      return ('失败：当前屏幕没有编号 ${args['element']}，界面变了编号就会换，用最新一屏的', false);
+    }
     if (!const {'tap', 'long_press', 'type_text'}.contains(name)) {
       return (null, false);
     }
-    final elements = _observation.elements;
-    final target = elements.where((e) => e.id == _int(args['element']));
     final label = name == 'type_text'
         ? ''
-        : target.map((e) => e.text ?? e.description).firstOrNull ?? '';
+        : target?.text ?? target?.description ?? '';
     final risk = riskOf(
       label: label,
       submit: args['submit'] == true,
@@ -489,7 +504,7 @@ class PhoneAgent {
     }
 
     // 只有 purpose 是模型说的，其余都是实际要做的动作和屏幕上的内容，用户拿来核对。
-    final typed = elements
+    final typed = _observation.elements
         .where((e) => e.editable && !e.password)
         .map((e) => e.text)
         .nonNulls;
@@ -626,14 +641,10 @@ class PhoneAgent {
   }) async {
     // 一个工具可能连发两个动作（输入后回车），停止后后面那个不能再发。
     if (_cancelled) return '已停止，没有执行';
-    final id = _int(args['element']);
-    if (id != null && !_observation.elements.any((e) => e.id == id)) {
-      return '失败：当前屏幕没有编号为 $id 的元素';
-    }
     final request = ActionRequest(
       type: type,
       observationId: _observation.observationId,
-      elementId: id,
+      elementId: _target(args)?.id,
       text: text,
       direction: ScrollDirection.values.asNameMap()[args['direction']],
     );
@@ -671,8 +682,24 @@ class PhoneAgent {
     if (_attached != null) {
       prompt.writeln('（附图是这一屏的截图，可交互元素和图片画了框，框上的编号和下面一致）');
     }
-    prompt.write(_screen);
+    prompt.write(_shown);
     return prompt.toString();
+  }
+
+  /// 给这一屏的元素编号。界面没变时编号也不变：模型看完截图，还能用看之前就想好的编号。
+  void _number() {
+    if (formatObservation(_observation, offset: _offset) == _shown) return;
+    _offset = _numbered;
+    _numbered += _observation.elements.length;
+    _shown = formatObservation(_observation, offset: _offset);
+  }
+
+  /// 模型指定的元素。没有指定、写得不对，或者是之前屏幕上的编号，就是 null。
+  UiElement? _target(Map<String, dynamic> args) {
+    final id = int.tryParse('${args['element']}');
+    return id == null
+        ? null
+        : _observation.elements.where((e) => e.id == id - _offset).firstOrNull;
   }
 
   /// 日志里的一行，例如 `tap [12]「显示和亮度」`。
@@ -681,16 +708,11 @@ class PhoneAgent {
     final rest = Map.of(args)
       ..remove('purpose')
       ..remove('needs_confirm');
-    final id = _int(rest.remove('element'));
-    final target = id == null ? '' : ' [$id]${_elementLabel(id)}';
+    final id = rest.remove('element');
+    final element = _target(args);
+    final label = element?.text ?? element?.description ?? element?.viewId;
+    final target = id == null ? '' : ' [$id]${label == null ? '' : '「$label」'}';
     return '$name$target${rest.isEmpty ? '' : ' ${jsonEncode(rest)}'}';
-  }
-
-  String _elementLabel(int id) {
-    final element = _observation.elements.where((e) => e.id == id).firstOrNull;
-    if (element == null) return '';
-    final label = element.text ?? element.description ?? element.viewId;
-    return label == null ? '' : '「$label」';
   }
 
   void _logModelReply(ChatResponse response, int milliseconds) {
@@ -720,7 +742,7 @@ class PhoneAgent {
     try {
       final shot = await _timing.measure(
         '截图',
-        () => _unlessCancelled(_host.screenshot(marks)),
+        () => _unlessCancelled(_host.screenshot(marks ? _offset : null)),
       );
       if (shot != null) {
         _log(

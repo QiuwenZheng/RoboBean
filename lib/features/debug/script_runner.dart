@@ -221,7 +221,7 @@ class ScriptRunner {
     final watch = Stopwatch()..start();
     final Screenshot shot;
     try {
-      shot = await _host.screenshot(true);
+      shot = await _host.screenshot(0);
     } on PlatformException catch (e) {
       // 只记日志不中断脚本，方便连着截几张测系统的最短截图间隔。
       _log('  ✖ ${e.message}');

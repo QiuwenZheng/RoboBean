@@ -213,10 +213,10 @@ abstract class AutomationHostApi {
   @async
   bool waitForIdle(int quietMs, int timeoutMs);
 
-  /// 截全屏原尺寸。[marks] 为 true 时按最近一次观察给可交互元素和图片画框、标编号（给模型看），
-  /// 为 false 时是干净的画面（给用户看）。
+  /// 截全屏原尺寸。[markOffset] 不为 null 时按最近一次观察给可交互元素和图片画框，
+  /// 标上元素编号加 [markOffset]（给模型看）；为 null 时是干净的画面（给用户看）。
   @async
-  Screenshot screenshot(bool marks);
+  Screenshot screenshot(int? markOffset);
 
   List<AppInfo> listLaunchableApps();
 

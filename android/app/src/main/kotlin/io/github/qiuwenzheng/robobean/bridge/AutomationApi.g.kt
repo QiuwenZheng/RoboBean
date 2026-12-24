@@ -836,10 +836,10 @@ interface AutomationHostApi {
    */
   suspend fun waitForIdle(quietMs: Long, timeoutMs: Long): Boolean
   /**
-   * 截全屏原尺寸。[marks] 为 true 时按最近一次观察给可交互元素和图片画框、标编号（给模型看），
-   * 为 false 时是干净的画面（给用户看）。
+   * 截全屏原尺寸。[markOffset] 不为 null 时按最近一次观察给可交互元素和图片画框，
+   * 标上元素编号加 [markOffset]（给模型看）；为 null 时是干净的画面（给用户看）。
    */
-  suspend fun screenshot(marks: Boolean): Screenshot
+  suspend fun screenshot(markOffset: Long?): Screenshot
   fun listLaunchableApps(): List<AppInfo>
   fun launchApp(packageName: String): Boolean
   fun startForegroundRun()
@@ -1039,10 +1039,10 @@ interface AutomationHostApi {
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val marksArg = args[0] as Boolean
+            val markOffsetArg = args[0] as Long?
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                listOf(api.screenshot(marksArg))
+                listOf(api.screenshot(markOffsetArg))
               } catch (exception: Throwable) {
                 AutomationApiPigeonUtils.wrapError(exception)
               }

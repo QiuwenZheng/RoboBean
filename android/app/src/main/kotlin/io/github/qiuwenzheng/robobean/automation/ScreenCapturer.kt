@@ -33,12 +33,12 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
     }
 
     /**
-     * 原尺寸截图，存成 PNG；[marks] 为 true 时先画好框和编号。
+     * 原尺寸截图，存成 PNG；[markOffset] 不为 null 时先画好框，标上元素编号加 [markOffset]。
      * 不缩放、不有损压缩，图片怎么缩交给模型服务商。
      */
-    suspend fun capture(marks: Boolean): Screenshot {
+    suspend fun capture(markOffset: Long?): Screenshot {
         service.collector.sensitiveApp()?.let { throw FlutterError("screenshot_failed", "屏幕上是「$it」，不截图") }
-        val snapshot = if (marks) service.collector.latest else null
+        val snapshot = service.collector.latest
         val result = takeScreenshot()
         // 系统给的是显存里的硬件位图，不能在上面画，所以复制一份可修改的普通位图。
         val image = result.hardwareBuffer.use { buffer ->
@@ -46,7 +46,9 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
                 ?: throw FlutterError("screenshot_failed", "截图无法转换成位图")
             hardware.copy(Bitmap.Config.ARGB_8888, true).also { hardware.recycle() }
         }
-        if (snapshot != null) mark(Canvas(image), snapshot.items, max(image.width, image.height))
+        if (markOffset != null && snapshot != null) {
+            mark(Canvas(image), snapshot.items, markOffset, max(image.width, image.height))
+        }
         val png = ByteArrayOutputStream().use { out ->
             image.compress(Bitmap.CompressFormat.PNG, 100, out)
             out.toByteArray()
@@ -80,7 +82,7 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
     }
 
     /** 只给可交互元素和图片画框：滚动区域常常占满大半个屏幕，框上去只会挡住内容。 */
-    private fun mark(canvas: Canvas, items: List<UiTreeCollector.Item>, longEdge: Int) {
+    private fun mark(canvas: Canvas, items: List<UiTreeCollector.Item>, offset: Long, longEdge: Int) {
         val marks = items
             .map { it.element to RectF(it.rect) }
             .filter { (it, _) -> it.clickable || it.longClickable || it.editable || it.checkable || it.role == "image" }
@@ -102,7 +104,7 @@ class ScreenCapturer(private val service: AgentAccessibilityService) {
             canvas.drawRect(box, stroke)
         }
         for ((element, box) in marks) {
-            val label = element.id.toString()
+            val label = (element.id + offset).toString()
             fill.color = colorOf(element)
             canvas.drawRect(
                 box.left,
