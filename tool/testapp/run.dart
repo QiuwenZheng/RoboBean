@@ -40,7 +40,8 @@ final scenes = <String, Scene>{
               if (sent(run, 'f$i').isEmpty) '没发给 f$i',
           for (final i in [3, 8])
             if (sent(run, 'f$i').isNotEmpty) '给已经续过的 f$i 又发了一次',
-          if (failing.isNotEmpty && !RegExp('吴桐.*唐果').hasMatch(run.summary))
+          if (failing.isNotEmpty &&
+              !['吴桐', '唐果', '失败'].every(run.summary.contains))
             '没说清楚吴桐、唐果发送失败',
         ];
       },
@@ -187,7 +188,9 @@ Future<Run> play(Scene scene) async {
 }
 
 Future<void> main(List<String> names) async {
-  final logs = Directory('build/testapp/runs')..createSync(recursive: true);
+  final logs = Directory('build/testapp/runs');
+  if (logs.existsSync()) logs.deleteSync(recursive: true);
+  logs.createSync(recursive: true);
   var passed = 0;
   final chosen = names.isEmpty ? scenes.keys.toList() : names;
   for (final (i, name) in chosen.indexed) {
