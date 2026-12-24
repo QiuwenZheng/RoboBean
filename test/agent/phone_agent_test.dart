@@ -182,6 +182,7 @@ void main() {
     final model = FakeModel([
       call('tap', {'element': 1.9, 'purpose': '点备注'}),
       call('type_text', {'element': '[1]', 'text': '你好', 'purpose': '写备注'}),
+      call('tap', {'element': '0x1', 'purpose': '点备注'}),
       finish(),
     ]);
 
@@ -189,13 +190,34 @@ void main() {
 
     expect(host.performed, isEmpty);
     expect(model.prompts[2], contains('当前屏幕没有编号 [1]'));
+    expect(model.prompts[3], contains('当前屏幕没有编号 0x1'));
+  });
+
+  test('滚动后文字描述一模一样，编号也要换', () async {
+    host.screens.addAll([
+      for (var i = 1; i <= 3; i++) screen(i, [element(1, 'image')]),
+    ]);
+    final model = FakeModel([
+      call('scroll', {'direction': 'down', 'purpose': '看更多照片'}),
+      call('tap', {'element': 1, 'purpose': '打开第一页的照片'}),
+      finish(),
+    ]);
+
+    await agent(model).run('看看照片');
+
+    expect(host.performed.map((r) => r.type), [ActionType.scroll]);
+    expect(model.prompts[1], contains('[2] '));
+    expect(model.prompts[2], contains('当前屏幕没有编号 1'));
   });
 
   test('同一个动作连续 3 次界面都没变化，就问用户，再按回答继续', () async {
     host.screens.add(screen(1, [button(1, '确定')]));
     host.onPrompt = () async => '不用点了';
-    final tap = call('tap', {'element': 1, 'purpose': '点确定'});
-    final model = FakeModel([tap, tap, tap, finish()]);
+    final model = FakeModel([
+      for (var i = 1; i <= 3; i++)
+        call('tap', {'element': i, 'purpose': '点确定'}),
+      finish(),
+    ]);
 
     final result = await agent(model).run('点确定');
 

@@ -104,6 +104,9 @@ class PhoneAgent {
 
   /// 已经给模型用掉了多少个编号。
   int _numbered = 0;
+
+  /// 上次编号之后动过手机。
+  bool _acted = false;
   String? _feedback;
   List<AppInfo>? _apps;
   ChatUsage _usage = const ChatUsage();
@@ -631,7 +634,10 @@ class PhoneAgent {
       _apps ??= await _act<List<AppInfo>>(_host.listLaunchableApps);
 
   /// 让手机做一件事，记下用时。
-  Future<T> _act<T>(Future<T> Function() run) => _timing.measure('动作', run);
+  Future<T> _act<T>(Future<T> Function() run) {
+    _acted = true;
+    return _timing.measure('动作', run);
+  }
 
   /// 执行一个动作，[args] 里有元素编号就作用在那个元素上。
   Future<String> _perform(
@@ -688,7 +694,10 @@ class PhoneAgent {
 
   /// 给这一屏的元素编号。界面没变时编号也不变：模型看完截图，还能用看之前就想好的编号。
   void _number() {
-    if (formatObservation(_observation, offset: _offset) == _shown) return;
+    if (!_acted && formatObservation(_observation, offset: _offset) == _shown) {
+      return;
+    }
+    _acted = false;
     _offset = _numbered;
     _numbered += _observation.elements.length;
     _shown = formatObservation(_observation, offset: _offset);
@@ -696,10 +705,10 @@ class PhoneAgent {
 
   /// 模型指定的元素。没有指定、写得不对，或者是之前屏幕上的编号，就是 null。
   UiElement? _target(Map<String, dynamic> args) {
-    final id = int.tryParse('${args['element']}');
-    return id == null
-        ? null
-        : _observation.elements.where((e) => e.id == id - _offset).firstOrNull;
+    final id = '${args['element']}';
+    return _observation.elements
+        .where((e) => '${e.id + _offset}' == id)
+        .firstOrNull;
   }
 
   /// 日志里的一行，例如 `tap [12]「显示和亮度」`。
