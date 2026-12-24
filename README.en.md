@@ -22,13 +22,13 @@ Some examples. Steps and times are averages of 5 runs each on the test phone, us
 | Wake me up at 7 tomorrow morning | Sets a system alarm | 3.0 | 8.7 s |
 | Turn on dark mode | Opens Settings, flips the switch, checks that it is on | 3.0 | 5.6 s |
 | Add "Team meeting" to my calendar at 3 pm tomorrow | Fills in the event and saves it | 3.2 | 5.7 s |
-| Text "test" to myself | Fills in the message and sends it **after you confirm** | 3.2 | 9.9 s |
+| Text "test" to myself | Fills in the message and sends it | 3.2 | 9.9 s |
 | Search Bilibili for "Flutter tutorial" and open the first video | Opens the app, searches, opens the video | 6.4 | 18.2 s |
 
 On average, each task used 11,000 to 34,000 input tokens. Longer tasks and busier screens are slower and fail more often.
 
 - **You see everything**: a floating bar shows the current step and lets you stop at any time. Afterwards you can replay what it saw, thought and tapped, step by step.
-- **It asks before important actions**: when it recognizes an action such as sending, deleting, publishing or uninstalling, it asks you first. Payments and passwords are left to you. This is not foolproof; see [Privacy and safety](#privacy-and-safety).
+- **It finishes what you ask for.** Sending a message, replying or deleting an event takes one sentence, without a prompt at every step. The last step of a payment, a transfer or turning on password-free payment is left for you to tap; see [Privacy and safety](#privacy-and-safety).
 - **It is also a chat app**: multiple conversations, streaming replies, Markdown and formulas, images, dark mode, Chinese and English.
 - **Updates built in**: check for, download and install new versions inside the app.
 
@@ -77,13 +77,14 @@ Start a new chat and send "Turn on dark mode". Keep the phone unlocked with the 
 
 - **Screen content goes to your model provider.** During a phone task, on-screen text and screenshots are sent to the provider you configured. The screen is not read outside tasks. Choose a provider you trust, and don't open anything during a task that you don't want it to see.
 - **We run no server.** There are no accounts, analytics or telemetry. Chats and task records stay on your phone, and API keys are encrypted with the Android Keystore. Besides your model provider, the app only contacts GitHub or Gitee to check for updates.
-- **It stays out of payment and banking apps.** Apps with words like "bank", "wallet", "pay" or "authenticator" in their names are neither read nor operated. Apps whose names give no hint, such as Venmo or Robinhood, are not recognized, so don't use RoboBean with them.
-- **Confirmation can miss things.** Whether to ask you, and whether something is a payment, is decided from button text and the model's judgment. If a button is only an icon and the model doesn't recognize it, it gets tapped without asking. The model can also misread or misunderstand, and text on the screen may try to mislead it. Watch it when the task matters.
+- **It does what you ask without checking back.** That includes sending messages, posting and deleting. The model can misread or misunderstand, and text on the screen may try to mislead it. Sent messages and deleted items may not be recoverable. Watch it when the task matters; you can stop it at any time.
+- **The last step of spending money is yours.** It stops and asks you to tap when it reaches a payment, a transfer, an order submission or turning on password-free payment. It relies on button text and the model's judgment, so it can miss some. Take extra care with apps where password-free payment is on.
+- **It can read payment and banking apps, but not password managers.** When you ask it to check your bills, their contents are sent to your model provider. Apps with words like "password" or "authenticator" in their names are neither read nor operated.
 - **Images in replies are not loaded.** Only the image address is shown, so nobody can trick the model into leaking screen content through an image URL.
 
 ## Known limitations
 
-- WeChat hides its screen content, so RoboBean can barely use it. Alipay, Taobao and other apps with automation detection are not supported.
+- WeChat hides its screen content, so RoboBean can barely use it. Payment, banking and shopping apps have not been tested yet and may block accessibility services.
 - It can't reliably tap areas without text or buttons, such as photo grids and video frames.
 - It is slow at turning time pickers.
 - Tasks stop when the phone is locked or the screen is off. It will not unlock the phone for you.
@@ -99,7 +100,7 @@ flowchart LR
     M -->|next step| P
     P -->|tap, type, open apps| A[Android accessibility service]
     A -->|new screen| P
-    P -->|needs confirmation| U
+    P -->|payment, sign-in| U
     P -->|result| C
 ```
 
