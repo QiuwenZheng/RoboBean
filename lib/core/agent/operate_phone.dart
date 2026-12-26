@@ -113,9 +113,10 @@ class OperatePhone {
             : null;
         final saved = last?.record;
         final record = saved == null
-            // 更新之前的任务没有记录。
-            ? RunRecord(requests: [?last?.goal])
+            ? RunRecord()
             : RunRecord.fromJson(jsonDecode(saved) as Map<String, dynamic>);
+        // 更新之前的任务没有记录。
+        if (last != null && saved == null) record.ask(last.goal);
         final goal = [
           request,
           if (last != null && !again)
@@ -123,7 +124,7 @@ class OperatePhone {
           if (context != '') '补充信息：$context',
           if (_done.isNotEmpty) '前面已经操作过，做好的不要再做：${_done.join('；')}',
         ].join('\n');
-        if (!again) record.requests.add(request);
+        if (!again) record.ask(request);
         final problem = await _begin();
         if (problem != null) return problem;
         final result = await _operate(goal, record, messageId, model);

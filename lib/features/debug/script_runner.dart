@@ -166,7 +166,7 @@ class ScriptRunner {
           if (previous != null)
             resumeNote(record, previous.$2.outcome.label, previous.$2.summary),
         ].join('\n');
-        record.requests.add(argument);
+        record.ask(argument);
         final agent = PhoneAgent(
           automation: _automation,
           model: await _createModel(),

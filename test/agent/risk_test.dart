@@ -143,14 +143,45 @@ void main() {
 
   test('接着做时沿用之前的限制，用户改口说要发才放开', () {
     const draft = '给小赵写明天见，只填写不发送';
-    for (final next in ['继续', '不用等了，把剩下的也填好', '先别发给别人', '再填一下发票抬头']) {
+    for (final next in [
+      '继续',
+      '不用等了，把剩下的也填好',
+      '先别发给别人',
+      '再填一下发票抬头',
+      '发送了吗？',
+      '发送了吗',
+      '已经发了',
+      '发出去了没有',
+      '看看发送记录',
+      '发送按钮在哪',
+      '给小赵发的是什么',
+      '发给谁了',
+      '可以发吗',
+      '等我看完再发',
+      '发送失败了怎么办',
+      'Did you send it?',
+    ]) {
       expect(
         bannedButtons([draft, next])!.hasMatch('发送'),
         isTrue,
         reason: next,
       );
     }
-    for (final next in ['好，发吧', '可以发送了', 'OK, send it']) {
+    for (final next in [
+      '好，发吧',
+      '发',
+      '可以发送了',
+      '没问题就发吧',
+      '那就发出去',
+      '把它发了吧',
+      '把刚才写的发给他',
+      '发给小赵',
+      '再给小王发一条',
+      '帮我发一下',
+      '全部提交',
+      'OK, send it',
+      'yes send it now',
+    ]) {
       expect(bannedButtons([draft, next]), isNull, reason: next);
     }
   });

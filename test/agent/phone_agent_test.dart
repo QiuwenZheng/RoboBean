@@ -344,7 +344,8 @@ void main() {
     host.screens.add(
       screen(1, [
         button(1, '发送'),
-        element(2, 'edit', hint: '输入消息', editable: true),
+        // 草稿里写着"搜"，也不能当成搜索框。
+        element(2, 'edit', text: '我帮你搜一下', hint: '输入消息', editable: true),
         element(3, 'edit', hint: '搜索联系人', editable: true),
       ]),
     );
@@ -363,7 +364,7 @@ void main() {
 
     await agent(model).run(
       '写给小王，先不要发送\n前面已经操作过，做好的不要再做：打开了聊天',
-      record: RunRecord(requests: ['写给小王，先不要发送']),
+      record: RunRecord()..ask('写给小王，先不要发送'),
     );
 
     expect(model.prompts[1], contains('用户说了不要这样做，不能点「发送」'));
@@ -374,6 +375,23 @@ void main() {
     ]);
     expect(host.performed.first.elementId, 3);
     expect(host.prompted, isEmpty);
+  });
+
+  test('在面板上回答"发吧"也能放开，只是问一句不行', () async {
+    host.screens.add(
+      screen(1, [element(1, 'text', text: '小王'), button(2, '发送')]),
+    );
+    final answers = ['发送了吗？', '发吧'];
+    host.onPrompt = () async => answers.removeAt(0);
+    ChatResponse send(int id) =>
+        call('tap', {'element': id, 'final_for': '小王', 'purpose': '发送'});
+    ChatResponse ask() => call('ask_user', {'question': '写好了，要发送吗？'});
+    final model = FakeModel([ask(), send(4), ask(), send(6), finish()]);
+
+    await agent(model).run('写给小王，先不要发送');
+
+    expect(model.prompts[2], contains('用户说了不要这样做'));
+    expect(host.performed.single.elementId, 2);
   });
 
   test('ask_user 暂停等用户，拿到回答后接着做', () async {
@@ -389,6 +407,18 @@ void main() {
     expect(model.prompts[1], contains('用户回答：大份'));
     expect(model.imageCounts, [0, 0]);
     expect(result.outcome, AgentOutcome.succeeded);
+  });
+
+  test('要用户亲自做的没人做，模型说成功也不算', () async {
+    host.onPrompt = () async => null;
+    final model = FakeModel([
+      call('hand_over', {'reason': 'payment'}),
+      finish(),
+    ]);
+
+    final result = await agent(model).run('买一个杯子');
+
+    expect(result.outcome, AgentOutcome.needsUser);
   });
 
   test('用户不在时跳过这一项接着做，不再重复等，结束时交给用户', () async {
@@ -554,7 +584,9 @@ void main() {
   });
 
   test('输入后按回车，回车发给同一个输入框', () async {
-    host.screens.add(screen(1, [button(1, '搜索框')]));
+    host.screens.add(
+      screen(1, [element(1, 'edit', hint: '搜索', editable: true)]),
+    );
     final model = FakeModel([
       call('type_text', {
         'element': 1,
@@ -579,7 +611,7 @@ void main() {
   test('输入时按了停止，后面的回车不再发出', () async {
     late final PhoneAgent phoneAgent;
     host
-      ..screens.add(screen(1, [button(1, '搜索框')]))
+      ..screens.add(screen(1, [element(1, 'edit', hint: '搜索', editable: true)]))
       ..onPerform = (request) {
         if (request.type == ActionType.setText) phoneAgent.cancel();
       };

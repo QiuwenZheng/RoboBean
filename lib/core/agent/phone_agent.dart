@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 
@@ -123,11 +124,11 @@ class PhoneAgent {
   /// 用户的要求，和已经按下去的操作。
   late RunRecord _record;
 
-  /// 用户明说不要点的按钮。
-  RegExp? _banned;
-
   /// 问过一次没人回应，之后不再等。
   bool _absent = false;
+
+  /// 有一步要用户亲自做，但没人回应。这时模型说成功也不算。
+  bool _undone = false;
 
   /// 连续多少步没有新进展。
   int _idle = 0;
@@ -159,20 +160,20 @@ class PhoneAgent {
   /// 执行任务 [goal]。[record] 里是用户的原话，接着做时还有上次按过的操作；不给就把 [goal] 当成原话。
   /// 不会抛出异常：出错也作为 [AgentResult] 返回。
   Future<AgentResult> run(String goal, {RunRecord? record}) async {
-    _record = record ?? RunRecord(requests: [goal]);
-    _banned = bannedButtons(_record.requests);
+    _record = record ?? (RunRecord()..ask(goal));
     _watch.start();
     var steps = 0;
     var modelErrors = 0;
 
     AgentResult end(AgentOutcome outcome, String text) {
-      // 做了好几个，或者没做完时，附上程序记的，不能只听模型说。
+      // 不止按了一下，或者没做完时，附上程序记的，不能只听模型说。
       final pressed = _record.describe();
       final summary =
           pressed.isEmpty ||
               outcome == AgentOutcome.succeeded &&
                   _record.presses.length == 1 &&
-                  _record.presses.single.failures == 0
+                  _record.presses.single.times == 1 &&
+                  !_record.presses.single.failed
           ? text
           : '$text（程序记录：$pressed）';
       final seconds = (_watch.elapsedMilliseconds / 1000).toStringAsFixed(1);
@@ -376,9 +377,11 @@ class PhoneAgent {
     final planned = refused == null && owner == null
         ? _pressOf(name, args)
         : null;
-    // 对这个对象还没按过。重试、再发一次都不算新进展，不然可以一直发下去。
-    final first =
-        planned != null && _record.find(planned.app, planned.name) == null;
+    // 对这个对象还没按过，或者还没到用户说的次数，才算新进展。重试、模型自己要再来一次的都不算。
+    final known = planned == null
+        ? null
+        : _record.find(planned.app, planned.name);
+    final progress = known == null || _record.expects(known);
     final press = planned == null
         ? null
         : _record.add(planned.app, planned.name, planned.label);
@@ -391,7 +394,7 @@ class PhoneAgent {
         result = await _handOver(owner);
       case 'finish':
         return (
-          args['success'] == true
+          args['success'] == true && !_undone
               ? AgentOutcome.succeeded
               : _absent
               ? AgentOutcome.needsUser
@@ -475,13 +478,13 @@ class PhoneAgent {
       if (result.contains('失败')) {
         _record.undo(press);
       } else {
-        // 失败提示要是新出现的。消息内容里本来就有"失败"时分不清，不算，免得又发一遍。
-        final failed =
-            !failureHint.hasMatch(planned!.content) &&
-            _newLines(before).any(failureHint.hasMatch);
-        press.failures = failed ? press.failures + 1 : 0;
-        if (failed) result = '$result，屏幕上出现了失败提示';
-        if (first && changed) {
+        // 失败提示要是新出现的。发的内容就是"发送失败"这种时分不清，不算，免得又发一遍。
+        if (!failureHint.hasMatch('"${planned!.content}"') &&
+            _newLines(before).any(failureHint.hasMatch)) {
+          press.fail();
+          result = '$result，屏幕上出现了失败提示';
+        }
+        if (progress && changed) {
           _idle = 0;
           _repeats = 0;
           _visits.clear();
@@ -570,6 +573,11 @@ class PhoneAgent {
         _absent = true;
         _log('  用户没有回应');
       }
+      // 回答也是用户的要求："发吧""再发一次"，接着做时也要知道。
+      if (answer != null && answer.isNotEmpty) {
+        _record.ask(answer);
+        await _recorder?.save(_record);
+      }
       return answer;
     } finally {
       _watch.start();
@@ -586,6 +594,7 @@ class PhoneAgent {
       takeOver: true,
     );
     if (answer == null) {
+      _undone = true;
       return '这一步（$what）要用户亲自做，用户没有回应，所以没有做。不要自己点，先把别的做完，最后在 finish 里说明';
     }
     return '这一步（$what）交给了用户，用户说处理好了。看现在的屏幕核对：成功了就接着做；'
@@ -618,13 +627,19 @@ class PhoneAgent {
     }
     final tapping = _taps.contains(name);
     if (tapping && target == null) return '失败：没有写要点的编号 element';
-    // 聊天软件里回车就是发送；搜索框里的回车不算。
+    // 聊天软件里回车就是发送，搜索框、网址栏里的不算。看控件自己的说明，不看里面写了什么：
+    // 写着"我帮你搜一下"的还是聊天框。
+    final field =
+        target ??
+        _observation.elements.where((e) => e.editable && e.focused).firstOrNull;
     final entering =
         args['submit'] == true &&
-        !RegExp('搜|search')
-            .hasMatch('${target?.text} ${target?.hint}'.toLowerCase());
+        !RegExp(
+          '搜|网址|search|url',
+          caseSensitive: false,
+        ).hasMatch('${field?.hint} ${field?.description} ${field?.viewId}');
     final label = tapping ? _labelOf(target!) : '';
-    final banned = _banned;
+    final banned = bannedButtons(_record.requests);
     if (banned != null && tapping && banned.hasMatch(label)) {
       return '失败：用户说了不要这样做，不能点「$label」。别的都做完了就 finish，告诉用户停在了哪里';
     }
@@ -634,12 +649,13 @@ class PhoneAgent {
 
     final press = _pressOf(name, args);
     if (press == null) {
-      final known = _record.isFinal(
-        _observation.packageName,
-        tapping ? _buttonOf(target!) : _enter,
-      );
-      return tapping && (known || sendButton.hasMatch(label)) ||
-              entering && known
+      if (entering) {
+        return '失败：回车可能会发出去，要在 final_for 里写明是发给谁的，照抄这一屏上的名字。'
+            '不是要发送的，去掉 submit，改点界面上的按钮';
+      }
+      return tapping &&
+              (sendButton.hasMatch(label) ||
+                  _record.isFinal(_observation.packageName, _buttonOf(target!)))
           ? '失败：这一下会真正发出去，要在 final_for 里写明是对谁、对哪一个做的，照抄这一屏上的名字'
           : null;
     }
@@ -652,7 +668,22 @@ class PhoneAgent {
       press.name,
       press.label,
       repeat: args['repeat'] == true,
+      namesakes: _namesakes(press.name),
     );
+  }
+
+  /// 一屏上最多同时有几个叫 [name] 的：有同名的人时，用户说"各发一条"，每个人都要能发。
+  /// 列表里的一行常常是合在一起的："王伟 我：谢谢 已回复"。
+  int _namesakes(String name) {
+    final line = RegExp(
+      '^ *\\[\\d+\\] \\S+ "${RegExp.escape(name)}["\\s]',
+      multiLine: true,
+    );
+    return [
+      for (final message in _messages)
+        if (message is UserMessage) message.content,
+      _shown,
+    ].map((screen) => line.allMatches(screen).length).reduce(max);
   }
 
   /// 这一下会真正发出、提交、保存或删除时，返回在哪个应用、对谁、按哪个按钮，和输入框里的内容。
@@ -660,7 +691,9 @@ class PhoneAgent {
     String name,
     Map<String, dynamic> args,
   ) {
-    final who = _string(args['final_for']);
+    // 只留名字。模型有时把消息也写上（"王伟：周末打球吗"），不去掉就成了另一个人，重复也认不出来。
+    final who = _string(args['final_for'])
+        ?.replaceFirst(RegExp(r'(?<=\S)\s*[：:（(].*', dotAll: true), '');
     final target = _target(args);
     final tapping = _taps.contains(name) && target != null;
     if (who == null || !tapping && args['submit'] != true) return null;

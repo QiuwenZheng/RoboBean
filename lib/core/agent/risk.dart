@@ -62,21 +62,37 @@ final _destroying = RegExp(
 /// 问的是"确定要关闭自动续费吗"。"可随时取消自动续费"常写在开通页上，不能算。
 final _closing = RegExp(r'(确定|确认|是否)要?.{0,4}(关闭|取消|解除|终止|停止)');
 
-/// 用户明说不要做的事：zh、en 是跟在"不要"后面的说法，go 是改口说可以做了，buttons 是对应的按钮。
+/// 用户明说不要做的事：zh、en 是跟在"不要"后面的说法，buttons 是对应的按钮。
 const _bans = [
   (
     zh: '发送|发出|发布|发表|提交|发',
-    go: r'发送|发出|发布|发表|提交|发(?=吧|了|给|过去|$)',
     en: 'send|post|submit|publish',
     buttons: r'(发送|发布|发表|提交)(?!记录|历史|设置|时间|方式|列表|箱|成功|失败|中)|(send|post|publish|submit)\b',
   ),
-  (zh: '保存', go: '保存', en: r'sav(e|ing)', buttons: r'保存|save\b'),
-  (zh: '删除|删掉|删', go: '删', en: r'delet(e|ing)', buttons: r'删除|清空|delete\b'),
+  (zh: '保存', en: r'sav(e|ing)', buttons: r'保存|save\b'),
+  (zh: '删除|删掉|删', en: r'delet(e|ing)', buttons: r'删除|清空|delete\b'),
 ];
+
+/// 整句就是叫人去做的命令："发吧""可以发送了""把它发出去"。只认这些说法：问"发送了吗"、
+/// 说"看看发送记录""等我看完再发"也提到了发送，放开了就可能真的发出去；没认出来，用户再说一遍就行。
+bool _isOrder(String clause, String zh, String en) {
+  const some = '[^不别没吗谁哪么?？]{1,12}?';
+  const lead =
+      '(好[的呀啊]?|行|嗯|ok|那|你|就|请|麻烦|帮我|现在|马上|赶紧|开始|直接|确认|全部|都|再|继续|可以|没问题|[把给]$some)\\s*';
+  const done = '(可以|就|把$some)\\s*';
+  return RegExp(
+    '^\\s*($lead)*('
+    '(($zh)(吧|出去|过去|上去|掉|它|一下|给[^不别没吗谁哪么了过?？]{1,12}|[\\d一两二三几]+[条次遍])*)+'
+    '|$done($zh)(出去|过去|掉)?了吧?'
+    r")\s*$|^\s*((ok(ay)?|yes|sure|please|now|just|then|go ahead( and)?|you can)[\s,]+)*"
+    '($en)(\\s+(it|them|that|now|to [^?]{1,20}))*\\s*\$',
+    caseSensitive: false,
+  ).hasMatch(clause);
+}
 
 /// 从用户说过的话里找出不能点的按钮，没有就是 null。只认明确、常见的说法：一句话说到"不要发送"
 /// "先别保存"就结束。"不要删除收藏的"只管一部分，"告诉张三不要发送"是要转告的内容，都不算，
-/// 由模型自己判断。接着做之前的任务时 [requests] 有好几句，后面说"发吧"就不再拦。
+/// 由模型自己判断。[requests] 有好几句时，后面说"发吧"就不再拦。
 RegExp? bannedButtons(Iterable<String> requests) {
   final banned = <String>{};
   for (final request in requests) {
@@ -95,7 +111,7 @@ RegExp? bannedButtons(Iterable<String> requests) {
       for (final part in parts.skip(1))
         ...part.split(split).where(RegExp('只(填|写|编辑|输入)|[填写]好').hasMatch),
     ];
-    for (final (:zh, :go, :en, :buttons) in _bans) {
+    for (final (:zh, :en, :buttons) in _bans) {
       final no = RegExp(
         '^\\s*(.*(填|写|编辑|草稿|好|完))?(请|先|都|千万|暂时|记得|就)*'
         '(不要|不用|不许|别|不)(再|直接|真的|急着|自动|帮我|给我)*'
@@ -106,11 +122,7 @@ RegExp? bannedButtons(Iterable<String> requests) {
       );
       if (clauses.any(no.hasMatch)) {
         banned.add(buttons);
-      } else if (clauses.any(
-        (c) =>
-            RegExp('$go|\\b($en)\\b', caseSensitive: false).hasMatch(c) &&
-            !RegExp("[不别没]|\\bnot\\b|n['’]t\\b").hasMatch(c),
-      )) {
+      } else if (clauses.any((c) => _isOrder(c, zh, en))) {
         banned.remove(buttons);
       }
     }

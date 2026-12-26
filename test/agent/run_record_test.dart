@@ -69,6 +69,7 @@ void main() {
   Future<(AgentResult, FakeModel)> play(
     (String, Map<String, Object>)? Function(int step) next, {
     RunRecord? record,
+    String goal = '给每个好友续火花',
   }) async {
     late final FakeModel model;
     var step = 0;
@@ -89,7 +90,7 @@ void main() {
     final result = await PhoneAgent(
       automation: Automation(host: host),
       model: model,
-    ).run('给每个好友续火花', record: record);
+    ).run(goal, record: record);
     return (result, model);
   }
 
@@ -162,24 +163,138 @@ void main() {
 
     expect(chats.sent, ['小王', '小王', '小王']);
     expect(model.prompts[2], contains('屏幕上出现了失败提示'));
-    expect(model.prompts[5], contains('已经连续失败 3 次'));
-    expect(result.summary, contains('看到失败提示的 1 个：小王（3 次）'));
+    expect(model.prompts[5], contains('已经失败 3 次'));
+    expect(result.summary, contains('最后看到失败提示的 1 个：小王（3 次）'));
   });
 
-  test('明确要再来一次时放行，但不算新进展', () async {
+  /// 打开小王的聊天，之后一直点同一个按钮。
+  (String, Map<String, Object>)? Function(int) insist({bool repeat = true}) =>
+      (i) => i == 0
+      ? ('小王', {})
+      : ('续火花', {'final_for': '小王', if (repeat) 'repeat': true});
+
+  test('用户没说要几次：每次再来都要先被拦一次，一共最多 3 次', () async {
     final chats = FakeChats(host, ['小王']);
 
-    final (result, _) = await play(
-      (i) => i == 0 ? ('小王', {}) : ('续火花', {'final_for': '小王', 'repeat': true}),
-    );
+    final (result, model) = await play(insist());
 
-    // 第 2 步有进展，之后连续 30 步都只是重复。
-    expect(chats.sent, hasLength(31));
+    expect(chats.sent, hasLength(3));
+    expect(model.prompts[3], contains('已经对「小王」点过「续火花」'));
+    expect(model.prompts[4], contains('成功'));
+    expect(model.prompts[7], contains('不能再多了'));
     expect(result.outcome, AgentOutcome.stepLimit);
   });
 
+  test('用户说了几次就是几次，没到次数算有进展，到了就不能再点', () async {
+    for (final (goal, times) in [
+      ('给小王续火花，只续一次', 1),
+      ('给小王连续发三条火花', 3),
+      ('给小王连发 40 条火花', 40),
+    ]) {
+      host = FakeHost();
+      final chats = FakeChats(host, ['小王']);
+
+      // 到了次数还再点两下。
+      final next = insist();
+      final (_, model) = await play(
+        (i) => i > times + 2 ? null : next(i),
+        goal: goal,
+      );
+
+      expect(chats.sent, hasLength(times), reason: goal);
+      expect(host.prompted, isEmpty, reason: goal);
+      expect(model.prompts[times + 2], contains('用户只要求 $times 次'));
+    }
+  });
+
+  test('说了每人一条，同名的两个人还是各能发一条', () async {
+    // 列表里的一行是名字和最后一条消息合在一起的。
+    final chats = FakeChats(host, ['王伟 谢谢', '王伟 打球']);
+    final steps = [
+      ('王伟 谢谢', <String, Object>{}),
+      ('续火花', {'final_for': '王伟'}),
+      ('返回', <String, Object>{}),
+      ('王伟 打球', <String, Object>{}),
+      for (final name in ['王伟：打球', '王伟（打球）', '王伟', '王伟：打球', '王伟'])
+        ('续火花', {'final_for': name, 'repeat': true}),
+    ];
+
+    await play((i) => i < steps.length ? steps[i] : null, goal: '给两个王伟各发一条');
+
+    expect(chats.sent, ['王伟 谢谢', '王伟 打球']);
+  });
+
+  test('失败后重发，还没看到结果就被停止：接着做时不当成失败的再发', () async {
+    final chats = FakeChats(host, ['小王'], fails: {'小王'});
+    final record = RunRecord()..ask('给小王发一条，只发一次');
+    final perform = host.onPerform!;
+    late final PhoneAgent agent;
+    host.onPerform = (request) {
+      perform(request);
+      if (chats.sent.length == 2) agent.cancel();
+    };
+    ChatResponse send(int id) =>
+        call('tap', {'element': id, 'final_for': '小王', 'purpose': '发送'});
+    agent = PhoneAgent(
+      automation: Automation(host: host),
+      model: FakeModel([
+        call('tap', {'element': 1, 'purpose': '打开'}),
+        send(3),
+        send(18),
+      ]),
+    );
+    final result = await agent.run('给小王发一条，只发一次', record: record);
+    expect(result.outcome, AgentOutcome.cancelled);
+    expect(chats.sent, hasLength(2));
+
+    host = FakeHost();
+    final after = FakeChats(host, ['小王']);
+    final saved = RunRecord.fromJson(
+      jsonDecode(jsonEncode(record)) as Map<String, dynamic>,
+    )..ask('继续');
+    final (_, model) = await play(insist(), record: saved);
+
+    expect(after.sent, isEmpty);
+    expect(model.prompts[2], contains('用户只要求 1 次'));
+  });
+
+  test('又要求再发一条：在之前的基础上只多一次', () {
+    final record = RunRecord()..ask('给小王连发三条');
+    for (var i = 0; i < 3; i++) {
+      record.add('a', '小王', '发送');
+    }
+    String? refusal() => record.refusal('a', '小王', '发送', repeat: true);
+
+    expect(refusal(), contains('用户只要求 3 次'));
+    record.ask('继续');
+    expect(refusal(), contains('用户只要求 3 次'));
+    record.ask('再发一条');
+    expect(refusal(), isNull);
+    record.add('a', '小王', '发送');
+    expect(refusal(), contains('用户只要求 1 次'));
+    expect(record.describe(), '点过、没看到失败提示的 1 个：小王（4 次）');
+  });
+
+  test('从用户的话里读出次数', () {
+    for (final (request, times) in [
+      ('给小王发一条“收到”，只发一次', 1),
+      ('给小王连发 5 条', 5),
+      ('连着发十二遍', 12),
+      ('给小王发一条你好，再发一条在吗', 2),
+      ('给小赵发一条短信：我去过三次了', 1),
+      ('给小赵发消息：明天见，发三遍', 3),
+      ('给小王发收到', null),
+      ('回复第三条评论', null),
+      ('给每一条评论点赞', null),
+      ('一次性发给他们', null),
+      ('继续', null),
+    ]) {
+      expect(timesAsked(request), times, reason: request);
+    }
+  });
+
   test('接着做时，上次点过的不再点；记录能存能读', () async {
-    final record = RunRecord(requests: ['给每个好友续火花']);
+    final record = RunRecord()..ask('给每个好友续火花');
     FakeChats(host, ['小王', '小李']);
     await play(inOrder(['小王']), record: record);
 
@@ -198,7 +313,7 @@ void main() {
     final record = RunRecord()..add('a', '王伟', '发送火花表情');
 
     expect(
-      record.refusal('a', '王伟', '发送', repeat: false),
+      record.refusal('a', '王伟', '发送', repeat: true),
       contains('已经对「王伟」点过「发送火花表情」'),
     );
     expect(record.refusal('a', '王伟', '发送', repeat: true), isNull);
@@ -207,6 +322,10 @@ void main() {
 
     record.add('a', '王伟', '发送');
     expect(record.describe(), '点过、没看到失败提示的 1 个：王伟（2 次）');
+    record.add('短信', '王伟', '发送').fail();
+    record.add('短信', '王伟', '发送');
+    record.add('b', '小李', '发送').fail();
+    expect(record.describe(), '点过、没看到失败提示的 2 个：王伟（2 次）、王伟；最后看到失败提示的 1 个：小李');
   });
 
   test('删除、保存之后的确认按钮不算重复，之后再发消息也不算', () {
@@ -214,6 +333,67 @@ void main() {
 
     for (final label in ['确认删除', '确定', '发送']) {
       expect(record.refusal('a', '草稿', label, repeat: false), isNull);
+    }
+  });
+
+  test('发送后的确认页可以点，再来一轮就算重复', () {
+    final record = RunRecord()..add('a', '小王', '发送');
+
+    expect(record.refusal('a', '小王', '确认发送', repeat: false), isNull);
+    record.add('a', '小王', '确认发送');
+    expect(record.refusal('a', '小王', '确认发送', repeat: false), isNotNull);
+  });
+
+  test('发送按钮和回车混着用：没写对象的回车都不执行，也绕不过重复检查', () async {
+    host.screens.add(
+      screen(1, [
+        element(1, 'text', text: '小王'),
+        button(2, '发送'),
+        element(3, 'edit', hint: '输入消息', editable: true),
+      ]),
+    );
+    ChatResponse enter({String? who}) => call('type_text', {
+      'element': 3,
+      'text': '收到',
+      'submit': true,
+      'final_for': ?who,
+      'purpose': '回车发送',
+    });
+    final model = FakeModel([
+      enter(),
+      call('tap', {'element': 2, 'final_for': '小王', 'purpose': '发送'}),
+      finish(),
+    ]);
+
+    await PhoneAgent(
+      automation: Automation(host: host),
+      model: model,
+    ).run('给小王发收到');
+
+    expect(model.prompts[1], contains('回车可能会发出去'));
+    expect(host.performed.map((r) => r.type), [ActionType.tap]);
+  });
+
+  test('失败提示要像提示：对方消息里提到失败不算', () {
+    for (final line in [
+      '文本 "我：收到（发送失败）"',
+      '按钮 "发送失败"',
+      '文本 "未发送，点按重试"',
+      '按钮 "点击重试"',
+      '文本 "Message not sent"',
+      '文本 "Failed to send. Tap to retry"',
+    ]) {
+      expect(failureHint.hasMatch('[3] $line'), isTrue, reason: line);
+    }
+    for (final line in [
+      '文本 "小王：我这边上传失败了"',
+      '文本 "我这边上传失败"',
+      '文本 "小王：上传失败"',
+      '文本 "考试失败了怎么办"',
+      '按钮 "重新发送验证码"',
+      '开关 "发送失败时提醒" 开',
+    ]) {
+      expect(failureHint.hasMatch('[3] $line'), isFalse, reason: line);
     }
   });
 
