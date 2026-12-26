@@ -17,11 +17,9 @@ String? ownerReason(String label, {String page = '', String package = ''}) {
     return 'permission';
   }
   // 按钮只写着"确定"时看整页在说什么。关闭续费的确认页也有这些词，那个不用拦。
-  if (_generic.hasMatch(text) &&
-      _charging.hasMatch(page) &&
-      !_closing.hasMatch(page)) {
-    return 'payment';
-  }
+  if (!_generic.hasMatch(text)) return null;
+  if (_destroying.hasMatch(page)) return 'irreversible';
+  if (_charging.hasMatch(page) && !_closing.hasMatch(page)) return 'payment';
   return null;
 }
 
@@ -47,46 +45,86 @@ final _allow = RegExp(r'(?<!不)允许$|^(allow|whileusing|onlythistime)');
 
 final _generic = RegExp(r'^(确定|确认|同意|继续|下一步|好|好的|ok|confirm|agree|continue)$');
 
-/// 正在确认扣款，或者正在开通扣款授权。
+/// 正在确认扣款，或者正在开通扣款授权。标题和金额常常是两个元素，所以可以隔着换行。
 final _charging = RegExp(
   r'(付款|支付|扣款|转账|续费)金额|确认(付款|支付|转账|扣款)'
+  r'|(付款|支付|扣款|转账|应付|实付).{0,4}[¥￥]\s*\d'
   r'|(开通|开启|同意|授权|签约).{0,8}(自动续费|自动扣款|免密支付|免密扣款|代扣|连续包[月季年])'
   r'|(自动续费|自动扣款|连续包[月季年]).{0,20}(元|[¥￥])',
+  dotAll: true,
+);
+
+final _destroying = RegExp(
+  r'(注销|永久删除|彻底删除|恢复出厂|抹掉).{0,30}(无法|不能|不可|将被)',
+  dotAll: true,
 );
 
 /// 问的是"确定要关闭自动续费吗"。"可随时取消自动续费"常写在开通页上，不能算。
 final _closing = RegExp(r'(确定|确认|是否)要?.{0,4}(关闭|取消|解除|终止|停止)');
 
-/// 用户明说不要做的事：键是原话里的说法，值是对应的按钮。
-const _bans = {
-  '发送|发出|发布|发表|提交|发': '发送|发布|发表|提交|send|post|publish|submit',
-  '保存': '保存|save',
-  '删除|删掉|删': '删除|清空|delete',
-};
+/// 用户明说不要做的事：zh、en 是跟在"不要"后面的说法，go 是改口说可以做了，buttons 是对应的按钮。
+const _bans = [
+  (
+    zh: '发送|发出|发布|发表|提交|发',
+    go: r'发送|发出|发布|发表|提交|发(?=吧|了|给|过去|$)',
+    en: 'send|post|submit|publish',
+    buttons: r'(发送|发布|发表|提交)(?!记录|历史|设置|时间|方式|列表|箱|成功|失败|中)|(send|post|publish|submit)\b',
+  ),
+  (zh: '保存', go: '保存', en: r'sav(e|ing)', buttons: r'保存|save\b'),
+  (zh: '删除|删掉|删', go: '删', en: r'delet(e|ing)', buttons: r'删除|清空|delete\b'),
+];
 
-/// 从用户的原话里找出不能点的按钮，没有就是 null。只认明确、常见的说法：一句话说到"不要发送"
+/// 从用户说过的话里找出不能点的按钮，没有就是 null。只认明确、常见的说法：一句话说到"不要发送"
 /// "先别保存"就结束。"不要删除收藏的"只管一部分，"告诉张三不要发送"是要转告的内容，都不算，
-/// 由模型自己判断。
-RegExp? bannedButtons(String request) {
-  // 引号里、冒号和"告诉"后面的是要发送的内容。
-  final own = request
-      .replaceAll(RegExp(r'["“「].*?["”」]'), '')
-      .split(RegExp(r'告诉|转告|通知|[跟和给].{1,10}说|[:：]'))
-      .first;
-  final labels = [
-    for (final clause in own.split(RegExp(r'[，。；！、,.;!\n]|但是?')))
-      for (final MapEntry(key: verb, value: label) in _bans.entries)
-        if (RegExp(
-          '^\\s*(.*(填|写|编辑|草稿|好|完))?(请|先|都|千万|暂时|记得|就)*'
-          '(不要|不用|不许|别|不)(再|直接|真的|急着|自动|帮我|给我)*'
-          '($verb)(出去|任何.*|它|吧|了)*\\s*\$',
-        ).hasMatch(clause))
-          label,
-  ];
-  if (labels.isEmpty) return null;
-  // 双卡手机的短信发送按钮写着"使用卡 1 发送"，后面可能跟着字数"68 / 1"。
-  return RegExp(
-    '^(确认|确定|立即|直接|使用卡\\s*\\d\\s*)*(${labels.join('|')})[\\s\\d()（）/]*\$',
-    caseSensitive: false,
-  );
+/// 由模型自己判断。接着做之前的任务时 [requests] 有好几句，后面说"发吧"就不再拦。
+RegExp? bannedButtons(Iterable<String> requests) {
+  final banned = <String>{};
+  for (final request in requests) {
+    // 引号里、冒号和"告诉"后面的多半是要发送的内容，那里只认"只填写不发送"。时间里的冒号不算。
+    final parts = request
+        .replaceAll(RegExp(r'["“「].*?["”」]'), '')
+        .split(
+          RegExp(
+            r'告诉|转告|通知|[跟和给].{1,10}说|\btell\b|(?<!\d)[:：]|[:：](?!\d)',
+            caseSensitive: false,
+          ),
+        );
+    final split = RegExp(r'[，。；！、,.;!\n]|但是?|\bbut\b');
+    final clauses = [
+      ...parts.first.split(split),
+      for (final part in parts.skip(1))
+        ...part.split(split).where(RegExp('只(填|写|编辑|输入)|[填写]好').hasMatch),
+    ];
+    for (final (:zh, :go, :en, :buttons) in _bans) {
+      final no = RegExp(
+        '^\\s*(.*(填|写|编辑|草稿|好|完))?(请|先|都|千万|暂时|记得|就)*'
+        '(不要|不用|不许|别|不)(再|直接|真的|急着|自动|帮我|给我)*'
+        '($zh)(出去|任何.*|它|吧|了)*\\s*\$'
+        "|\\b(do not|don['’]?t|never|without)\\s+(\\w+\\s+)?($en)(ing|ting)?"
+        '(\\s+(it|them|yet|anything))*\\s*\$',
+        caseSensitive: false,
+      );
+      if (clauses.any(no.hasMatch)) {
+        banned.add(buttons);
+      } else if (clauses.any(
+        (c) =>
+            RegExp('$go|\\b($en)\\b', caseSensitive: false).hasMatch(c) &&
+            !RegExp("[不别没]|\\bnot\\b|n['’]t\\b").hasMatch(c),
+      )) {
+        banned.remove(buttons);
+      }
+    }
+  }
+  if (banned.isEmpty) return null;
+  return RegExp('$_buttonPrefix(${banned.join('|')})', caseSensitive: false);
 }
+
+/// 双卡手机的短信发送按钮写着"使用卡 1 发送"。
+const _buttonPrefix = r'^(确认|确定|立即|直接|使用卡\s*\d\s*)*';
+
+/// 按下去就会发出去的按钮，后面可能跟着字数"68 / 1"。
+final sendButton = RegExp(
+  '$_buttonPrefix(发送|发布|发表|提交|send|post|publish|submit)'
+  r'[\s\d()（）/]*$',
+  caseSensitive: false,
+);

@@ -132,6 +132,9 @@ class AgentRuns extends Table {
   /// 还在执行时为空。
   TextColumn get outcome => textEnum<AgentOutcome>().nullable()();
   TextColumn get summary => text().withDefault(const Constant(''))();
+
+  /// 用户的要求和已经按下去的操作（RunRecord 的 JSON），接着做时用。第 4 版的任务没有。
+  TextColumn get record => text().nullable()();
   DateTimeColumn get startedAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get endedAt => dateTime().nullable()();
 }
@@ -207,10 +210,13 @@ class AppDatabase extends _$AppDatabase {
   /// v0.1.0 发布时是第 4 版。改表结构时加一，并在 onUpgrade 里写升级步骤，
   /// 写了就一直保留：用户手机上可能是任何一个旧版本（设计文档第 10 节）。
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      if (from < 5) await m.addColumn(agentRuns, agentRuns.record);
+    },
     beforeOpen: (_) async {
       // SQLite 默认不执行外键约束，不打开的话删服务商时不会连带删掉它的模型。
       await customStatement('PRAGMA foreign_keys = ON');
@@ -424,9 +430,37 @@ class AppDatabase extends _$AppDatabase {
     ];
   });
 
-  Future<int> startRun(int messageId, String goal) =>
-      into(agentRuns)
-          .insert(AgentRunsCompanion.insert(messageId: messageId, goal: goal));
+  Future<int> startRun(int messageId, String goal, String record) =>
+      into(agentRuns).insert(
+        AgentRunsCompanion.insert(
+          messageId: messageId,
+          goal: goal,
+          record: Value(record),
+        ),
+      );
+
+  Future<void> saveRecord(int id, String record) =>
+      (update(agentRuns)..where((t) => t.id.equals(id))).write(
+        AgentRunsCompanion(record: Value(record)),
+      );
+
+  /// 消息 [messageId] 所在的会话里，上一次手机任务。
+  Future<AgentRun?> previousRun(int messageId) async {
+    final message = await (select(
+      messages,
+    )..where((t) => t.id.equals(messageId))).getSingle();
+    final query =
+        select(agentRuns).join([
+            innerJoin(messages, messages.id.equalsExp(agentRuns.messageId)),
+          ])
+          ..where(
+            messages.conversationId.equals(message.conversationId) &
+                messages.id.isSmallerThanValue(messageId),
+          )
+          ..orderBy([OrderingTerm.desc(agentRuns.id)])
+          ..limit(1);
+    return query.map((row) => row.readTable(agentRuns)).getSingleOrNull();
+  }
 
   Future<void> finishRun(int id, AgentOutcome outcome, String summary) =>
       (update(agentRuns)..where((t) => t.id.equals(id))).write(

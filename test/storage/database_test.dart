@@ -155,7 +155,7 @@ void main() {
         status: MessageStatus.streaming,
       ),
     );
-    await before.startRun(message.id, '打开深色模式');
+    await before.startRun(message.id, '打开深色模式', '{}');
     await before.close();
 
     final after = AppDatabase(NativeDatabase(file));
@@ -165,6 +165,49 @@ void main() {
     expect(
       (await after.watchRun(message.id).first)?.outcome,
       AgentOutcome.interrupted,
+    );
+  });
+
+  test('从第 4 版升级：任务表加上记录这一列，原来的任务还在', () async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final file = File(
+      '${(await Directory.systemTemp.createTemp('robobean')).path}/db.sqlite',
+    );
+    final before = AppDatabase(NativeDatabase(file));
+    final message = await before.addMessage(
+      userMessage(await before.createConversation('t'), '打开深色模式'),
+    );
+    await before.startRun(message.id, '打开深色模式', '{}');
+    // 退回第 4 版的样子。
+    await before.customStatement('ALTER TABLE agent_runs DROP COLUMN record');
+    await before.customStatement('PRAGMA user_version = 4');
+    await before.close();
+
+    final after = AppDatabase(NativeDatabase(file));
+    addTearDown(after.close);
+    final run = await after.watchRun(message.id).first;
+    expect(run?.goal, '打开深色模式');
+    expect(run?.record, isNull);
+    await after.saveRecord(run!.id, '{"a":1}');
+    expect((await after.watchRun(message.id).first)?.record, '{"a":1}');
+  });
+
+  test('接着做时只找同一个会话里的上一次任务', () async {
+    Future<int> message(int conversation) async =>
+        (await database.addMessage(userMessage(conversation, 'x'))).id;
+    final mine = await database.createConversation('a');
+    final other = await database.createConversation('b');
+    await database.startRun(await message(mine), '第一次', '{}');
+    await database.startRun(await message(mine), '第二次', '{}');
+    await database.startRun(await message(other), '别的会话', '{}');
+
+    final next = await message(mine);
+    expect((await database.previousRun(next))?.goal, '第二次');
+    expect(
+      await database.previousRun(
+        await message(await database.createConversation('c')),
+      ),
+      isNull,
     );
   });
 }

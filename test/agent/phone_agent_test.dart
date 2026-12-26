@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:robobean/core/agent/phone_agent.dart';
+import 'package:robobean/core/agent/run_record.dart';
 import 'package:robobean/core/llm/chat_types.dart';
 import 'package:robobean/core/platform/automation.dart';
 import 'package:flutter/services.dart';
@@ -183,6 +184,7 @@ void main() {
       call('tap', {'element': 1.9, 'purpose': '点备注'}),
       call('type_text', {'element': '[1]', 'text': '你好', 'purpose': '写备注'}),
       call('tap', {'element': '0x1', 'purpose': '点备注'}),
+      call('tap', {'purpose': '漏写编号'}),
       finish(),
     ]);
 
@@ -191,6 +193,7 @@ void main() {
     expect(host.performed, isEmpty);
     expect(model.prompts[2], contains('当前屏幕没有编号 [1]'));
     expect(model.prompts[3], contains('当前屏幕没有编号 0x1'));
+    expect(model.prompts[4], contains('没有写要点的编号'));
   });
 
   test('滚动后文字描述一模一样，编号也要换', () async {
@@ -292,12 +295,12 @@ void main() {
 
   test('任务交代的发送、删除直接做，不问用户', () async {
     host.screens.addAll([
-      screen(1, [button(1, '发送')]),
+      screen(1, [button(1, '发送'), element(2, 'text', text: '妈妈')]),
       screen(2, [button(1, '确认删除')]),
     ]);
     final model = FakeModel([
-      call('tap', {'element': 1, 'purpose': '发给妈妈'}),
-      call('tap', {'element': 2, 'purpose': '删掉草稿'}),
+      call('tap', {'element': 1, 'final_for': '妈妈', 'purpose': '发给妈妈'}),
+      call('tap', {'element': 3, 'purpose': '删掉草稿'}),
       finish(),
     ]);
 
@@ -358,8 +361,10 @@ void main() {
       finish(),
     ]);
 
-    await agent(model)
-        .run('写给小王，先不要发送\n前面已经操作过，做好的不要再做：打开了聊天', request: '写给小王，先不要发送');
+    await agent(model).run(
+      '写给小王，先不要发送\n前面已经操作过，做好的不要再做：打开了聊天',
+      record: RunRecord(requests: ['写给小王，先不要发送']),
+    );
 
     expect(model.prompts[1], contains('用户说了不要这样做，不能点「发送」'));
     expect(model.prompts[2], contains('去掉 submit 再输入'));
@@ -386,17 +391,24 @@ void main() {
     expect(result.outcome, AgentOutcome.succeeded);
   });
 
-  test('用户一直不回应，任务结束并交给用户', () async {
+  test('用户不在时跳过这一项接着做，不再重复等，结束时交给用户', () async {
     // 原生层等到超时，关掉面板后返回 null。
     host.onPrompt = () async => null;
+    host.screens.add(screen(1, [button(1, '确认支付')]));
     final model = FakeModel([
       call('ask_user', {'question': '发给哪个小王？'}),
+      call('tap', {'element': 2, 'purpose': '付款'}),
+      call('finish', {'success': false, 'summary': '还没发给小王'}),
     ]);
 
-    final result = await agent(model).run('查快递');
+    final result = await agent(model).run('发给小王，再付款');
 
+    expect(host.prompted, ['发给哪个小王？']);
+    expect(host.performed, isEmpty);
+    expect(model.prompts[1], contains('跳过这一项，先把别的做完'));
+    expect(model.prompts[2], contains('用户没有回应，所以没有做'));
     expect(result.outcome, AgentOutcome.needsUser);
-    expect(result.summary, contains('用户没有回应'));
+    expect(result.summary, '还没发给小王');
   });
 
   test('密码管理器在屏幕上时，只告诉模型名字', () async {

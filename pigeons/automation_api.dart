@@ -35,11 +35,7 @@ class ServiceStatus {
 }
 
 class WindowSummary {
-  WindowSummary({
-    required this.packageName,
-    this.title,
-    required this.active,
-  });
+  WindowSummary({required this.packageName, this.title, required this.active});
 
   String packageName;
   String? title;
@@ -60,6 +56,8 @@ class UiElement {
     required this.clickable,
     required this.longClickable,
     required this.scrollable,
+    required this.canScrollForward,
+    required this.canScrollBackward,
     required this.editable,
     required this.checkable,
     required this.checked,
@@ -89,6 +87,10 @@ class UiElement {
   bool clickable;
   bool longClickable;
   bool scrollable;
+
+  /// 还能往后（下）滚、往前（上）滚。false 不等于到头了：有的控件不报告。
+  bool canScrollForward;
+  bool canScrollBackward;
   bool editable;
   bool checkable;
   bool checked;
@@ -127,15 +129,7 @@ class Observation {
   String? sensitiveApp;
 }
 
-enum ActionType {
-  tap,
-  longPress,
-  setText,
-  imeEnter,
-  scroll,
-  back,
-  home,
-}
+enum ActionType { tap, longPress, setText, imeEnter, scroll, back, home }
 
 enum ScrollDirection { up, down, left, right }
 

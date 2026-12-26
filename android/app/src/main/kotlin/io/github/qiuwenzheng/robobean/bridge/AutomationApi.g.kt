@@ -355,6 +355,9 @@ data class UiElement (
   val clickable: Boolean,
   val longClickable: Boolean,
   val scrollable: Boolean,
+  /** 还能往后（下）滚、往前（上）滚。false 不等于到头了：有的控件不报告。 */
+  val canScrollForward: Boolean,
+  val canScrollBackward: Boolean,
   val editable: Boolean,
   val checkable: Boolean,
   val checked: Boolean,
@@ -380,17 +383,19 @@ data class UiElement (
       val clickable = pigeonVar_list[8] as Boolean
       val longClickable = pigeonVar_list[9] as Boolean
       val scrollable = pigeonVar_list[10] as Boolean
-      val editable = pigeonVar_list[11] as Boolean
-      val checkable = pigeonVar_list[12] as Boolean
-      val checked = pigeonVar_list[13] as Boolean
-      val enabled = pigeonVar_list[14] as Boolean
-      val focused = pigeonVar_list[15] as Boolean
-      val selected = pigeonVar_list[16] as Boolean
-      val password = pigeonVar_list[17] as Boolean
-      val rangeCurrent = pigeonVar_list[18] as Double?
-      val rangeMin = pigeonVar_list[19] as Double?
-      val rangeMax = pigeonVar_list[20] as Double?
-      return UiElement(id, parentId, windowIndex, role, text, description, hint, viewId, clickable, longClickable, scrollable, editable, checkable, checked, enabled, focused, selected, password, rangeCurrent, rangeMin, rangeMax)
+      val canScrollForward = pigeonVar_list[11] as Boolean
+      val canScrollBackward = pigeonVar_list[12] as Boolean
+      val editable = pigeonVar_list[13] as Boolean
+      val checkable = pigeonVar_list[14] as Boolean
+      val checked = pigeonVar_list[15] as Boolean
+      val enabled = pigeonVar_list[16] as Boolean
+      val focused = pigeonVar_list[17] as Boolean
+      val selected = pigeonVar_list[18] as Boolean
+      val password = pigeonVar_list[19] as Boolean
+      val rangeCurrent = pigeonVar_list[20] as Double?
+      val rangeMin = pigeonVar_list[21] as Double?
+      val rangeMax = pigeonVar_list[22] as Double?
+      return UiElement(id, parentId, windowIndex, role, text, description, hint, viewId, clickable, longClickable, scrollable, canScrollForward, canScrollBackward, editable, checkable, checked, enabled, focused, selected, password, rangeCurrent, rangeMin, rangeMax)
     }
   }
   fun toList(): List<Any?> {
@@ -406,6 +411,8 @@ data class UiElement (
       clickable,
       longClickable,
       scrollable,
+      canScrollForward,
+      canScrollBackward,
       editable,
       checkable,
       checked,
@@ -426,7 +433,7 @@ data class UiElement (
       return true
     }
     val other = other as UiElement
-    return AutomationApiPigeonUtils.deepEquals(this.id, other.id) && AutomationApiPigeonUtils.deepEquals(this.parentId, other.parentId) && AutomationApiPigeonUtils.deepEquals(this.windowIndex, other.windowIndex) && AutomationApiPigeonUtils.deepEquals(this.role, other.role) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.description, other.description) && AutomationApiPigeonUtils.deepEquals(this.hint, other.hint) && AutomationApiPigeonUtils.deepEquals(this.viewId, other.viewId) && AutomationApiPigeonUtils.deepEquals(this.clickable, other.clickable) && AutomationApiPigeonUtils.deepEquals(this.longClickable, other.longClickable) && AutomationApiPigeonUtils.deepEquals(this.scrollable, other.scrollable) && AutomationApiPigeonUtils.deepEquals(this.editable, other.editable) && AutomationApiPigeonUtils.deepEquals(this.checkable, other.checkable) && AutomationApiPigeonUtils.deepEquals(this.checked, other.checked) && AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.focused, other.focused) && AutomationApiPigeonUtils.deepEquals(this.selected, other.selected) && AutomationApiPigeonUtils.deepEquals(this.password, other.password) && AutomationApiPigeonUtils.deepEquals(this.rangeCurrent, other.rangeCurrent) && AutomationApiPigeonUtils.deepEquals(this.rangeMin, other.rangeMin) && AutomationApiPigeonUtils.deepEquals(this.rangeMax, other.rangeMax)
+    return AutomationApiPigeonUtils.deepEquals(this.id, other.id) && AutomationApiPigeonUtils.deepEquals(this.parentId, other.parentId) && AutomationApiPigeonUtils.deepEquals(this.windowIndex, other.windowIndex) && AutomationApiPigeonUtils.deepEquals(this.role, other.role) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.description, other.description) && AutomationApiPigeonUtils.deepEquals(this.hint, other.hint) && AutomationApiPigeonUtils.deepEquals(this.viewId, other.viewId) && AutomationApiPigeonUtils.deepEquals(this.clickable, other.clickable) && AutomationApiPigeonUtils.deepEquals(this.longClickable, other.longClickable) && AutomationApiPigeonUtils.deepEquals(this.scrollable, other.scrollable) && AutomationApiPigeonUtils.deepEquals(this.canScrollForward, other.canScrollForward) && AutomationApiPigeonUtils.deepEquals(this.canScrollBackward, other.canScrollBackward) && AutomationApiPigeonUtils.deepEquals(this.editable, other.editable) && AutomationApiPigeonUtils.deepEquals(this.checkable, other.checkable) && AutomationApiPigeonUtils.deepEquals(this.checked, other.checked) && AutomationApiPigeonUtils.deepEquals(this.enabled, other.enabled) && AutomationApiPigeonUtils.deepEquals(this.focused, other.focused) && AutomationApiPigeonUtils.deepEquals(this.selected, other.selected) && AutomationApiPigeonUtils.deepEquals(this.password, other.password) && AutomationApiPigeonUtils.deepEquals(this.rangeCurrent, other.rangeCurrent) && AutomationApiPigeonUtils.deepEquals(this.rangeMin, other.rangeMin) && AutomationApiPigeonUtils.deepEquals(this.rangeMax, other.rangeMax)
   }
 
   override fun hashCode(): Int {
@@ -442,6 +449,8 @@ data class UiElement (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.clickable)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.longClickable)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.scrollable)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.canScrollForward)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.canScrollBackward)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.editable)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.checkable)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.checked)
@@ -455,7 +464,7 @@ data class UiElement (
     return result
   }
   override fun toString(): String {
-    return "UiElement(id=$id, parentId=$parentId, windowIndex=$windowIndex, role=$role, text=$text, description=$description, hint=$hint, viewId=$viewId, clickable=$clickable, longClickable=$longClickable, scrollable=$scrollable, editable=$editable, checkable=$checkable, checked=$checked, enabled=$enabled, focused=$focused, selected=$selected, password=$password, rangeCurrent=$rangeCurrent, rangeMin=$rangeMin, rangeMax=$rangeMax)"
+    return "UiElement(id=$id, parentId=$parentId, windowIndex=$windowIndex, role=$role, text=$text, description=$description, hint=$hint, viewId=$viewId, clickable=$clickable, longClickable=$longClickable, scrollable=$scrollable, canScrollForward=$canScrollForward, canScrollBackward=$canScrollBackward, editable=$editable, checkable=$checkable, checked=$checked, enabled=$enabled, focused=$focused, selected=$selected, password=$password, rangeCurrent=$rangeCurrent, rangeMin=$rangeMin, rangeMax=$rangeMax)"
   }
 }
 

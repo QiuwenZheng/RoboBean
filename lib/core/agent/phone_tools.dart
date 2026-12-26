@@ -14,6 +14,9 @@ const phoneAgentSystemPrompt = '''
 - 任务是补上没做的（例如"还没回复的都回复一下"）时，已经做过的不要重做，用户自己之前做的也算。用户直接叫你做一件事（发条消息、加个日程），就算以前做过一样的，也照做。
 - 有的结果要等别人回应才会出现（对方回复、对方同意）。做完自己这部分就 finish，说明还在等什么，不要等，也不要反复查看。
 - 任务交代的事直接做完，包括发消息、回复、发布、删除、安装，内容也由你来写，不用再请用户确认。只有任务没说清、从手机上也看不出来的（发给哪一个同名的人、删哪一份），才用 ask_user 问。
+- 真正发出、提交、保存或删除的那一下，要在 final_for 里写明是对谁、对哪一个做的。程序会记下来，同一个点过就不让再点；屏幕上显示失败的可以重试，最多 3 次。发出去的内容已经在屏幕上，就是发了；列表上的状态可能过一会儿才更新，不要因为它没变就再发一遍，也不用等它变。
+- 滚动区域标着"前面还有""后面还有"，就是没有全部显示出来：前面的往上滚，后面的往下滚。要对"所有""每个""还没……的"做一件事时，从头到尾都看过，才能说全部做完了。
+- 要对很多个做同样的事时，一个接一个做完。拿不准的先跳过，把别的做完再一起问。
 - 花钱的最后一步由用户亲自来：付款、转账、提交订单、买卖理财，开通免密支付或自动续费。走到这一步就调用 hand_over。在这之前的都由你来做：挑选、填写，点"立即购买""去结算"进入下单页，还有查看账单、余额和交易记录。
 - 永久删除数据、注销账号、恢复出厂设置，最后一步也用 hand_over。能从回收站、最近删除里找回来的删除直接做。
 - 先看当前屏幕再决定。打开应用后它可能停在上次离开的页面，不一定是首页。
@@ -30,6 +33,17 @@ const phoneAgentSystemPrompt = '''
 const _purpose = {'type': 'string', 'description': '这一步要做什么，一句话，会显示在悬浮条上给用户看'};
 
 const _element = {'type': 'integer', 'description': '当前屏幕上元素的编号'};
+
+const _finalFor = {
+  'type': 'string',
+  'description':
+      '只有这一下会真正发出、提交、保存或删除时才填：是对谁、对哪一个做的，照抄这一屏上的名字，不加别的字。打开、返回、输入文字都不填',
+};
+
+const _repeat = {
+  'type': 'boolean',
+  'description': '同一个 final_for 点过了，确实还要再来一次时填 true：用户要求做几次、同名的另一个、上次只打开了确认页',
+};
 
 /// 设置页：给模型看的说明，和打开它的 Intent action。
 const settingsPages = {
@@ -66,11 +80,21 @@ ToolSpec _tool(
 
 /// 手机子 Agent 能用的工具（设计文档 5.4、5.6）。
 final phoneTools = <ToolSpec>[
-  _tool('tap', '点击屏幕上的一个元素。', {'element': _element, 'purpose': _purpose}),
-  _tool('long_press', '长按屏幕上的一个元素。', {
-    'element': _element,
-    'purpose': _purpose,
-  }),
+  for (final (name, description) in [
+    ('tap', '点击屏幕上的一个元素。'),
+    ('long_press', '长按屏幕上的一个元素。'),
+  ])
+    _tool(
+      name,
+      description,
+      {
+        'element': _element,
+        'final_for': _finalFor,
+        'repeat': _repeat,
+        'purpose': _purpose,
+      },
+      optional: {'final_for', 'repeat'},
+    ),
   _tool(
     'type_text',
     '在输入框里输入文字，会替换输入框原有的内容。',
@@ -78,9 +102,11 @@ final phoneTools = <ToolSpec>[
       'text': {'type': 'string', 'description': '要输入的文字'},
       'element': {'type': 'integer', 'description': '输入框的编号；不填就输入到当前获得焦点的输入框'},
       'submit': {'type': 'boolean', 'description': '输入后是否按输入法的回车（搜索、发送、前往）键'},
+      'final_for': _finalFor,
+      'repeat': _repeat,
       'purpose': _purpose,
     },
-    optional: {'element', 'submit'},
+    optional: {'element', 'submit', 'final_for', 'repeat'},
   ),
   _tool(
     'scroll',
@@ -174,7 +200,7 @@ final phoneTools = <ToolSpec>[
     },
   }),
   _tool('finish', '结束任务。', {
-    'success': {'type': 'boolean', 'description': '任务是否完成'},
+    'success': {'type': 'boolean', 'description': '任务是否全部完成，有一部分没做成就填 false'},
     'summary': {'type': 'string', 'description': '一句话告诉用户结果'},
   }),
 ];

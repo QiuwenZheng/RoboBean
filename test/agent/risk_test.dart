@@ -58,6 +58,8 @@ void main() {
       '确认转账\n收款人 小王\n确定',
       '同意《自动续费服务协议》\n可随时取消自动续费\n确定',
       '连续包月，每月 15 元\n确定',
+      '测试视频会员\n连续包月\n¥15.00，到期自动续费，可随时取消\n确定',
+      '收银台\n本次扣款\n¥25.00\n确定\n取消',
     ]) {
       expect(ownerReason('确定', page: page), 'payment', reason: page);
       expect(ownerReason('取消', page: page), isNull, reason: page);
@@ -77,6 +79,12 @@ void main() {
       expect(ownerReason(label), 'irreversible', reason: label);
     }
     expect(ownerReason('删除'), isNull);
+    expect(
+      ownerReason('确定', page: '注销账户后，所有资料将被永久删除且无法恢复\n确定'),
+      'irreversible',
+    );
+    // 设置页上只是有"注销账号"这个入口。
+    expect(ownerReason('确定', page: '修改昵称\n注销账号\n确定'), isNull);
     const package = 'com.android.permissioncontroller';
     for (final label in ['允许', '始终允许', '仅在使用中允许', 'While using the app']) {
       expect(ownerReason(label, package: package), 'permission', reason: label);
@@ -97,11 +105,21 @@ void main() {
       ('看看有哪些重复照片，不要删除任何照片', '删除'),
       ('改一下标题，不要保存', '保存'),
       ('Reply to him, 先别发出去', 'Send'),
+      ('帮我给小赵写短信，明天 9:30 见，不要发送', '发送'),
+      ('给小赵写一条消息，内容是：明天见，只填写不发送', '发送'),
+      ('不要发送', '发送火花表情'),
+      ('Draft a text to Sam. Do not send.', 'Send'),
+      ("Write a comment but don't post it yet", 'Post'),
+      ('Fill in the form without submitting', 'Submit'),
     ]) {
-      expect(bannedButtons(request)?.hasMatch(label), isTrue, reason: request);
+      expect(
+        bannedButtons([request])?.hasMatch(label),
+        isTrue,
+        reason: request,
+      );
     }
-    expect(bannedButtons('不要发送')!.hasMatch('发送记录'), isFalse);
-    expect(bannedButtons('不要发送')!.hasMatch('删除'), isFalse);
+    expect(bannedButtons(['不要发送'])!.hasMatch('发送记录'), isFalse);
+    expect(bannedButtons(['不要发送'])!.hasMatch('删除'), isFalse);
   });
 
   test('转告的内容、只管一部分的说法不算', () {
@@ -116,8 +134,24 @@ void main() {
       '把草稿箱里没发送的邮件发出去',
       '删掉重复的照片，不要删除收藏的',
       '看看要不要删除',
+      '给小李回复：文件有问题，先不要发',
+      "Tell him don't send",
     ]) {
-      expect(bannedButtons(request), isNull, reason: request);
+      expect(bannedButtons([request]), isNull, reason: request);
+    }
+  });
+
+  test('接着做时沿用之前的限制，用户改口说要发才放开', () {
+    const draft = '给小赵写明天见，只填写不发送';
+    for (final next in ['继续', '不用等了，把剩下的也填好', '先别发给别人', '再填一下发票抬头']) {
+      expect(
+        bannedButtons([draft, next])!.hasMatch('发送'),
+        isTrue,
+        reason: next,
+      );
+    }
+    for (final next in ['好，发吧', '可以发送了', 'OK, send it']) {
+      expect(bannedButtons([draft, next]), isNull, reason: next);
     }
   });
 }

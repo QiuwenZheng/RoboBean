@@ -89,4 +89,15 @@ app: com.android.permissioncontroller
     final text = formatObservation(screen(1, []));
     expect(text, startsWith('app: com.example\n（没有读到任何元素。'));
   });
+
+  test('滚动区域没显示完时标出来', () {
+    final text = formatObservation(
+      screen(1, [
+        element(1, 'scroll', canScrollForward: true, canScrollBackward: true),
+        element(2, 'scroll'),
+      ]),
+    );
+
+    expect(text, contains('[1] 滚动区域 前面还有 后面还有\n[2] 滚动区域\n'));
+  });
 }

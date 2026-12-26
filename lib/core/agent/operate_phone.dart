@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,6 +10,7 @@ import '../storage/database.dart';
 import '../storage/image_store.dart';
 import 'phone_agent.dart';
 import 'phone_task.dart';
+import 'run_record.dart';
 import 'run_recorder.dart';
 import 'timing.dart';
 
@@ -48,8 +50,14 @@ class OperatePhone {
           'context': {
             'type': 'string',
             'description':
-                '可选：原话里没有、但之前聊到过的必要信息，例如号码、地点、"继续"指的是哪件事。'
+                '可选：原话里没有、但之前聊到过的必要信息，例如号码、地点。'
                 '不要复述任务，不要加步骤和要求',
+          },
+          'resume': {
+            'type': 'boolean',
+            'description':
+                '用户这句话是接着上一次手机任务说的（"继续""把剩下的也弄完""好，发吧"）就填 true。'
+                '上次的原话、要求和做到了哪里会自动带上，不用写在 context 里',
           },
         },
       },
@@ -97,15 +105,28 @@ class OperatePhone {
   }) async {
     switch (call.name) {
       case 'operate_phone':
-        final context = call.decodeArguments()['context'] ?? '';
+        final arguments = call.decodeArguments();
+        final context = arguments['context'] ?? '';
+        final again = _done.isNotEmpty;
+        final last = again || arguments['resume'] == true
+            ? await _ref.read(databaseProvider).previousRun(messageId)
+            : null;
+        final saved = last?.record;
+        final record = saved == null
+            // 更新之前的任务没有记录。
+            ? RunRecord(requests: [?last?.goal])
+            : RunRecord.fromJson(jsonDecode(saved) as Map<String, dynamic>);
         final goal = [
           request,
+          if (last != null && !again)
+            resumeNote(record, '${last.outcome?.label}', last.summary),
           if (context != '') '补充信息：$context',
           if (_done.isNotEmpty) '前面已经操作过，做好的不要再做：${_done.join('；')}',
         ].join('\n');
+        if (!again) record.requests.add(request);
         final problem = await _begin();
         if (problem != null) return problem;
-        final result = await _operate(goal, request, messageId, model);
+        final result = await _operate(goal, record, messageId, model);
         _done.add(result);
         return '$result\n$_returnHint';
       case 'stay_in_app':
@@ -118,14 +139,14 @@ class OperatePhone {
 
   Future<String> _operate(
     String goal,
-    String request,
+    RunRecord record,
     int messageId,
     ChatModel model,
   ) async {
     _stay = false;
     final db = _ref.read(databaseProvider);
     final images = await _ref.read(imageStoreProvider.future);
-    final runId = await db.startRun(messageId, goal);
+    final runId = await db.startRun(messageId, goal, jsonEncode(record));
     PhoneAgent? agent = PhoneAgent(
       automation: _automation,
       model: model,
@@ -135,7 +156,7 @@ class OperatePhone {
     unawaited(_stopped.future.then((_) => agent?.cancel()));
     // 准备期间可能已经按了停止，上面的监听要等一下才触发，那时已经开始读屏了。
     if (_stopped.isCompleted) agent.cancel();
-    final result = await agent.run(goal, request: request);
+    final result = await agent.run(goal, record: record);
     // 上面的监听会留到下一轮回复，不能让它一直引用着这次任务的截图。
     agent = null;
     await db.finishRun(runId, result.outcome, result.summary);

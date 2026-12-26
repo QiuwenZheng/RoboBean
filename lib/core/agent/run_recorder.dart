@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 
 import '../storage/database.dart';
 import '../storage/image_store.dart';
+import 'run_record.dart';
 
 /// 把一次手机任务的每一步存进数据库，截图存成文件。聊天里的任务卡片读的就是这些。
 class RunRecorder {
@@ -34,6 +36,9 @@ class RunRecorder {
       ),
     ),
   );
+
+  Future<void> save(RunRecord record) =>
+      _db.saveRecord(_runId, jsonEncode(record));
 
   Future<void> finish(
     int number, {

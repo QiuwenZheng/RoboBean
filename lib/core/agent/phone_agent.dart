@@ -8,14 +8,19 @@ import '../platform/automation.dart';
 import '../storage/database.dart' show AgentOutcome;
 import 'phone_tools.dart';
 import 'risk.dart';
+import 'run_record.dart';
 import 'run_recorder.dart';
 import 'screen_formatter.dart';
 import 'timing.dart';
 
 export '../storage/database.dart' show AgentOutcome;
 
-const _maxSteps = 30;
-const _maxDuration = Duration(minutes: 10);
+/// 连续这么多步没有新进展就停。对一个新的对象按下发送、保存这类按钮算有进展（设计文档 6.3）。
+const _maxIdleSteps = 30;
+
+/// 有进展也不能超过的总量，免得一直花钱。
+const _maxSteps = 300;
+const _maxDuration = Duration(minutes: 30);
 
 /// 模型连续这么多次请求失败或没给出可用的工具调用，就放弃。
 const _maxModelErrors = 3;
@@ -23,8 +28,8 @@ const _maxModelErrors = 3;
 /// 会按下元素的工具。
 const _taps = {'tap', 'long_press'};
 
-/// 等用户回答或操作，超过这么久就结束任务。
-const _replyTimeout = Duration(minutes: 5);
+/// 按输入法回车发出去时，记录里写的按钮名。
+const _enter = '回车';
 
 /// 什么时候给模型附截图（设计文档 5.2）。
 enum ScreenshotMode {
@@ -65,6 +70,7 @@ class PhoneAgent {
     this._log = _noLog,
     this._recorder,
     this.screenshots = ScreenshotMode.auto,
+    this.replyTimeout = const Duration(minutes: 5),
     DateTime Function()? clock,
     Timing? timing,
   }) : _clock = clock ?? DateTime.now,
@@ -80,6 +86,9 @@ class PhoneAgent {
   final Timing _timing;
 
   final ScreenshotMode screenshots;
+
+  /// 等用户回答或操作，超过这么久就当他不在。
+  final Duration replyTimeout;
 
   /// 实际的附图方式：模型不能看图时一律不附图（设计文档 8.2）。
   ScreenshotMode get _screenshotMode =>
@@ -111,8 +120,17 @@ class PhoneAgent {
   bool _acted = false;
   String? _feedback;
 
+  /// 用户的要求，和已经按下去的操作。
+  late RunRecord _record;
+
   /// 用户明说不要点的按钮。
   RegExp? _banned;
+
+  /// 问过一次没人回应，之后不再等。
+  bool _absent = false;
+
+  /// 连续多少步没有新进展。
+  int _idle = 0;
   List<AppInfo>? _apps;
   ChatUsage _usage = const ChatUsage();
   String? _lastAction;
@@ -138,15 +156,25 @@ class PhoneAgent {
     if (!_cancelled) _stop.complete();
   }
 
-  /// 执行任务 [goal]。[request] 是用户的原话，[goal] 里还有别的内容时要分开给，
-  /// 用来找用户明说不要做的事。不会抛出异常：出错也作为 [AgentResult] 返回。
-  Future<AgentResult> run(String goal, {String? request}) async {
-    _banned = bannedButtons(request ?? goal);
+  /// 执行任务 [goal]。[record] 里是用户的原话，接着做时还有上次按过的操作；不给就把 [goal] 当成原话。
+  /// 不会抛出异常：出错也作为 [AgentResult] 返回。
+  Future<AgentResult> run(String goal, {RunRecord? record}) async {
+    _record = record ?? RunRecord(requests: [goal]);
+    _banned = bannedButtons(_record.requests);
     _watch.start();
     var steps = 0;
     var modelErrors = 0;
 
-    AgentResult end(AgentOutcome outcome, String summary) {
+    AgentResult end(AgentOutcome outcome, String text) {
+      // 做了好几个，或者没做完时，附上程序记的，不能只听模型说。
+      final pressed = _record.describe();
+      final summary =
+          pressed.isEmpty ||
+              outcome == AgentOutcome.succeeded &&
+                  _record.presses.length == 1 &&
+                  _record.presses.single.failures == 0
+          ? text
+          : '$text（程序记录：$pressed）';
       final seconds = (_watch.elapsedMilliseconds / 1000).toStringAsFixed(1);
       _log(
         '◆ 任务结束：${outcome.label} · $steps 步 · $seconds s'
@@ -177,14 +205,21 @@ class PhoneAgent {
         if (_observation.locked) {
           return end(AgentOutcome.needsUser, '手机锁屏了。请先解锁再重新运行任务，机手包豆不会替你解锁。');
         }
-        if (steps >= _maxSteps) {
-          return end(AgentOutcome.stepLimit, '达到 $_maxSteps 步上限');
-        }
-        if (_watch.elapsed > _maxDuration) {
-          return end(
+        // 到了上限再问模型一次，只能总结：最后一步刚好做完时，也得有机会说。
+        final (AgentOutcome, String)? limit = switch (steps) {
+          _ when _watch.elapsed > _maxDuration => (
             AgentOutcome.timeLimit,
             '超过 ${_maxDuration.inMinutes} 分钟上限',
-          );
+          ),
+          >= _maxSteps => (AgentOutcome.stepLimit, '达到 $_maxSteps 步上限'),
+          _ when _idle >= _maxIdleSteps => (
+            AgentOutcome.stepLimit,
+            '连续 $_maxIdleSteps 步没有新进展',
+          ),
+          _ => null,
+        };
+        if (limit != null) {
+          _feedback = '${limit.$2}，不能再操作了。现在就调用 finish，说清楚哪些做完了、哪些没做、哪些不确定';
         }
 
         final observation = _observation;
@@ -269,7 +304,14 @@ class PhoneAgent {
               '你一次调用了 ${response.message.toolCalls.length} 个工具，只执行了第一个（${call!.name}）。每次只调用一个。';
         }
 
+        if (limit != null &&
+            (call!.name != 'finish' || args!['success'] != true)) {
+          final summary = _string(args!['summary']);
+          return end(limit.$1, [limit.$2, ?summary].join('。'));
+        }
+
         steps++;
+        _idle++;
         final AssistantMessage(:content, :reasoning) = response.message;
         // 每个工具调用都要有对应的结果，没执行的就不留在过程里。
         _messages
@@ -289,11 +331,6 @@ class PhoneAgent {
         );
         if (stop != null) return end(stop.$1, stop.$2);
       }
-    } on TimeoutException {
-      return end(
-        AgentOutcome.needsUser,
-        '等了 ${_replyTimeout.inMinutes} 分钟，用户没有回应',
-      );
     } catch (e) {
       return end(AgentOutcome.error, '出错：$e');
     }
@@ -335,6 +372,17 @@ class PhoneAgent {
     final before = _screen;
     final refused = _refusal(name, args);
     final owner = _ownerReason(name, args);
+    // 按之前就记下来存好：按下之后进程被杀，也知道按过。
+    final planned = refused == null && owner == null
+        ? _pressOf(name, args)
+        : null;
+    // 对这个对象还没按过。重试、再发一次都不算新进展，不然可以一直发下去。
+    final first =
+        planned != null && _record.find(planned.app, planned.name) == null;
+    final press = planned == null
+        ? null
+        : _record.add(planned.app, planned.name, planned.label);
+    if (press != null) await recorder?.save(_record);
     String result;
     switch (name) {
       case _ when refused != null:
@@ -345,12 +393,18 @@ class PhoneAgent {
         return (
           args['success'] == true
               ? AgentOutcome.succeeded
+              : _absent
+              ? AgentOutcome.needsUser
               : AgentOutcome.failed,
           _string(args['summary']) ?? '',
         );
       case 'ask_user':
         final answer = await _prompt(purpose ?? '需要你处理一下');
-        result = answer == '' ? '用户点了继续，可能已经在手机上处理好了，看看现在的屏幕' : '用户回答：$answer';
+        result = switch (answer) {
+          null => '用户没有回应，之后也不用再问。跳过这一项，先把别的做完，最后在 finish 里说明还要用户决定什么',
+          '' => '用户点了继续，可能已经在手机上处理好了，看看现在的屏幕',
+          _ => '用户回答：$answer',
+        };
       case 'hand_over':
         result = await _handOver(args['reason']);
       case 'tap':
@@ -417,6 +471,24 @@ class PhoneAgent {
       await _settleAndObserve();
     }
     final changed = _screen != before;
+    if (press != null) {
+      if (result.contains('失败')) {
+        _record.undo(press);
+      } else {
+        // 失败提示要是新出现的。消息内容里本来就有"失败"时分不清，不算，免得又发一遍。
+        final failed =
+            !failureHint.hasMatch(planned!.content) &&
+            _newLines(before).any(failureHint.hasMatch);
+        press.failures = failed ? press.failures + 1 : 0;
+        if (failed) result = '$result，屏幕上出现了失败提示';
+        if (first && changed) {
+          _idle = 0;
+          _repeats = 0;
+          _visits.clear();
+        }
+      }
+      await recorder?.save(_record);
+    }
     // 文字描述看不出为什么没变化，下一步附上截图（设计文档 5.2）。提问和查询本来就不会改变界面。
     if (!changed &&
         !const {
@@ -466,7 +538,11 @@ class PhoneAgent {
       final answer = await _prompt(
         '机手包豆好像在原地打转，一直在做：$action\n可以告诉它接下来怎么做，也可以停止任务。',
       );
-      _feedback = '你一直在原地打转，用户${answer == '' ? '点了继续' : '说：$answer'}';
+      _feedback = switch (answer) {
+        null => '你一直在原地打转，用户没有回应。跳过这一项做别的，没有别的就 finish 说明',
+        '' => '你一直在原地打转，用户点了继续',
+        _ => '你一直在原地打转，用户说：$answer',
+      };
       _repeats = 0;
       _visits.clear();
     } else if (_repeats == 2 || visits >= 3) {
@@ -476,8 +552,9 @@ class PhoneAgent {
     }
   }
 
-  /// 弹出面板等用户，返回他的回答，任务被停止时为 null。一直没回应就抛出 [TimeoutException]。
+  /// 弹出面板等用户，返回他的回答。任务被停止，或者用户一直没回应时为 null。
   Future<String?> _prompt(String text, {bool takeOver = false}) async {
+    if (_absent) return null;
     _log('  ⏸ 等用户：$text');
     _watch.stop();
     // 用户可能动过手机，之前的编号不能再用。
@@ -486,10 +563,13 @@ class PhoneAgent {
       final answer = await _timing.measure(
         '等用户',
         () => _unlessCancelled(
-          _host.prompt(text, takeOver, _replyTimeout.inMilliseconds),
+          _host.prompt(text, takeOver, replyTimeout.inMilliseconds),
         ),
       );
-      if (answer == null && !_cancelled) throw TimeoutException(text);
+      if (answer == null && !_cancelled) {
+        _absent = true;
+        _log('  用户没有回应');
+      }
       return answer;
     } finally {
       _watch.start();
@@ -500,11 +580,14 @@ class PhoneAgent {
   Future<String> _handOver(Object? reason) async {
     final what = ownerReasons[reason];
     if (what == null) return '失败：reason 只能是 ${ownerReasons.keys.join('、')}';
-    await _prompt(
+    final answer = await _prompt(
       '这一步要你亲自来：$what。\n机手包豆不会替你做。请核对后直接在手机上操作，'
       '完成了再点"我处理好了"，它会看屏幕核对，然后接着做；不想做就点"停止"。',
       takeOver: true,
     );
+    if (answer == null) {
+      return '这一步（$what）要用户亲自做，用户没有回应，所以没有做。不要自己点，先把别的做完，最后在 finish 里说明';
+    }
     return '这一步（$what）交给了用户，用户说处理好了。看现在的屏幕核对：成功了就接着做；'
         '没看到成功，就 finish 如实说明，不要自己点';
   }
@@ -533,23 +616,80 @@ class PhoneAgent {
     if (name == 'scroll' && !_directions.containsKey(args['direction'])) {
       return '失败：没有 ${args['direction']} 这个方向，只能是 ${_directions.keys.join('、')}';
     }
+    final tapping = _taps.contains(name);
+    if (tapping && target == null) return '失败：没有写要点的编号 element';
+    // 聊天软件里回车就是发送；搜索框里的回车不算。
+    final entering =
+        args['submit'] == true &&
+        !RegExp('搜|search')
+            .hasMatch('${target?.text} ${target?.hint}'.toLowerCase());
+    final label = tapping ? _labelOf(target!) : '';
     final banned = _banned;
-    if (banned == null) return null;
-    final label = target == null ? '' : _labelOf(target);
-    if (_taps.contains(name) && banned.hasMatch(label)) {
+    if (banned != null && tapping && banned.hasMatch(label)) {
       return '失败：用户说了不要这样做，不能点「$label」。别的都做完了就 finish，告诉用户停在了哪里';
     }
-    // 聊天软件里回车就是发送；搜索框里的回车不受影响。
-    if (args['submit'] == true &&
-        banned.hasMatch('发送') &&
-        !RegExp('搜|search').hasMatch('$label ${target?.hint}'.toLowerCase())) {
+    if (banned != null && entering && banned.hasMatch('发送')) {
       return '失败：用户说了不要发送，回车可能会发出去，去掉 submit 再输入';
     }
-    return null;
+
+    final press = _pressOf(name, args);
+    if (press == null) {
+      final known = _record.isFinal(
+        _observation.packageName,
+        tapping ? _buttonOf(target!) : _enter,
+      );
+      return tapping && (known || sendButton.hasMatch(label)) ||
+              entering && known
+          ? '失败：这一下会真正发出去，要在 final_for 里写明是对谁、对哪一个做的，照抄这一屏上的名字'
+          : null;
+    }
+    String plain(String s) => s.replaceAll(RegExp(r'\s'), '');
+    if (!plain(_shown).contains(plain(press.name))) {
+      return '失败：这一屏上没有「${press.name}」。先确认没有进错页面，final_for 要照抄这一屏上的名字';
+    }
+    return _record.refusal(
+      press.app,
+      press.name,
+      press.label,
+      repeat: args['repeat'] == true,
+    );
+  }
+
+  /// 这一下会真正发出、提交、保存或删除时，返回在哪个应用、对谁、按哪个按钮，和输入框里的内容。
+  ({String app, String name, String label, String content})? _pressOf(
+    String name,
+    Map<String, dynamic> args,
+  ) {
+    final who = _string(args['final_for']);
+    final target = _target(args);
+    final tapping = _taps.contains(name) && target != null;
+    if (who == null || !tapping && args['submit'] != true) return null;
+    return (
+      app: _observation.packageName,
+      name: who,
+      label: tapping ? _buttonOf(target) : _enter,
+      content: tapping
+          ? [
+              for (final e in _observation.elements)
+                if (e.editable) ?e.text,
+            ].join('\n')
+          : _string(args['text']) ?? '',
+    );
+  }
+
+  /// 和 [before] 相比新出现的行，不看编号和数字。
+  Iterable<String> _newLines(String before) {
+    final old = before.split('\n').map(_withoutNumbers).toList();
+    return _screen.split('\n').where((l) => !old.remove(_withoutNumbers(l)));
   }
 
   String _labelOf(UiElement element) =>
       element.text ?? element.description ?? '';
+
+  /// 记录里写的按钮名。只有图标的按钮用控件 id 区分。
+  String _buttonOf(UiElement element) => _withoutNumbers(
+    element.text ?? element.description ?? element.viewId ?? '',
+  );
 
   Future<String> _typeText(Map<String, dynamic> args) async {
     final text = _string(args['text']);

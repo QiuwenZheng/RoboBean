@@ -107,6 +107,8 @@ List<String> _states(UiElement element) {
   if (element.selected && !element.checkable) states.add('已选中');
   if (element.editable && element.focused) states.add('焦点');
   if (element.scrollable && element.role != 'scroll') states.add('可滚动');
+  if (element.canScrollBackward) states.add('前面还有');
+  if (element.canScrollForward) states.add('后面还有');
   if (!element.enabled) states.add('不可用');
   return states;
 }

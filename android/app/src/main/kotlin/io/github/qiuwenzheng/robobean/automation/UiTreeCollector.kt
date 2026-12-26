@@ -5,6 +5,7 @@ import android.app.KeyguardManager
 import android.graphics.Rect
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
 import io.github.qiuwenzheng.robobean.bridge.Observation
 import io.github.qiuwenzheng.robobean.bridge.UiElement
@@ -183,6 +184,8 @@ class UiTreeCollector(private val service: AccessibilityService) {
                 clickable = node.isClickable,
                 longClickable = node.isLongClickable,
                 scrollable = node.isScrollable,
+                canScrollForward = AccessibilityAction.ACTION_SCROLL_FORWARD in node.actionList,
+                canScrollBackward = AccessibilityAction.ACTION_SCROLL_BACKWARD in node.actionList,
                 editable = node.isEditable,
                 checkable = node.isCheckable,
                 checked = node.isChecked,

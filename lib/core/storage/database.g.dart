@@ -1855,6 +1855,15 @@ class $AgentRunsTable extends AgentRuns
     requiredDuringInsert: false,
     defaultValue: const Constant(''),
   );
+  static const VerificationMeta _recordMeta = const VerificationMeta('record');
+  @override
+  late final GeneratedColumn<String> record = GeneratedColumn<String>(
+    'record',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _startedAtMeta = const VerificationMeta(
     'startedAt',
   );
@@ -1885,6 +1894,7 @@ class $AgentRunsTable extends AgentRuns
     goal,
     outcome,
     summary,
+    record,
     startedAt,
     endedAt,
   ];
@@ -1923,6 +1933,12 @@ class $AgentRunsTable extends AgentRuns
       context.handle(
         _summaryMeta,
         summary.isAcceptableOrUnknown(data['summary']!, _summaryMeta),
+      );
+    }
+    if (data.containsKey('record')) {
+      context.handle(
+        _recordMeta,
+        record.isAcceptableOrUnknown(data['record']!, _recordMeta),
       );
     }
     if (data.containsKey('started_at')) {
@@ -1968,6 +1984,10 @@ class $AgentRunsTable extends AgentRuns
         DriftSqlType.string,
         data['${effectivePrefix}summary'],
       )!,
+      record: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}record'],
+      ),
       startedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}started_at'],
@@ -2000,6 +2020,9 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
   /// 还在执行时为空。
   final AgentOutcome? outcome;
   final String summary;
+
+  /// 用户的要求和已经按下去的操作（RunRecord 的 JSON），接着做时用。第 4 版的任务没有。
+  final String? record;
   final DateTime startedAt;
   final DateTime? endedAt;
   const AgentRun({
@@ -2008,6 +2031,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
     required this.goal,
     this.outcome,
     required this.summary,
+    this.record,
     required this.startedAt,
     this.endedAt,
   });
@@ -2023,6 +2047,9 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
       );
     }
     map['summary'] = Variable<String>(summary);
+    if (!nullToAbsent || record != null) {
+      map['record'] = Variable<String>(record);
+    }
     map['started_at'] = Variable<DateTime>(startedAt);
     if (!nullToAbsent || endedAt != null) {
       map['ended_at'] = Variable<DateTime>(endedAt);
@@ -2039,6 +2066,9 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
           ? const Value.absent()
           : Value(outcome),
       summary: Value(summary),
+      record: record == null && nullToAbsent
+          ? const Value.absent()
+          : Value(record),
       startedAt: Value(startedAt),
       endedAt: endedAt == null && nullToAbsent
           ? const Value.absent()
@@ -2059,6 +2089,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
         serializer.fromJson<String?>(json['outcome']),
       ),
       summary: serializer.fromJson<String>(json['summary']),
+      record: serializer.fromJson<String?>(json['record']),
       startedAt: serializer.fromJson<DateTime>(json['startedAt']),
       endedAt: serializer.fromJson<DateTime?>(json['endedAt']),
     );
@@ -2074,6 +2105,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
         $AgentRunsTable.$converteroutcomen.toJson(outcome),
       ),
       'summary': serializer.toJson<String>(summary),
+      'record': serializer.toJson<String?>(record),
       'startedAt': serializer.toJson<DateTime>(startedAt),
       'endedAt': serializer.toJson<DateTime?>(endedAt),
     };
@@ -2085,6 +2117,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
     String? goal,
     Value<AgentOutcome?> outcome = const Value.absent(),
     String? summary,
+    Value<String?> record = const Value.absent(),
     DateTime? startedAt,
     Value<DateTime?> endedAt = const Value.absent(),
   }) => AgentRun(
@@ -2093,6 +2126,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
     goal: goal ?? this.goal,
     outcome: outcome.present ? outcome.value : this.outcome,
     summary: summary ?? this.summary,
+    record: record.present ? record.value : this.record,
     startedAt: startedAt ?? this.startedAt,
     endedAt: endedAt.present ? endedAt.value : this.endedAt,
   );
@@ -2103,6 +2137,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
       goal: data.goal.present ? data.goal.value : this.goal,
       outcome: data.outcome.present ? data.outcome.value : this.outcome,
       summary: data.summary.present ? data.summary.value : this.summary,
+      record: data.record.present ? data.record.value : this.record,
       startedAt: data.startedAt.present ? data.startedAt.value : this.startedAt,
       endedAt: data.endedAt.present ? data.endedAt.value : this.endedAt,
     );
@@ -2116,6 +2151,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
           ..write('goal: $goal, ')
           ..write('outcome: $outcome, ')
           ..write('summary: $summary, ')
+          ..write('record: $record, ')
           ..write('startedAt: $startedAt, ')
           ..write('endedAt: $endedAt')
           ..write(')'))
@@ -2123,8 +2159,16 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, messageId, goal, outcome, summary, startedAt, endedAt);
+  int get hashCode => Object.hash(
+    id,
+    messageId,
+    goal,
+    outcome,
+    summary,
+    record,
+    startedAt,
+    endedAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -2134,6 +2178,7 @@ class AgentRun extends DataClass implements Insertable<AgentRun> {
           other.goal == this.goal &&
           other.outcome == this.outcome &&
           other.summary == this.summary &&
+          other.record == this.record &&
           other.startedAt == this.startedAt &&
           other.endedAt == this.endedAt);
 }
@@ -2144,6 +2189,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
   final Value<String> goal;
   final Value<AgentOutcome?> outcome;
   final Value<String> summary;
+  final Value<String?> record;
   final Value<DateTime> startedAt;
   final Value<DateTime?> endedAt;
   const AgentRunsCompanion({
@@ -2152,6 +2198,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
     this.goal = const Value.absent(),
     this.outcome = const Value.absent(),
     this.summary = const Value.absent(),
+    this.record = const Value.absent(),
     this.startedAt = const Value.absent(),
     this.endedAt = const Value.absent(),
   });
@@ -2161,6 +2208,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
     required String goal,
     this.outcome = const Value.absent(),
     this.summary = const Value.absent(),
+    this.record = const Value.absent(),
     this.startedAt = const Value.absent(),
     this.endedAt = const Value.absent(),
   }) : messageId = Value(messageId),
@@ -2171,6 +2219,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
     Expression<String>? goal,
     Expression<String>? outcome,
     Expression<String>? summary,
+    Expression<String>? record,
     Expression<DateTime>? startedAt,
     Expression<DateTime>? endedAt,
   }) {
@@ -2180,6 +2229,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
       if (goal != null) 'goal': goal,
       if (outcome != null) 'outcome': outcome,
       if (summary != null) 'summary': summary,
+      if (record != null) 'record': record,
       if (startedAt != null) 'started_at': startedAt,
       if (endedAt != null) 'ended_at': endedAt,
     });
@@ -2191,6 +2241,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
     Value<String>? goal,
     Value<AgentOutcome?>? outcome,
     Value<String>? summary,
+    Value<String?>? record,
     Value<DateTime>? startedAt,
     Value<DateTime?>? endedAt,
   }) {
@@ -2200,6 +2251,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
       goal: goal ?? this.goal,
       outcome: outcome ?? this.outcome,
       summary: summary ?? this.summary,
+      record: record ?? this.record,
       startedAt: startedAt ?? this.startedAt,
       endedAt: endedAt ?? this.endedAt,
     );
@@ -2225,6 +2277,9 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
     if (summary.present) {
       map['summary'] = Variable<String>(summary.value);
     }
+    if (record.present) {
+      map['record'] = Variable<String>(record.value);
+    }
     if (startedAt.present) {
       map['started_at'] = Variable<DateTime>(startedAt.value);
     }
@@ -2242,6 +2297,7 @@ class AgentRunsCompanion extends UpdateCompanion<AgentRun> {
           ..write('goal: $goal, ')
           ..write('outcome: $outcome, ')
           ..write('summary: $summary, ')
+          ..write('record: $record, ')
           ..write('startedAt: $startedAt, ')
           ..write('endedAt: $endedAt')
           ..write(')'))
@@ -4426,6 +4482,7 @@ typedef $$AgentRunsTableCreateCompanionBuilder = AgentRunsCompanion Function({
   required String goal,
   Value<AgentOutcome?> outcome,
   Value<String> summary,
+  Value<String?> record,
   Value<DateTime> startedAt,
   Value<DateTime?> endedAt,
 });
@@ -4435,6 +4492,7 @@ typedef $$AgentRunsTableUpdateCompanionBuilder = AgentRunsCompanion Function({
   Value<String> goal,
   Value<AgentOutcome?> outcome,
   Value<String> summary,
+  Value<String?> record,
   Value<DateTime> startedAt,
   Value<DateTime?> endedAt,
 });
@@ -4506,6 +4564,11 @@ class $$AgentRunsTableFilterComposer
 
   ColumnFilters<String> get summary => $composableBuilder(
     column: $table.summary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get record => $composableBuilder(
+    column: $table.record,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4597,6 +4660,11 @@ class $$AgentRunsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get record => $composableBuilder(
+    column: $table.record,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get startedAt => $composableBuilder(
     column: $table.startedAt,
     builder: (column) => ColumnOrderings(column),
@@ -4651,6 +4719,9 @@ class $$AgentRunsTableAnnotationComposer
 
   GeneratedColumn<String> get summary =>
       $composableBuilder(column: $table.summary, builder: (column) => column);
+
+  GeneratedColumn<String> get record =>
+      $composableBuilder(column: $table.record, builder: (column) => column);
 
   GeneratedColumn<DateTime> get startedAt =>
       $composableBuilder(column: $table.startedAt, builder: (column) => column);
@@ -4740,6 +4811,7 @@ class $$AgentRunsTableTableManager
                 Value<String> goal = const Value.absent(),
                 Value<AgentOutcome?> outcome = const Value.absent(),
                 Value<String> summary = const Value.absent(),
+                Value<String?> record = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),
               }) => AgentRunsCompanion(
@@ -4748,6 +4820,7 @@ class $$AgentRunsTableTableManager
                 goal: goal,
                 outcome: outcome,
                 summary: summary,
+                record: record,
                 startedAt: startedAt,
                 endedAt: endedAt,
               ),
@@ -4758,6 +4831,7 @@ class $$AgentRunsTableTableManager
                 required String goal,
                 Value<AgentOutcome?> outcome = const Value.absent(),
                 Value<String> summary = const Value.absent(),
+                Value<String?> record = const Value.absent(),
                 Value<DateTime> startedAt = const Value.absent(),
                 Value<DateTime?> endedAt = const Value.absent(),
               }) => AgentRunsCompanion.insert(
@@ -4766,6 +4840,7 @@ class $$AgentRunsTableTableManager
                 goal: goal,
                 outcome: outcome,
                 summary: summary,
+                record: record,
                 startedAt: startedAt,
                 endedAt: endedAt,
               ),

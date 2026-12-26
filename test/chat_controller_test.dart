@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:robobean/core/agent/phone_agent.dart' show robobeanPackage;
 import 'package:robobean/core/agent/phone_task.dart';
+import 'package:robobean/core/agent/run_record.dart';
 import 'package:robobean/core/llm/chat_types.dart';
 import 'package:robobean/core/llm/model_catalog.dart';
 import 'package:robobean/core/platform/automation.dart';
@@ -330,6 +332,35 @@ void main() {
       '设 7 点的闹钟，再给他发短信',
       '设 7 点的闹钟，再给他发短信\n补充信息：他是小王\n前面已经操作过，做好的不要再做：成功：闹钟已设好',
     ]);
+  });
+
+  test('用户说"继续"：带上之前的原话、限制和已经点过的', () async {
+    Future<void> operate(String text, {bool? resume}) async {
+      await send(text);
+      final again = model.requested.future;
+      model.reply.add(operatePhone(resume: resume));
+      await model.reply.close();
+      await again;
+      await model.reply.close();
+      await settled();
+    }
+
+    model.onChat = () async =>
+        toolReply('finish', {'success': false, 'summary': '写好了小王的'});
+    await operate('给每个人写一条消息，先不要发送');
+    await operate('继续', resume: true);
+
+    final last = (await settled()).lastWhere((m) => m.role == MessageRole.tool);
+    final run = (await database.watchRun(last.id).first)!;
+    expect(
+      run.goal,
+      '继续\n这是接着做之前的任务。用户之前说：给每个人写一条消息，先不要发送\n'
+      '上次的结果是失败：写好了小王的',
+    );
+    final record = RunRecord.fromJson(
+      jsonDecode(run.record!) as Map<String, dynamic>,
+    );
+    expect(record.requests, ['给每个人写一条消息，先不要发送', '继续']);
   });
 
   test('模型调用 stay_in_app：回复写完后留在当前页面；这时点停止还是回聊天', () async {

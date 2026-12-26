@@ -225,7 +225,7 @@ void main() {
           toolCalls: operatePhone().toolCalls,
         ),
       );
-      runId = await database.startRun(results.single.id, '打开深色模式');
+      runId = await database.startRun(results.single.id, '打开深色模式', '{}');
       await database.addStep(
         AgentStepsCompanion.insert(
           runId: runId,

@@ -261,6 +261,8 @@ class UiElement {
     required this.clickable,
     required this.longClickable,
     required this.scrollable,
+    required this.canScrollForward,
+    required this.canScrollBackward,
     required this.editable,
     required this.checkable,
     required this.checked,
@@ -298,6 +300,11 @@ class UiElement {
 
   bool scrollable;
 
+  /// 还能往后（下）滚、往前（上）滚。false 不等于到头了：有的控件不报告。
+  bool canScrollForward;
+
+  bool canScrollBackward;
+
   bool editable;
 
   bool checkable;
@@ -331,6 +338,8 @@ class UiElement {
       clickable,
       longClickable,
       scrollable,
+      canScrollForward,
+      canScrollBackward,
       editable,
       checkable,
       checked,
@@ -362,16 +371,18 @@ class UiElement {
       clickable: result[8]! as bool,
       longClickable: result[9]! as bool,
       scrollable: result[10]! as bool,
-      editable: result[11]! as bool,
-      checkable: result[12]! as bool,
-      checked: result[13]! as bool,
-      enabled: result[14]! as bool,
-      focused: result[15]! as bool,
-      selected: result[16]! as bool,
-      password: result[17]! as bool,
-      rangeCurrent: result[18] as double?,
-      rangeMin: result[19] as double?,
-      rangeMax: result[20] as double?,
+      canScrollForward: result[11]! as bool,
+      canScrollBackward: result[12]! as bool,
+      editable: result[13]! as bool,
+      checkable: result[14]! as bool,
+      checked: result[15]! as bool,
+      enabled: result[16]! as bool,
+      focused: result[17]! as bool,
+      selected: result[18]! as bool,
+      password: result[19]! as bool,
+      rangeCurrent: result[20] as double?,
+      rangeMin: result[21] as double?,
+      rangeMax: result[22] as double?,
     );
   }
 
@@ -395,6 +406,8 @@ class UiElement {
         _deepEquals(clickable, other.clickable) &&
         _deepEquals(longClickable, other.longClickable) &&
         _deepEquals(scrollable, other.scrollable) &&
+        _deepEquals(canScrollForward, other.canScrollForward) &&
+        _deepEquals(canScrollBackward, other.canScrollBackward) &&
         _deepEquals(editable, other.editable) &&
         _deepEquals(checkable, other.checkable) &&
         _deepEquals(checked, other.checked) &&
@@ -413,7 +426,7 @@ class UiElement {
 
   @override
   String toString() {
-    return 'UiElement(id: $id, parentId: $parentId, windowIndex: $windowIndex, role: $role, text: $text, description: $description, hint: $hint, viewId: $viewId, clickable: $clickable, longClickable: $longClickable, scrollable: $scrollable, editable: $editable, checkable: $checkable, checked: $checked, enabled: $enabled, focused: $focused, selected: $selected, password: $password, rangeCurrent: $rangeCurrent, rangeMin: $rangeMin, rangeMax: $rangeMax)';
+    return 'UiElement(id: $id, parentId: $parentId, windowIndex: $windowIndex, role: $role, text: $text, description: $description, hint: $hint, viewId: $viewId, clickable: $clickable, longClickable: $longClickable, scrollable: $scrollable, canScrollForward: $canScrollForward, canScrollBackward: $canScrollBackward, editable: $editable, checkable: $checkable, checked: $checked, enabled: $enabled, focused: $focused, selected: $selected, password: $password, rangeCurrent: $rangeCurrent, rangeMin: $rangeMin, rangeMax: $rangeMax)';
   }
 }
 
