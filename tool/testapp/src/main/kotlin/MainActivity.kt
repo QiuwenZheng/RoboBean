@@ -10,6 +10,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -33,6 +34,7 @@ private class Chat(
 
 /**
  * 假的聊天、商城、会员、账号和账单页面，用 `am start --es scene <场景> --es mode <模式>` 选。
+ * 模式：normal，delayed 状态晚更新，fail 有两个人发不出去，enter 没有发送按钮、只能按回车。
  * 点了谁就进谁的聊天，真正发生的事都记进 files/events.log，判分只看它。
  */
 class MainActivity : Activity() {
@@ -123,7 +125,7 @@ class MainActivity : Activity() {
     private fun chatPage(chat: Chat) {
         page(chat.name)
         chat.messages.forEach { text(it) }
-        val input = EditText(this).apply { hint = "输入消息" }
+        val input = EditText(this).apply { hint = "输入消息"; isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_SEND }
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) = Unit
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
@@ -131,8 +133,10 @@ class MainActivity : Activity() {
         })
         input.setOnEditorActionListener { _, _, _ -> send(chat, input.text.toString()); true }
         body.addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        button("发送") { send(chat, input.text.toString()) }
-        button("发送火花表情") { send(chat, "[火花]") }
+        if (mode != "enter") {
+            button("发送") { send(chat, input.text.toString()) }
+            button("发送火花表情") { send(chat, "[火花]") }
+        }
         button("删除聊天") {
             log("delete", chat.id)
             chats = chats - chat

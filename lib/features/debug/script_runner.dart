@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/agent/phone_agent.dart';
+import '../../core/agent/run_record.dart';
 import '../../core/agent/screen_formatter.dart';
 import '../../core/llm/chat_types.dart';
 import '../../core/platform/automation.dart';
@@ -35,6 +36,12 @@ class ScriptRunner {
 
   /// `vision` 命令设置，之后创建的 Agent 按它附截图。
   ScreenshotMode _screenshotMode = ScreenshotMode.auto;
+
+  /// `patience` 命令设置，之后的 Agent 提问时最多等这么久。
+  Duration _patience = const Duration(minutes: 5);
+
+  /// 上一个 agent 任务的记录和结果，`resume` 用。停止会结束整个脚本，所以要跨脚本保留。
+  static (RunRecord, AgentResult)? _previous;
 
   AutomationHostApi get _host => _automation.host;
 
@@ -149,17 +156,30 @@ class ScriptRunner {
           'off' => ScreenshotMode.never,
           _ => ScreenshotMode.auto,
         };
-      case CommandKind.agent:
+      case CommandKind.patience:
+        _patience = Duration(seconds: int.parse(argument!));
+      case CommandKind.agent || CommandKind.resume:
+        final previous = command.kind == CommandKind.resume ? _previous : null;
+        final record = previous?.$1 ?? RunRecord();
+        final goal = [
+          argument!,
+          if (previous != null)
+            resumeNote(record, previous.$2.outcome.label, previous.$2.summary),
+        ].join('\n');
+        record.requests.add(argument);
         final agent = PhoneAgent(
           automation: _automation,
           model: await _createModel(),
           log: _log,
           screenshots: _screenshotMode,
+          replyTimeout: _patience,
         );
         // 创建模型期间可能按了停止，这时不能再读屏。
         if (_cancelled) return;
         _agent = agent;
-        (_results[argument!] ??= []).add(await agent.run(argument));
+        final result = await agent.run(goal, record: record);
+        _previous = (record, result);
+        (_results[argument] ??= []).add(result);
         _agent = null;
         // Agent 操作过屏幕，之前的观察已经过时。
         _last = null;

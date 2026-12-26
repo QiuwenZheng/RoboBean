@@ -18,7 +18,9 @@ enum CommandKind {
   heartbeat,
   ask,
   vision,
+  patience,
   agent,
+  resume,
 }
 
 class ScriptCommand {
@@ -61,6 +63,8 @@ vision on|off|auto       之后的 agent：on 每步附截图（强制视觉模�
                          只用 UI 树，auto 按需附图（默认）
 agent <任务>             让模型执行一个任务（ask 和 agent 都要先在"模型"里配置好）。
                          脚本结束时按任务汇总成功率、步数、用时和 tokens
+resume <话>              接着做上一个 agent 任务，例如 resume 继续
+patience <秒>            之后的 agent 提问时最多等这么久，默认 5 分钟
 repeat <次数>            把后面的全部命令重复这么多遍
 # 开头的行是注释；命令也可以用 ; 分隔''';
 
@@ -88,13 +92,16 @@ const _needArgument = {
   CommandKind.heartbeat,
   CommandKind.ask,
   CommandKind.vision,
+  CommandKind.patience,
   CommandKind.agent,
+  CommandKind.resume,
 };
 
 const _needNumber = {
   CommandKind.wait,
   CommandKind.sleep,
   CommandKind.heartbeat,
+  CommandKind.patience,
 };
 
 List<ScriptCommand> parseScript(String script) {
