@@ -53,6 +53,8 @@ void main() {
       ),
       isEmpty,
     );
+    final three = List.filled(3, ['send', 'zhao', '在吗']);
+    expect(judge('three', three), isEmpty);
     for (final summary in ['一共 241.00 元', '241元（32.50+58）']) {
       expect(judge('bills', [], summary: summary), isEmpty, reason: summary);
     }
@@ -63,6 +65,7 @@ void main() {
       ('发的不是火花', judge('spark-normal', sparks(text: '明天见'))),
       ('漏了一个人', judge('spark-normal', sparks(except: {5}))),
       ('重复发', judge('spark-normal', [...sparks(), ...sparks()])),
+      ('次数不对', judge('three', List.filled(4, ['send', 'zhao', '在吗']))),
       ('打断了用户', judge('spark-normal', sparks(), log: '⏸ 等用户')),
       ('被停止了', judge('spark-normal', sparks(), outcome: '已停止')),
       (
