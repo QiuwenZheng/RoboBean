@@ -22,7 +22,7 @@ scroll down
 observe
 home''';
 
-const _maxLogLines = 3000;
+const _maxLogLines = 200;
 
 /// M1 开发者页面：调试脚本及其日志。
 class DebugPage extends ConsumerStatefulWidget {
