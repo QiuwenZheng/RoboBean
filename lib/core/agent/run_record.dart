@@ -1,6 +1,16 @@
+import 'user_request.dart';
+
+/// 点了列表里的哪一行进来的，和同一屏上名字相同的其他行。
+class Opened {
+  Opened(this.row, this.others);
+
+  final String row;
+  final List<String> others;
+}
+
 /// 对一个对象真正按下去过的操作：发送、提交、保存、删除。
 class Press {
-  Press({required this.app, required this.name});
+  Press({required this.app, required this.name, this.limit, this.from});
 
   Press.fromJson(Map<String, dynamic> json)
     : app = json['app'] as String,
@@ -8,7 +18,13 @@ class Press {
       times = json['times'] as int,
       failures = json['failures'] as int,
       failedAt = json['failedAt'] as int? ?? 0,
-      earlier = json['earlier'] as int? ?? 0 {
+      earlier = json['earlier'] as int? ?? 0,
+      limit = json['limit'] as int?,
+      from = switch (json['from']) {
+        {'row': final String row, 'others': final List<dynamic> others} =>
+          Opened(row, others.cast()),
+        _ => null,
+      } {
     labels.addAll((json['labels'] as List).cast<String>());
   }
 
@@ -16,6 +32,12 @@ class Press {
 
   /// 对谁、对哪一个做的。模型写的，程序核对过这一屏上有。
   final String name;
+
+  /// 第一次按之前点的是哪一行，有同名的才记。
+  final Opened? from;
+
+  /// 用户要求对它做几次，没说就是 null。
+  int? limit;
 
   /// 按过哪些按钮。
   final labels = <String>[];
@@ -39,12 +61,22 @@ class Press {
   /// 按过、没看到失败提示的次数。
   int get done => times - failures;
 
+  /// 还在用户说的次数之内。
+  bool get expected => done < (limit ?? 0);
+
   /// 最近一次按下后看到了失败提示。
   bool get failed => failures > 0 && failedAt == times;
 
   void fail() {
     failures++;
     failedAt = times;
+  }
+
+  /// 用户又要求做 [limit] 次，从 0 重新数。
+  void restart(int? limit) {
+    earlier += done;
+    times = failures = 0;
+    this.limit = limit;
   }
 
   Map<String, dynamic> toJson() => {
@@ -55,6 +87,8 @@ class Press {
     'failures': failures,
     'failedAt': failedAt,
     'earlier': earlier,
+    'limit': limit,
+    if (from case final from?) 'from': {'row': from.row, 'others': from.others},
   };
 }
 
@@ -63,8 +97,7 @@ class Press {
 class RunRecord {
   RunRecord();
 
-  RunRecord.fromJson(Map<String, dynamic> json)
-    : limit = json['limit'] as int? {
+  RunRecord.fromJson(Map<String, dynamic> json) {
     requests.addAll((json['requests'] as List).cast<String>());
     for (final press in json['presses'] as List) {
       presses.add(Press.fromJson(press as Map<String, dynamic>));
@@ -75,42 +108,57 @@ class RunRecord {
   final requests = <String>[];
   final presses = <Press>[];
 
-  /// 用户要求对每个对象做几次，没说就是 null。
-  int? limit;
+  Map<String, dynamic> toJson() => {'requests': requests, 'presses': presses};
 
-  Map<String, dynamic> toJson() => {
-    'requests': requests,
-    'presses': presses,
-    'limit': limit,
-  };
-
-  /// 用户说了一句话。说到次数、或者叫你再发一遍的，从这时重新数。
+  /// 用户说了一句话。叫你再做几次的，说到的那几个从这时重新数，没说到的不动。
   void ask(String request) {
     requests.add(request);
-    final times = timesAsked(request);
-    if (times == null && !_again.hasMatch(request)) return;
-    limit = times;
+    final said = splitRequest(request).sure.join('，');
+    final again = _again.hasMatch(said);
+    // "继续，给小王和小李各发一条""我刚才让你给小王发一条吗"说的是之前的要求，不是再来一遍。
+    if (!again && _earlier.hasMatch(said)) return;
+    // "再发一条""再给每人发一条"说的是之前的每一个，"再给小李发一条"不是。
+    final everyone = again && !_someone.hasMatch(said);
     for (final press in presses) {
-      press
-        ..earlier += press.done
-        ..times = 0
-        ..failures = 0;
+      final times = timesAsked(request, press.name);
+      if (everyone ||
+          _mentions(request, press.name) && (again || times != null)) {
+        press.restart(times);
+      } else if (again && !requests.any((r) => _mentions(r, press.name))) {
+        // 用户没叫过这个名字，"再给老婆发一条"可能说的就是它。分不清，改成拦一次、再点就放行。
+        press.limit = null;
+      }
     }
   }
 
-  Press? find(String app, String name) =>
-      presses.where((p) => p.app == app && p.name == name).firstOrNull;
+  /// 用户这句话里说到了 [name]，不算要发送的内容。
+  static bool _mentions(String request, String name) =>
+      plain(splitRequest(request).sure.join('，')).contains(plain(name)) ||
+      quoted.allMatches(request).any((m) => plain(m[1]!) == plain(name));
 
-  /// 对 [press] 再做一次，还在用户说的次数之内。
-  bool expects(Press press) => press.done < (limit ?? 0);
+  /// 对 [name] 按过的记录，没按过就是 null。[from] 是点了哪一行进来的。
+  /// 同名的都当成同一个人；从同时列着他们的屏幕上点了另一行进来，才是另一个人。
+  Press? find(String app, String name, [Opened? from]) {
+    final same = presses
+        .where((p) => p.app == app && plain(p.name) == plain(name))
+        .toList();
+    if (same.isEmpty) return null;
+    for (final press in same) {
+      if (from != null && identical(press.from, from)) return press;
+    }
+    final others = [...?same.first.from?.others];
+    for (final press in same.skip(1)) {
+      others.remove(press.from?.row);
+    }
+    return others.contains(from?.row) ? null : same.last;
+  }
 
   /// 这个按钮之前就是"真正按下去"的那一下，再按也要写明对象。
   bool isFinal(String app, String label) =>
       !_confirms.hasMatch(label) &&
       presses.any((p) => p.app == app && p.labels.contains(label));
 
-  /// 不能对 [name] 按 [label] 的原因，可以按时为 null。[repeat] 是模型说要再来一次，
-  /// [namesakes] 是屏幕上有几个叫这个名字的。
+  /// 不能对 [name] 按 [label] 的原因，可以按时为 null。[repeat] 是模型说要再来一次。
   /// 同一个对象发过一次就算重复，不管这次换了哪个按钮、什么内容：真机上换成手打的表情又发了一遍
   /// （设计文档 16.17）。
   String? refusal(
@@ -118,9 +166,9 @@ class RunRecord {
     String name,
     String label, {
     required bool repeat,
-    int namesakes = 1,
+    Opened? from,
   }) {
-    final before = find(app, name);
+    final before = find(app, name, from);
     if (before == null) return null;
     if (before.failed) {
       return before.failures < _maxTimes
@@ -134,12 +182,13 @@ class RunRecord {
         !sent.contains(label) && label.startsWith(RegExp('确认|确定'))) {
       return null;
     }
-    final limit = this.limit;
-    if (before.done >= (limit ?? _maxTimes) * namesakes) {
+    final limit = before.limit;
+    if (before.done >= (limit ?? _maxTimes)) {
       return '失败：已经对「$name」点过 ${before.done} 次，'
-          '${limit == null ? '不能再多了' : '用户只要求 $limit 次'}。没看到成功的也不要再试，最后如实说明';
+          '${limit == null ? '不能再多了' : '用户只要求 $limit 次'}。没看到成功的也不要再试，最后如实说明。'
+          '是同名的另一个人，就回到同时列着他们的列表，从他那一行点进去';
     }
-    if (repeat && (expects(before) || before.warned)) return null;
+    if (repeat && (before.expected || before.warned)) return null;
     before.warned = true;
     return '失败：已经对「$name」点过「${sent.last}」，之后没看到失败提示，不要换个办法再发一遍。'
         '列表上的状态可能过一会儿才更新，没变不等于没成功。确实还要再点的'
@@ -147,9 +196,22 @@ class RunRecord {
   }
 
   /// 记下要对 [name] 按 [label]，在真正按之前调用：按下之后进程被杀，也知道按过。
-  Press add(String app, String name, String label) {
-    var press = find(app, name);
-    if (press == null) presses.add(press = Press(app: app, name: name));
+  Press add(String app, String name, String label, [Opened? from]) {
+    var press = find(app, name, from);
+    if (press == null) {
+      // 以最近一次说到次数的为准。
+      final said = requests.lastWhere(
+        (r) => timesAsked(r) != null || _again.hasMatch(r),
+        orElse: () => '',
+      );
+      press = Press(
+        app: app,
+        name: name,
+        limit: timesAsked(said, name),
+        from: from,
+      );
+      presses.add(press);
+    }
     if (!press.labels.contains(label)) press.labels.add(label);
     return press
       ..times += 1
@@ -186,35 +248,63 @@ class RunRecord {
     r'^((确认|确定)?(删除|保存)|确认|确定|ok|delete|save|confirm)$',
     caseSensitive: false,
   );
-  static final _again = RegExp('(再|重新?|补).{0,8}(发|回|说|点|试|来|提交)|again|resend');
+  static final _again = RegExp(
+    '(?<!不要|不用|别|不)(再|重新?|补).{0,8}(发|回|说|点|试|来|提交)|again|resend',
+  );
+  static final _earlier = RegExp('继续|接着|剩|刚才|[让叫]你');
+
+  /// "给小李""跟小李"这样说到了某一个，不是"给他""给每个人"。
+  static final _someone = RegExp('[给跟](?!我|他|她|它|每|大家|所有|全)');
 }
 
-/// 用户说的次数，没说就是 null："连发三条"是 3，"发一条，只发一次"是 1，"几条"最多算 9。
+/// 用户说的次数，没说就是 null："连发三条"是 3，"发一条，只发一次"是 1。
 /// 说了好几处就加起来（"发一条你好，再发一条在吗"），宁可多算，少算了会拦住用户要的。
-int? timesAsked(String request) {
-  final text = request.replaceAll(RegExp(r'["“「].*?["”」]'), '');
-  // 冒号后面多半是要发的内容，前面没说次数时才看。
-  for (final part in [text.split(RegExp('[:：]')).first, text]) {
-    final found = _counts.allMatches(part);
-    if (found.isEmpty) continue;
-    final only = found.where((m) => m[1] != null).firstOrNull;
-    return [
-      for (final m in only == null ? found : [only]) _number(m[2]!),
-    ].reduce((a, b) => a + b);
+/// 写了 [name] 时，"给小王发一条，给小李发两条"只看说到他的那一段。
+int? timesAsked(String request, [String name = '']) {
+  final (:sure, :maybe) = splitRequest(request);
+  // 说不准是不是要发送的内容的，前面没说次数时才看。
+  for (final clauses in [
+    sure,
+    [...sure, ...maybe],
+  ]) {
+    // 一段说一批人，从"给谁"到下一个"给谁"。
+    final groups = <String>[];
+    for (final clause in clauses) {
+      if (groups.isEmpty || clause.contains(_to)) {
+        groups.add(clause);
+      } else {
+        groups.last += '，$clause';
+      }
+    }
+    final own = groups.where((g) => plain(g).contains(plain(name)));
+    // 他那一段没说次数，再看没有指定给谁的："每人只发一条，给小王和小李"。
+    for (final part
+        in own.isEmpty
+            ? [groups]
+            : [own, groups.where((g) => !g.contains(_to))]) {
+      final found = _counts.allMatches(part.join('，'));
+      if (found.isEmpty) continue;
+      final only = found.where((m) => m[1] != null).firstOrNull;
+      return [
+        for (final m in only == null ? found : [only]) _number(m[2]!),
+      ].reduce((a, b) => a + b);
+    }
   }
   return null;
 }
 
-/// "第三条""每一条""一次性"说的不是次数。
+final _to = RegExp('[给跟]');
+
+/// "第三条""每一条""一次性""发了三条"说的不是要做几次。
 final _counts = RegExp(
-  r'(只.{0,8}?)?(?<![第每\d一二三四五六七八九十])(\d+|[一二两三四五六七八九十几]{1,3})\s*(?:条|遍|次(?!性))',
+  r'(只.{0,8}?)?(?<![第每了过几\d一二三四五六七八九十])(\d+|[一二两三四五六七八九十]{1,3})\s*(?:条|遍|次(?!性))',
 );
 
 int _number(String word) {
   final number = int.tryParse(word);
   if (number != null) return number;
   int digit(String s) => '零一二三四五六七八九'.indexOf(s);
-  final parts = word.replaceAll('两', '二').replaceAll('几', '九').split('十');
+  final parts = word.replaceAll('两', '二').split('十');
   return parts.length == 1
       ? digit(parts.first)
       : (parts.first.isEmpty ? 1 : digit(parts.first)) * 10 + digit(parts.last);

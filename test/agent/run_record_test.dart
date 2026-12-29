@@ -224,6 +224,74 @@ void main() {
     expect(chats.sent, ['王伟, ,谢谢,12/29', '王伟, ,打球,12/28']);
   });
 
+  test('同名的有两个，但一直在第一个的聊天里，或者又点进第一个：都不能再发', () async {
+    const first = '王伟, ,谢谢,12/29';
+    for (final again in [
+      <(String, Map<String, Object>)>[],
+      [('返回', <String, Object>{}), (first, <String, Object>{})],
+    ]) {
+      host = FakeHost();
+      final chats = FakeChats(host, [first, '王伟, ,打球,12/28']);
+      final steps = [
+        (first, <String, Object>{}),
+        ('续火花', {'final_for': '王伟'}),
+        ...again,
+        for (var i = 0; i < 3; i++)
+          ('续火花', {'final_for': '王伟', 'repeat': true}),
+      ];
+
+      final (_, model) = await play(
+        (i) => i < steps.length ? steps[i] : null,
+        goal: '给两个王伟各发一条',
+      );
+
+      expect(chats.sent, [first]);
+      expect(model.prompts.last, contains('从他那一行点进去'));
+    }
+  });
+
+  test('只写着名字的列表里，同名的也各能发一条；存下来再接着做也一样', () async {
+    final record = RunRecord()..ask('给两个王伟各发一条');
+    final rows = Opened('王伟', ['王伟']);
+    record.add('a', '王伟', '发送', rows);
+    expect(record.find('a', '小王'), isNull);
+    expect(record.find('a', '王 伟', rows), isNotNull);
+
+    final saved = RunRecord.fromJson(
+      jsonDecode(jsonEncode(record)) as Map<String, dynamic>,
+    );
+    final second = Opened('王伟', ['王伟']);
+    expect(saved.find('a', '王伟', second), isNull);
+    saved.add('a', '王伟', '发送', second);
+    expect(saved.find('a', '王伟', Opened('王伟', ['王伟'])), isNotNull);
+    expect(saved.describe(), contains('2 个：王伟、王伟'));
+  });
+
+  test('输入框里的草稿、对方消息里的称呼，都不说明这是谁的聊天、有几个同名的', () async {
+    Future<int> press(List<UiElement> page, String name, int times) async {
+      host = FakeHost();
+      host.screens.add(screen(1, [button(2, '发送'), ...page]));
+      await play(
+        (i) => i < times
+            ? ('发送', {'final_for': name, if (i > 0) 'repeat': true})
+            : null,
+        goal: '给小王只发一次',
+      );
+      return host.performed.length;
+    }
+
+    final title = element(1, 'text', text: '小王');
+    UiElement input(String text) =>
+        element(3, 'input', text: text, editable: true);
+    final other = element(1, 'text', text: '小李');
+    expect(await press([other, input('小王，下午好吗')], '小王', 1), 0);
+    expect(await press([title, input('小王，下午好吗')], '小王', 1), 1);
+    // 收件人写在输入框里的：邮件、短信。
+    expect(await press([input('<sam@x.com>, ')], 'sam@x.com', 1), 1);
+    final bubble = element(4, 'text', text: '小王，下午来吗？');
+    expect(await press([title, bubble], '小王', 3), 1);
+  });
+
   test('备注里带括号的是两个人；写明了时间的也不会被截断', () async {
     final names = ['张三（同事）', '张三（同学）', '7:30 开会', '7:45 开会'];
     final chats = FakeChats(host, names);
@@ -284,6 +352,54 @@ void main() {
     expect(record.describe(), '点过、没看到失败提示的 1 个：小王（4 次）');
   });
 
+  test('接着做时说的话，只影响说到的那几个', () {
+    for (final (next, xiaoWang, xiaoLi) in [
+      ('继续', 0, 0),
+      ('发送了吗？', 0, 0),
+      ('刚才发了几条？', 0, 0),
+      ('我刚才让你给小王发一条吗？', 0, 0),
+      ('你给小王发了三条？', 0, 0),
+      ('不要再发了', 0, 0),
+      ('继续，把剩下的每人发一条', 0, 0),
+      ('继续，给小王和小李各发一条', 0, 0),
+      ('再发一条', 1, 1),
+      ('能再给每人发两条吗？', 2, 2),
+      ('再给小王发一条', 1, 0),
+      ('给“小王”再发一条', 1, 0),
+      ('再给小王发一条吃饭了吗', 1, 0),
+      ('再给小李发一条：小王明天来', 0, 1),
+      ('给小王发一条，给小李发两条', 1, 2),
+      ('再给小赵发一条', 0, 0),
+    ]) {
+      final record = RunRecord()
+        ..ask('给小王和小李各发一条')
+        ..add('a', '小王', '发送')
+        ..add('a', '小李', '发送')
+        ..ask(next);
+      int more(String name) {
+        var times = 0;
+        while (record.refusal('a', name, '发送', repeat: true) == null) {
+          record.add('a', name, '发送');
+          times++;
+        }
+        return times;
+      }
+
+      expect((more('小王'), more('小李')), (xiaoWang, xiaoLi), reason: next);
+    }
+  });
+
+  test('用户换了个称呼让再发一条：分不清是不是同一个人，拦一次，再点就放行', () {
+    final record = RunRecord()
+      ..ask('给老婆发一条')
+      ..add('a', '小美', '发送')
+      ..ask('再给老婆发一条');
+    String? refusal() => record.refusal('a', '小美', '发送', repeat: true);
+
+    expect(refusal(), contains('已经对「小美」点过'));
+    expect(refusal(), isNull);
+  });
+
   test('从用户的话里读出次数', () {
     for (final (request, times) in [
       ('给小王发一条“收到”，只发一次', 1),
@@ -296,10 +412,18 @@ void main() {
       ('回复第三条评论', null),
       ('给每一条评论点赞', null),
       ('一次性发给他们', null),
+      ('刚才发了三条', null),
+      ('发几条消息给小王', null),
       ('继续', null),
     ]) {
       expect(timesAsked(request), times, reason: request);
     }
+    const both = '给小王发一条，给小李发两条，发三条给小赵';
+    expect(timesAsked(both, '小王'), 1);
+    expect(timesAsked(both, '小李'), 2);
+    expect(timesAsked(both, '小赵'), 3);
+    expect(timesAsked('每人只发一条，给小王和小李', '小李'), 1);
+    expect(timesAsked('给小王发你好，给小李发两条', '小王'), isNull);
   });
 
   test('接着做时，上次点过的不再点；记录能存能读', () async {

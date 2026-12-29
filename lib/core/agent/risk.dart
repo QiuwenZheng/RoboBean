@@ -1,3 +1,5 @@
+import 'user_request.dart';
+
 /// 要用户亲自做的事（设计文档 9.1），值是给用户看的说法。
 const ownerReasons = {
   'payment': '付款或开通扣款',
@@ -91,26 +93,13 @@ bool _isOrder(String clause, String zh, String en) {
 }
 
 /// 从用户说过的话里找出不能点的按钮，没有就是 null。只认明确、常见的说法：一句话说到"不要发送"
-/// "先别保存"就结束。"不要删除收藏的"只管一部分，"告诉张三不要发送"是要转告的内容，都不算，
-/// 由模型自己判断。[requests] 有好几句时，后面说"发吧"就不再拦。
+/// "先别保存"就结束。"不要删除收藏的"只管一部分，由模型自己判断。
+/// 分不清是指令还是要发送的内容时（见 [splitRequest]），算不要发：停错了，用户说一句"发吧"就行，
+/// 发错了收不回来。反过来，只有确定是指令的"发吧"才能放开。
 RegExp? bannedButtons(Iterable<String> requests) {
   final banned = <String>{};
   for (final request in requests) {
-    // 引号里、冒号和"告诉"后面的多半是要发送的内容，那里只认"只填写不发送"。时间里的冒号不算。
-    final parts = request
-        .replaceAll(RegExp(r'["“「].*?["”」]'), '')
-        .split(
-          RegExp(
-            r'告诉|转告|通知|[跟和给].{1,10}说|\btell\b|(?<!\d)[:：]|[:：](?!\d)',
-            caseSensitive: false,
-          ),
-        );
-    final split = RegExp(r'[，。；！、,.;!\n]|但是?|\bbut\b');
-    final clauses = [
-      ...parts.first.split(split),
-      for (final part in parts.skip(1))
-        ...part.split(split).where(RegExp('只(填|写|编辑|输入)|[填写]好').hasMatch),
-    ];
+    final (:sure, :maybe) = splitRequest(request);
     for (final (:zh, :en, :buttons) in _bans) {
       final no = RegExp(
         '^\\s*(.*(填|写|编辑|草稿|好|完))?(请|先|都|千万|暂时|记得|就)*'
@@ -120,9 +109,9 @@ RegExp? bannedButtons(Iterable<String> requests) {
         '(\\s+(it|them|yet|anything))*\\s*\$',
         caseSensitive: false,
       );
-      if (clauses.any(no.hasMatch)) {
+      if (sure.followedBy(maybe).any(no.hasMatch)) {
         banned.add(buttons);
-      } else if (clauses.any((c) => _isOrder(c, zh, en))) {
+      } else if (sure.any((c) => _isOrder(c, zh, en))) {
         banned.remove(buttons);
       }
     }

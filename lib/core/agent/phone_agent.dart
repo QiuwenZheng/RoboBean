@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:flutter/services.dart';
 
@@ -13,6 +12,7 @@ import 'run_record.dart';
 import 'run_recorder.dart';
 import 'screen_formatter.dart';
 import 'timing.dart';
+import 'user_request.dart';
 
 export '../storage/database.dart' show AgentOutcome;
 
@@ -123,6 +123,9 @@ class PhoneAgent {
 
   /// 用户的要求，和已经按下去的操作。
   late RunRecord _record;
+
+  /// 点过的、同一屏上还有同名的行。
+  final _opened = <Opened>[];
 
   /// 问过一次没人回应，之后不再等。
   bool _absent = false;
@@ -380,11 +383,11 @@ class PhoneAgent {
     // 对这个对象还没按过，或者还没到用户说的次数，才算新进展。重试、模型自己要再来一次的都不算。
     final known = planned == null
         ? null
-        : _record.find(planned.app, planned.name);
-    final progress = known == null || _record.expects(known);
+        : _record.find(planned.app, planned.name, planned.from);
+    final progress = known == null || known.expected;
     final press = planned == null
         ? null
-        : _record.add(planned.app, planned.name, planned.label);
+        : _record.add(planned.app, planned.name, planned.label, planned.from);
     if (press != null) await recorder?.save(_record);
     String result;
     switch (name) {
@@ -411,6 +414,7 @@ class PhoneAgent {
       case 'hand_over':
         result = await _handOver(args['reason']);
       case 'tap':
+        _noteRow(_target(args)!);
         result = await _perform(ActionType.tap, args);
       case 'long_press':
         result = await _perform(ActionType.longPress, args);
@@ -667,35 +671,41 @@ class PhoneAgent {
       press.name,
       press.label,
       repeat: args['repeat'] == true,
-      namesakes: _namesakes(press.name),
+      from: press.from,
     );
   }
 
-  /// 这一屏上有没有 [text]，不看空格和换行。
-  bool _isShown(String text) {
-    String plain(String s) => s.replaceAll(RegExp(r'\s'), '');
-    return plain(_shown).contains(plain(text));
+  /// 这一屏上有没有 [name]，不看空格和换行。输入框里的草稿不算：在小李的聊天里写着
+  /// "小王，下午好吗"，不说明这是小王。整个输入框就是这个名字的是收件人，算。
+  bool _isShown(String name) {
+    String bare(String s) =>
+        s.replaceAll(RegExp(r'[\s\p{P}<>]', unicode: true), '');
+    var page = _shown;
+    for (final e in _observation.elements) {
+      final text = e.text ?? '';
+      if (e.editable && bare(text) != bare(name)) {
+        page = page.replaceAll('"$text"', '');
+      }
+    }
+    return plain(page).contains(plain(name));
   }
 
-  /// 一屏上最多同时有几个叫 [name] 的：有同名的人时，用户说"各发一条"，每个人都要能发。
+  /// 要点的这一行，同一屏上还有同名的就记下来，之后靠它分清是哪一个（[RunRecord.find]）。
   /// 列表里的一行常常是合在一起的："王伟 我：谢谢 已回复"，QQ 是"王伟, ,谢谢,12/29"。
-  int _namesakes(String name) {
-    final line = RegExp(
-      '^ *\\[\\d+\\] \\S+ "${RegExp.escape(name)}["\\s,，]',
-      multiLine: true,
-    );
-    return [
-      for (final message in _messages)
-        if (message is UserMessage) message.content,
-      _shown,
-    ].map((screen) => line.allMatches(screen).length).reduce(max);
+  void _noteRow(UiElement target) {
+    String first(String row) => row.split(RegExp(r'[\s,，]')).first;
+    final row = _labelOf(target);
+    final others = [
+      for (final e in _observation.elements)
+        if (e.id != target.id && first(_labelOf(e)) == first(row)) _labelOf(e),
+    ];
+    if (others.isNotEmpty) _opened.add(Opened(row, others));
   }
 
-  /// 这一下会真正发出、提交、保存或删除时，返回在哪个应用、对谁、按哪个按钮，和输入框里的内容。
-  ({String app, String name, String label, String content})? _pressOf(
-    String name,
-    Map<String, dynamic> args,
-  ) {
+  /// 这一下会真正发出、提交、保存或删除时，返回在哪个应用、对谁、从哪一行进来的、按哪个按钮，
+  /// 和输入框里的内容。
+  ({String app, String name, Opened? from, String label, String content})?
+  _pressOf(String name, Map<String, dynamic> args) {
     // 只留名字。模型有时把消息也写上（"王伟：周末打球吗"），不去掉就成了另一个人，重复也认不出来。
     // 时间里的冒号不算。"张三（同事）"屏幕上有，括号就是名字的一部分；没有就是模型加的说明。
     var who = _string(args['final_for'])?.replaceFirst(
@@ -711,6 +721,9 @@ class PhoneAgent {
     return (
       app: _observation.packageName,
       name: who,
+      from: _opened
+          .where((o) => plain(o.row).startsWith(plain(who!)))
+          .lastOrNull,
       label: tapping ? _buttonOf(target) : _enter,
       content: tapping
           ? [
