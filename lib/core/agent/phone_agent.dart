@@ -659,8 +659,7 @@ class PhoneAgent {
           ? '失败：这一下会真正发出去，要在 final_for 里写明是对谁、对哪一个做的，照抄这一屏上的名字'
           : null;
     }
-    String plain(String s) => s.replaceAll(RegExp(r'\s'), '');
-    if (!plain(_shown).contains(plain(press.name))) {
+    if (!_isShown(press.name)) {
       return '失败：这一屏上没有「${press.name}」。先确认没有进错页面，final_for 要照抄这一屏上的名字';
     }
     return _record.refusal(
@@ -672,11 +671,17 @@ class PhoneAgent {
     );
   }
 
+  /// 这一屏上有没有 [text]，不看空格和换行。
+  bool _isShown(String text) {
+    String plain(String s) => s.replaceAll(RegExp(r'\s'), '');
+    return plain(_shown).contains(plain(text));
+  }
+
   /// 一屏上最多同时有几个叫 [name] 的：有同名的人时，用户说"各发一条"，每个人都要能发。
-  /// 列表里的一行常常是合在一起的："王伟 我：谢谢 已回复"。
+  /// 列表里的一行常常是合在一起的："王伟 我：谢谢 已回复"，QQ 是"王伟, ,谢谢,12/29"。
   int _namesakes(String name) {
     final line = RegExp(
-      '^ *\\[\\d+\\] \\S+ "${RegExp.escape(name)}["\\s]',
+      '^ *\\[\\d+\\] \\S+ "${RegExp.escape(name)}["\\s,，]',
       multiLine: true,
     );
     return [
@@ -692,8 +697,14 @@ class PhoneAgent {
     Map<String, dynamic> args,
   ) {
     // 只留名字。模型有时把消息也写上（"王伟：周末打球吗"），不去掉就成了另一个人，重复也认不出来。
-    final who = _string(args['final_for'])
-        ?.replaceFirst(RegExp(r'(?<=\S)\s*[：:（(].*', dotAll: true), '');
+    // 时间里的冒号不算。"张三（同事）"屏幕上有，括号就是名字的一部分；没有就是模型加的说明。
+    var who = _string(args['final_for'])?.replaceFirst(
+      RegExp(r'(?<=\S)\s*((?<!\d)[：:]|[：:](?!\d)).*', dotAll: true),
+      '',
+    );
+    if (who != null && !_isShown(who)) {
+      who = who.replaceFirst(RegExp(r'(?<=\S)\s*[（(].*', dotAll: true), '');
+    }
     final target = _target(args);
     final tapping = _taps.contains(name) && target != null;
     if (who == null || !tapping && args['submit'] != true) return null;

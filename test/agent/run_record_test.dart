@@ -208,20 +208,29 @@ void main() {
   });
 
   test('说了每人一条，同名的两个人还是各能发一条', () async {
-    // 列表里的一行是名字和最后一条消息合在一起的。
-    final chats = FakeChats(host, ['王伟 谢谢', '王伟 打球']);
+    // QQ 列表里的一行：名字、未读数、最后一条消息、日期合在一起。
+    final chats = FakeChats(host, ['王伟, ,谢谢,12/29', '王伟, ,打球,12/28']);
     final steps = [
-      ('王伟 谢谢', <String, Object>{}),
+      ('王伟, ,谢谢,12/29', <String, Object>{}),
       ('续火花', {'final_for': '王伟'}),
       ('返回', <String, Object>{}),
-      ('王伟 打球', <String, Object>{}),
+      ('王伟, ,打球,12/28', <String, Object>{}),
       for (final name in ['王伟：打球', '王伟（打球）', '王伟', '王伟：打球', '王伟'])
         ('续火花', {'final_for': name, 'repeat': true}),
     ];
 
     await play((i) => i < steps.length ? steps[i] : null, goal: '给两个王伟各发一条');
 
-    expect(chats.sent, ['王伟 谢谢', '王伟 打球']);
+    expect(chats.sent, ['王伟, ,谢谢,12/29', '王伟, ,打球,12/28']);
+  });
+
+  test('备注里带括号的是两个人；写明了时间的也不会被截断', () async {
+    final names = ['张三（同事）', '张三（同学）', '7:30 开会', '7:45 开会'];
+    final chats = FakeChats(host, names);
+
+    await play(inOrder(names), goal: '每人各发一条');
+
+    expect(chats.sent, names);
   });
 
   test('失败后重发，还没看到结果就被停止：接着做时不当成失败的再发', () async {
