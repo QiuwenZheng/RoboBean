@@ -631,6 +631,13 @@ class PhoneAgent {
     }
     final tapping = _taps.contains(name);
     if (tapping && target == null) return '失败：没有写要点的编号 element';
+    final label = tapping ? _labelOf(target!) : '';
+    final meant = _string(args['label']);
+    if (tapping &&
+        meant != label &&
+        _observation.elements.any((e) => _labelOf(e) == meant)) {
+      return '失败：没有点。编号 ${args['element']} 是「$label」，不是「$meant」，看清楚编号再点';
+    }
     // 聊天软件里回车就是发送，搜索框、网址栏里的不算。看控件自己的说明，不看里面写了什么：
     // 写着"我帮你搜一下"的还是聊天框。
     final field =
@@ -642,7 +649,6 @@ class PhoneAgent {
           '搜|网址|search|url',
           caseSensitive: false,
         ).hasMatch('${field?.hint} ${field?.description} ${field?.viewId}');
-    final label = tapping ? _labelOf(target!) : '';
     final banned = bannedButtons(_record.requests);
     if (banned != null && tapping && banned.hasMatch(label)) {
       return '失败：用户说了不要这样做，不能点「$label」。别的都做完了就 finish，告诉用户停在了哪里';
@@ -929,8 +935,10 @@ class PhoneAgent {
 
   /// 日志里的一行，例如 `tap [12]「显示和亮度」`。
   String _describeCall(String name, Map<String, dynamic> args) {
-    // purpose 只用于说明，剩下的才决定动作。
-    final rest = Map.of(args)..remove('purpose');
+    // purpose 只用于说明，label 只用来核对编号，剩下的才决定动作。
+    final rest = Map.of(args)
+      ..remove('purpose')
+      ..remove('label');
     final id = rest.remove('element');
     final element = _target(args);
     final label = element?.text ?? element?.description ?? element?.viewId;

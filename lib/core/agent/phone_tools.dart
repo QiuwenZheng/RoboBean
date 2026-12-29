@@ -34,6 +34,12 @@ const _purpose = {'type': 'string', 'description': '这一步要做什么，一�
 
 const _element = {'type': 'integer', 'description': '当前屏幕上元素的编号'};
 
+/// 放在编号前面，先想好要点什么再写编号：真机上把"发送"的 44 写成过旁边的 45（设计文档 16.20）。
+const _label = {
+  'type': 'string',
+  'description': '要点的那一行引号里的文字，照抄；很长就只抄开头，没有文字就填空',
+};
+
 const _finalFor = {
   'type': 'string',
   'description':
@@ -88,6 +94,7 @@ final phoneTools = <ToolSpec>[
       name,
       description,
       {
+        'label': _label,
         'element': _element,
         'final_for': _finalFor,
         'repeat': _repeat,

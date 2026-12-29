@@ -650,6 +650,34 @@ void main() {
     expect(host.calls, ['observe', 'listLaunchableApps']);
   });
 
+  test('编号填成了旁边的按钮：和照抄的文字对不上，不点', () async {
+    host.screens.add(
+      screen(1, [
+        button(1, '发送'),
+        button(2, '发送火花表情'),
+        button(3, '王伟, ,周末还打球吗,12/28'),
+      ]),
+    );
+    ChatResponse tap(int id, String label) =>
+        call('tap', {'label': label, 'element': id, 'purpose': '点一下'});
+    final model = FakeModel([
+      tap(2, '发送'),
+      tap(2, '发送火花表情'),
+      // 只抄了开头，或者没抄，都不拦。点过之后编号接着往下数。
+      tap(6, '王伟'),
+      tap(9, ''),
+      finish(),
+    ]);
+
+    await PhoneAgent(
+      automation: Automation(host: host),
+      model: model,
+    ).run('测试');
+
+    expect(model.prompts[1], contains('编号 2 是「发送火花表情」，不是「发送」'));
+    expect(host.performed.map((r) => r.elementId), [2, 3, 3]);
+  });
+
   test('按名称打开应用', () async {
     host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
     final model = FakeModel([
