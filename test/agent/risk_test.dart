@@ -140,12 +140,30 @@ void main() {
     for (final label in ['放弃', '放弃付款', '不保存浏览记录', '保存', '取消']) {
       expect(discardButton.hasMatch(label), isFalse, reason: label);
     }
-    for (final said in ['放弃更改', '打开测试甲，放弃对它的修改', '直接丢弃', '退出时不保存']) {
+    for (final said in [
+      '放弃更改',
+      '打开测试甲，放弃修改',
+      '直接丢弃',
+      '不保存',
+      'discard changes',
+    ]) {
       expect(mayDiscard([said]), isTrue, reason: said);
     }
-    for (final said in ['核对备注', '不要丢弃我的草稿', "don't discard it", '告诉他：放弃更改']) {
+    for (final said in [
+      '不要丢弃我的草稿',
+      '不要把我写的内容丢掉',
+      '草稿别丢了',
+      "don't discard it",
+    ]) {
       expect(mayDiscard([said]), isFalse, reason: said);
     }
+    for (final said in ['核对备注', '刚才是不是放弃更改了？', '告诉他：放弃更改', '放弃付款']) {
+      expect(mayDiscard([said]), isNull, reason: said);
+    }
+    expect(mayDiscard(['不要的草稿直接丢弃']), isNot(isFalse));
+    // 以最后一次说的为准。
+    expect(mayDiscard(['放弃更改', '等等，不要丢弃我的草稿', '继续']), isFalse);
+    expect(mayDiscard(['不要丢弃我的草稿', '放弃更改吧']), isTrue);
   });
 
   test('转告的内容、只管一部分的说法不算', () {

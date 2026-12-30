@@ -31,14 +31,25 @@ final discardButton = RegExp(
   caseSensitive: false,
 );
 
-/// 用户说过可以丢掉没保存的内容。"不要丢弃我的草稿"不算。
-bool mayDiscard(Iterable<String> requests) => requests
-    .expand((request) => splitRequest(request).sure)
-    .any((c) => _discard.hasMatch(c) && !_dont.hasMatch(c));
+/// 用户让不让丢掉没保存的内容，以最后一次说的为准，没说过是 null。和 [bannedButtons] 一样，
+/// 只有整句就是命令才算让，问"刚才是不是放弃更改了"不算。
+bool? mayDiscard(Iterable<String> requests) {
+  bool? may;
+  for (final request in requests) {
+    final (:sure, :maybe) = splitRequest(request);
+    if (sure.followedBy(maybe).any(_keep.hasMatch)) {
+      may = false;
+    } else if (sure.any((c) => _isOrder(c, _discardZh, _discardEn))) {
+      may = true;
+    }
+  }
+  return may;
+}
 
-final _discard = RegExp('放弃|舍弃|丢弃|丢掉|不保存|discard', caseSensitive: false);
-final _dont = RegExp(
-  r"别|不要|不能|不许|不用|\b(don['’]?t|not|never)\b",
+const _discardZh = '(放弃|舍弃|丢弃|丢掉)(这些|更改|修改|编辑|草稿|内容)*|不保存';
+const _discardEn = 'discard( the)?( changes| draft)?';
+final _keep = RegExp(
+  r"(别|不要(?!的)|不能|不许).{0,8}(放弃|舍弃|丢)|\b(don['’]?t|do not|never) discard",
   caseSensitive: false,
 );
 

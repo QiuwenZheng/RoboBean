@@ -31,6 +31,9 @@ class FakeHost extends AutomationHostApi {
   var _observed = 0;
 
   final performed = <ActionRequest>[];
+
+  /// 这种动作一律做不成。
+  ActionType? rejects;
   final launched = <String>[];
   final apps = <AppInfo>[];
 
@@ -122,7 +125,7 @@ class FakeHost extends AutomationHostApi {
     _record('perform');
     performed.add(request);
     onPerform?.call(request);
-    return ActionResult(success: true, method: 'node');
+    return ActionResult(success: request.type != rejects, method: 'node');
   }
 
   @override

@@ -281,16 +281,23 @@ void main() {
     }
 
     final title = element(1, 'text', text: '小王');
-    UiElement input(String text) =>
-        element(3, 'input', text: text, editable: true);
+    UiElement input(String text, {String? hint}) =>
+        element(3, 'input', text: text, hint: hint, editable: true);
     final other = element(1, 'text', text: '小李');
     expect(await press([other, input('小王，下午好吗')], '小王', 1), 0);
     expect(await press([other, input('小王？')], '小王', 1), 0);
     expect(await press([title, input('小王，下午好吗')], '小王', 1), 1);
     expect(await press([element(1, 'text', text: '小王子')], '小王', 1), 0);
     expect(await press([element(1, 'text', text: '小 王(在线)')], '小王', 1), 1);
-    // 收件人写在输入框里的：邮件、短信。
-    expect(await press([input('<sam@x.com>, ')], 'sam@x.com', 1), 1);
+    // 收件人写在输入框里的：邮件、短信。荣耀短信的框自己没有说明，写在前面。
+    final to = input('<sam@x.com>, ', hint: '收件人');
+    expect(await press([to], 'sam@x.com', 1), 1);
+    final before = element(1, 'text', text: '收件人：');
+    expect(await press([before, input('<sam@x.com>, ')], 'sam@x.com', 1), 1);
+    expect(await press([input('sam@x.com', hint: '正文')], 'sam@x.com', 1), 0);
+    // 标题写着小王，正在输入的也是"小王"。
+    expect(await press([title, input('小王')], '小王', 1), 1);
+    expect(await press([other, input('小王')], '小王', 1), 0);
     final bubble = element(4, 'text', text: '小王，下午来吗？');
     expect(await press([title, bubble], '小王', 3), 1);
   });

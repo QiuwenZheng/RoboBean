@@ -743,7 +743,69 @@ void main() {
       [3],
     );
     expect(await tapped('打开测试甲，放弃修改', [discard(4)]), [4]);
-    expect(await tapped('核对备注，不要丢弃我的草稿', [discard(4)]), isEmpty);
+    // 明说了不要丢，自己输入过也不行。
+    expect(await tapped('核对备注，不要丢弃我的草稿', [type(2), discard(8)]), isEmpty);
+    // 没输进去，不算输入过。
+    host.rejects = ActionType.setText;
+    expect(await tapped('核对备注', [type(2), discard(8)]), isEmpty);
+  });
+
+  test('只在别处搜索、输入过，也不能放弃用户没保存的内容', () async {
+    Future<int> discardAfterTyping(String package, {String? hint}) async {
+      host = FakeHost()
+        ..screens.addAll([
+          screen(1, packageName: package, [
+            element(1, 'edit', hint: hint, editable: true),
+          ]),
+          screen(2, [button(1, '放弃更改')]),
+        ]);
+      automation = Automation(host: host);
+      await agent(
+        FakeModel([
+          call('type_text', {'element': 1, 'text': '测试甲', 'purpose': '输入'}),
+          call('tap', {'label': '放弃更改', 'element': 2, 'purpose': '退出'}),
+          finish(),
+        ]),
+      ).run('核对备注');
+      return host.performed.where((r) => r.type == ActionType.tap).length;
+    }
+
+    expect(await discardAfterTyping('com.other'), 0);
+    expect(await discardAfterTyping('com.example', hint: '搜索日程'), 0);
+    expect(await discardAfterTyping('com.example', hint: '备注'), 1);
+  });
+
+  test('保存时名字要核对得上，不能换成备注里的字，也不能干脆不写', () async {
+    Future<int> save(List<String?> names, {bool title = false}) async {
+      host = FakeHost()
+        ..screens.add(
+          screen(1, [
+            if (title)
+              element(1, 'edit', text: '测试甲', hint: '标题', editable: true),
+            element(2, 'edit', text: '已核对', editable: true),
+            button(3, '保存'),
+          ]),
+        );
+      automation = Automation(host: host);
+      await agent(
+        FakeModel([
+          for (final name in names)
+            call('tap', {
+              'label': '保存',
+              'element': 3,
+              'final_for': ?name,
+              'purpose': '保存',
+            }),
+          finish(),
+        ]),
+      ).run('给测试甲的备注加上"已核对"');
+      return host.performed.length;
+    }
+
+    expect(await save(['测试甲'], title: true), 1);
+    expect(await save(['测试甲', '已核对', null]), 0);
+    // 没说过这一下是对谁做的，不是每个"保存"都要写。
+    expect(await save([null]), 1);
   });
 
   test('换成手势点也不能多发一次', () async {

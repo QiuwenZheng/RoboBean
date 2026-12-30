@@ -32,6 +32,14 @@ const _taps = {'tap', 'long_press'};
 /// 按输入法回车发出去时，记录里写的按钮名。
 const _enter = '回车';
 
+/// 写的是对谁、对哪一个做的输入框。
+final _nameField = RegExp(
+  r'收件人|收信人|联系人|标题|主题|标签|名|recipient|title|subject|label|name|\bto\b',
+  caseSensitive: false,
+);
+
+final _save = RegExp(r'^((确认|确定)?保存|save)$', caseSensitive: false);
+
 /// 什么时候给模型附截图（设计文档 5.2）。
 enum ScreenshotMode {
   /// 从不附图，只用 UI 树：模型不支持图片，或者做只用 UI 树的对照。
@@ -133,8 +141,11 @@ class PhoneAgent {
   /// 有一步要用户亲自做，但没人回应。这时模型说成功也不算。
   bool _undone = false;
 
-  /// 输入过文字，还没有保存。没输入过时，编辑页上没保存的内容是用户的（设计文档 16.22）。
-  bool _typed = false;
+  /// 在哪个应用里输入过文字，还没有保存。没输入过时，编辑页上没保存的内容是用户的（设计文档 16.22）。
+  String? _typedIn;
+
+  /// 写了对象、但这一屏上没有的保存按钮（应用和按钮名），之后不能去掉 final_for 再点。
+  final _unproved = <(String, String)>{};
 
   /// 连续多少步没有新进展。
   int _idle = 0;
@@ -491,7 +502,7 @@ class PhoneAgent {
           press.fail();
           result = '$result，屏幕上出现了失败提示';
         } else {
-          _typed = false;
+          _typedIn = null;
         }
         if (progress && changed) {
           _idle = 0;
@@ -646,17 +657,8 @@ class PhoneAgent {
         _observation.elements.any((e) => _labelOf(e) == meant)) {
       return '失败：没有点。编号 ${args['element']} 是「$label」，不是「$meant」，看清楚编号再点';
     }
-    // 聊天软件里回车就是发送，搜索框、网址栏里的不算。看控件自己的说明，不看里面写了什么：
-    // 写着"我帮你搜一下"的还是聊天框。
-    final field =
-        target ??
-        _observation.elements.where((e) => e.editable && e.focused).firstOrNull;
-    final entering =
-        args['submit'] == true &&
-        !RegExp(
-          '搜|网址|search|url',
-          caseSensitive: false,
-        ).hasMatch('${field?.hint} ${field?.description} ${field?.viewId}');
+    // 聊天软件里回车就是发送，搜索框、网址栏里的不算。
+    final entering = args['submit'] == true && !_isSearch(target);
     final banned = bannedButtons(_record.requests);
     if (banned != null && tapping && banned.hasMatch(label)) {
       return '失败：用户说了不要这样做，不能点「$label」。别的都做完了就 finish，告诉用户停在了哪里';
@@ -665,12 +667,13 @@ class PhoneAgent {
       return '失败：用户说了不要发送，回车可能会发出去，去掉 submit 再输入';
     }
 
-    if (tapping &&
-        discardButton.hasMatch(label.trim()) &&
-        !_typed &&
-        !mayDiscard(_record.requests)) {
-      return '失败：没有点。你没有在这里输入过内容，「$label」丢掉的是用户没保存的。'
-          '正好是任务要的就回去保存，不是就用 ask_user 问';
+    if (tapping && discardButton.hasMatch(label.trim())) {
+      const instead = '正好是任务要的就回去保存，不是就用 ask_user 问';
+      final may = mayDiscard(_record.requests);
+      if (may == false) return '失败：没有点。用户说了不要丢掉没保存的内容。$instead';
+      if (may == null && _typedIn != _observation.packageName) {
+        return '失败：没有点。你没有在这里输入过内容，「$label」丢掉的是用户没保存的。$instead';
+      }
     }
 
     final press = _pressOf(name, args);
@@ -681,12 +684,23 @@ class PhoneAgent {
       }
       return tapping &&
               (sendButton.hasMatch(label) ||
-                  _record.isFinal(_observation.packageName, _buttonOf(target!)))
-          ? '失败：这一下会真正发出去，要在 final_for 里写明是对谁、对哪一个做的，照抄这一屏上的名字'
+                  _record.isFinal(
+                    _observation.packageName,
+                    _buttonOf(target!),
+                  ) ||
+                  _unproved.contains((
+                    _observation.packageName,
+                    _buttonOf(target),
+                  )))
+          ? '失败：这一下会真正发出去或者保存，要在 final_for 里写明是对谁、对哪一个做的，照抄这一屏上的名字'
           : null;
     }
     if (!_isShown(press.name)) {
-      return '失败：这一屏上没有「${press.name}」。先确认没有进错页面，final_for 要照抄这一屏上的名字';
+      if (_save.hasMatch(press.label)) {
+        _unproved.add((press.app, press.label));
+      }
+      return '失败：这一屏上没有「${press.name}」。先确认没有进错页面，final_for 要照抄这一屏上的名字；'
+          '名字滚出去了，就滚回能看见它的地方再点。备注、正文里写的不算名字';
     }
     return _record.refusal(
       press.app,
@@ -697,22 +711,49 @@ class PhoneAgent {
     );
   }
 
-  /// 这一屏上有没有 [name]，不看空格和换行。输入框里的草稿不算：在小李的聊天里写着
-  /// "小王，下午好吗"，不说明这是小王。整个输入框就是这个名字的是收件人，算，后面可以带分隔符。
-  /// 名字后面紧跟着别的字的也不算："小王子"不是小王。
+  /// 要输入的框是不是搜索框、网址栏，没写编号就是有焦点的那个。看控件自己的说明，
+  /// 不看里面写了什么：写着"我帮你搜一下"的还是聊天框。
+  bool _isSearch(UiElement? target) {
+    final field =
+        target ??
+        _observation.elements.where((e) => e.editable && e.focused).firstOrNull;
+    return RegExp(
+      '搜|网址|search|url',
+      caseSensitive: false,
+    ).hasMatch('${field?.hint} ${field?.description} ${field?.viewId}');
+  }
+
+  /// 这一屏上有没有 [name]，不看空格和换行。输入框里的字不算：在小李的聊天里写着"小王"，
+  /// 备注里写着"已核对"，都不说明这是谁、是哪一条。写明是收件人、标题的框里整个就是它才算，
+  /// 后面可以带分隔符。名字后面紧跟着别的字的也不算："小王子"不是小王。
   bool _isShown(String name) {
-    String bare(String s) => s.replaceAll(RegExp(r'[\s,，;；、<>]'), '');
-    var page = _shown;
+    String bare(String? s) => (s ?? '').replaceAll(RegExp(r'[\s,，;；、<>]'), '');
+    final page = [for (final window in _observation.windows) ?window.title];
+    UiElement? before;
     for (final e in _observation.elements) {
-      final text = e.text ?? '';
-      if (e.editable && bare(text) != bare(name)) {
-        page = page.replaceAll('"$text"', '');
-      }
+      // 有的框自己没有说明，写在前面："收件人：""闹钟名"。
+      final about = [
+        e.hint,
+        e.description,
+        e.viewId,
+        if (before?.editable == false) before!.text,
+      ].join(' ');
+      page.addAll([
+        ?e.description,
+        ?e.hint,
+        if (!e.editable ||
+            _nameField.hasMatch(about) && bare(e.text) == bare(name))
+          ?e.text,
+      ]);
+      before = e;
     }
     final letters = plain(name).runes
         .map((r) => RegExp.escape(String.fromCharCode(r)))
         .join(r'\s*');
-    return RegExp('$letters(?![\\p{L}\\p{N}])', unicode: true).hasMatch(page);
+    return RegExp(
+      '$letters(?![\\p{L}\\p{N}])',
+      unicode: true,
+    ).hasMatch(page.join('|'));
   }
 
   /// 要点的这一行，同一屏上还有同名的就记下来，之后靠它分清是哪一个（[RunRecord.find]）。
@@ -777,8 +818,9 @@ class PhoneAgent {
     final text = _string(args['text']);
     if (text == null) return '失败：缺少要输入的 text';
     final result = await _perform(ActionType.setText, args, text: text);
-    _typed = true;
-    if (args['submit'] != true || !result.startsWith('成功')) return result;
+    if (!result.startsWith('成功')) return result;
+    if (!_isSearch(_target(args))) _typedIn = _observation.packageName;
+    if (args['submit'] != true) return result;
     // 回车发给刚输入的那个输入框：SET_TEXT 不会移动焦点，不指定的话会落到当前有焦点的别的输入框上。
     return '$result；回车${await _perform(ActionType.imeEnter, args)}';
   }
