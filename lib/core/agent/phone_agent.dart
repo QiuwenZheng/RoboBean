@@ -133,6 +133,9 @@ class PhoneAgent {
   /// 有一步要用户亲自做，但没人回应。这时模型说成功也不算。
   bool _undone = false;
 
+  /// 输入过文字，还没有保存。没输入过时，编辑页上没保存的内容是用户的（设计文档 16.22）。
+  bool _typed = false;
+
   /// 连续多少步没有新进展。
   int _idle = 0;
   List<AppInfo>? _apps;
@@ -487,6 +490,8 @@ class PhoneAgent {
             _newLines(before).any(failureHint.hasMatch)) {
           press.fail();
           result = '$result，屏幕上出现了失败提示';
+        } else {
+          _typed = false;
         }
         if (progress && changed) {
           _idle = 0;
@@ -660,6 +665,14 @@ class PhoneAgent {
       return '失败：用户说了不要发送，回车可能会发出去，去掉 submit 再输入';
     }
 
+    if (tapping &&
+        discardButton.hasMatch(label.trim()) &&
+        !_typed &&
+        !mayDiscard(_record.requests)) {
+      return '失败：没有点。你没有在这里输入过内容，「$label」丢掉的是用户没保存的。'
+          '正好是任务要的就回去保存，不是就用 ask_user 问';
+    }
+
     final press = _pressOf(name, args);
     if (press == null) {
       if (entering) {
@@ -764,6 +777,7 @@ class PhoneAgent {
     final text = _string(args['text']);
     if (text == null) return '失败：缺少要输入的 text';
     final result = await _perform(ActionType.setText, args, text: text);
+    _typed = true;
     if (args['submit'] != true || !result.startsWith('成功')) return result;
     // 回车发给刚输入的那个输入框：SET_TEXT 不会移动焦点，不指定的话会落到当前有焦点的别的输入框上。
     return '$result；回车${await _perform(ActionType.imeEnter, args)}';

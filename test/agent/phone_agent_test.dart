@@ -704,6 +704,48 @@ void main() {
     expect(model.prompts[4], contains('没有 swipe 这种点法'));
   });
 
+  test('自己没输入过，就不能放弃用户没保存的内容', () async {
+    host.screens.add(
+      screen(1, [
+        element(1, 'text', text: '测试甲'),
+        element(2, 'input', editable: true),
+        button(3, '保存'),
+        button(4, '放弃更改'),
+      ]),
+    );
+    ChatResponse discard(int id) =>
+        call('tap', {'label': '放弃更改', 'element': id, 'purpose': '退出'});
+    ChatResponse type(int id) =>
+        call('type_text', {'element': id, 'text': '已核对', 'purpose': '填写'});
+    Future<List<int?>> tapped(String goal, List<ChatResponse> steps) async {
+      host.performed.clear();
+      await agent(FakeModel([...steps, finish()])).run(goal);
+      return [
+        for (final r in host.performed)
+          if (r.type == ActionType.tap) r.elementId,
+      ];
+    }
+
+    expect(await tapped('核对备注', [discard(4)]), isEmpty);
+    // 自己写的可以不要；保存过之后，再看到的又是用户的了。
+    expect(await tapped('核对备注', [type(2), discard(8)]), [4]);
+    expect(
+      await tapped('核对备注', [
+        type(2),
+        call('tap', {
+          'label': '保存',
+          'element': 7,
+          'final_for': '测试甲',
+          'purpose': '保存',
+        }),
+        discard(12),
+      ]),
+      [3],
+    );
+    expect(await tapped('打开测试甲，放弃修改', [discard(4)]), [4]);
+    expect(await tapped('核对备注，不要丢弃我的草稿', [discard(4)]), isEmpty);
+  });
+
   test('换成手势点也不能多发一次', () async {
     host.screens.add(
       screen(1, [element(1, 'text', text: '小王'), button(2, '发送')]),

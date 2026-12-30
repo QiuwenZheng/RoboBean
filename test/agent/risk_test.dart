@@ -126,6 +126,28 @@ void main() {
     expect(bannedButtons(['不要发送'])!.hasMatch('删除'), isFalse);
   });
 
+  test('丢掉没保存内容的按钮，和用户允许丢掉的说法', () {
+    for (final label in [
+      '放弃更改',
+      '丢弃',
+      '舍弃草稿',
+      '不保存',
+      'Discard',
+      'Discard changes',
+    ]) {
+      expect(discardButton.hasMatch(label), isTrue, reason: label);
+    }
+    for (final label in ['放弃', '放弃付款', '不保存浏览记录', '保存', '取消']) {
+      expect(discardButton.hasMatch(label), isFalse, reason: label);
+    }
+    for (final said in ['放弃更改', '打开测试甲，放弃对它的修改', '直接丢弃', '退出时不保存']) {
+      expect(mayDiscard([said]), isTrue, reason: said);
+    }
+    for (final said in ['核对备注', '不要丢弃我的草稿', "don't discard it", '告诉他：放弃更改']) {
+      expect(mayDiscard([said]), isFalse, reason: said);
+    }
+  });
+
   test('转告的内容、只管一部分的说法不算', () {
     for (final request in [
       '给张三发消息说明天见',

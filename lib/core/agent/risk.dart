@@ -25,6 +25,23 @@ String? ownerReason(String label, {String page = '', String package = ''}) {
   return null;
 }
 
+/// 丢掉没保存内容的按钮。只写"放弃"的不算，可能是"放弃付款"。
+final discardButton = RegExp(
+  r'^(确认|确定)?(放弃(更改|修改|编辑|草稿|保存|内容)|(舍弃|丢弃)(更改|修改|草稿|内容)?|不保存|discard( \w+)?)$',
+  caseSensitive: false,
+);
+
+/// 用户说过可以丢掉没保存的内容。"不要丢弃我的草稿"不算。
+bool mayDiscard(Iterable<String> requests) => requests
+    .expand((request) => splitRequest(request).sure)
+    .any((c) => _discard.hasMatch(c) && !_dont.hasMatch(c));
+
+final _discard = RegExp('放弃|舍弃|丢弃|丢掉|不保存|discard', caseSensitive: false);
+final _dont = RegExp(
+  r"别|不要|不能|不许|不用|\b(don['’]?t|not|never)\b",
+  caseSensitive: false,
+);
+
 /// 金额写在按钮文字前面还是后面都行。
 final _amount = RegExp(r'合计|总计|实付|共|元|[\s¥￥$€£\d.,，:：()（）]');
 
