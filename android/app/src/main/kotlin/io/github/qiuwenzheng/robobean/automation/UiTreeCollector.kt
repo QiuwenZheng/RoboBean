@@ -18,6 +18,9 @@ private const val MAX_ABSORBED_PARTS = 6
 private const val MAX_ABSORBED_DEPTH = 4
 private val WHITESPACE = Regex("\\s+")
 
+/** 高德把高亮的标签原样放在文字里：`<font color=…>北京站</font>`。 */
+private val HTML_TAG = Regex("</?(font|b|strong)\\b[^<>]*>")
+
 /** 把可见窗口读成精简后的扁平元素列表（设计文档 5.2）。 */
 class UiTreeCollector(private val service: AccessibilityService) {
     companion object {
@@ -286,7 +289,7 @@ private fun textOf(node: AccessibilityNodeInfo): String? =
     if (node.isShowingHintText) null else clean(node.text)
 
 private fun clean(value: CharSequence?): String? =
-    value?.toString()?.replace(WHITESPACE, " ")?.trim()?.takeIf { it.isNotEmpty() }?.let(::truncate)
+    value?.toString()?.replace(HTML_TAG, "")?.replace(WHITESPACE, " ")?.trim()?.takeIf { it.isNotEmpty() }?.let(::truncate)
 
 private fun truncate(value: String): String =
     if (value.length > MAX_TEXT) value.take(MAX_TEXT) + "…" else value
