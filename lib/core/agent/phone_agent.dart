@@ -682,10 +682,10 @@ class PhoneAgent {
   }
 
   /// 这一屏上有没有 [name]，不看空格和换行。输入框里的草稿不算：在小李的聊天里写着
-  /// "小王，下午好吗"，不说明这是小王。整个输入框就是这个名字的是收件人，算。
+  /// "小王，下午好吗"，不说明这是小王。整个输入框就是这个名字的是收件人，算，后面可以带分隔符。
+  /// 名字后面紧跟着别的字的也不算："小王子"不是小王。
   bool _isShown(String name) {
-    String bare(String s) =>
-        s.replaceAll(RegExp(r'[\s\p{P}<>]', unicode: true), '');
+    String bare(String s) => s.replaceAll(RegExp(r'[\s,，;；、<>]'), '');
     var page = _shown;
     for (final e in _observation.elements) {
       final text = e.text ?? '';
@@ -693,7 +693,10 @@ class PhoneAgent {
         page = page.replaceAll('"$text"', '');
       }
     }
-    return plain(page).contains(plain(name));
+    final letters = plain(name).runes
+        .map((r) => RegExp.escape(String.fromCharCode(r)))
+        .join(r'\s*');
+    return RegExp('$letters(?![\\p{L}\\p{N}])', unicode: true).hasMatch(page);
   }
 
   /// 要点的这一行，同一屏上还有同名的就记下来，之后靠它分清是哪一个（[RunRecord.find]）。

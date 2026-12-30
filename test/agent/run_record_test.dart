@@ -285,7 +285,10 @@ void main() {
         element(3, 'input', text: text, editable: true);
     final other = element(1, 'text', text: '小李');
     expect(await press([other, input('小王，下午好吗')], '小王', 1), 0);
+    expect(await press([other, input('小王？')], '小王', 1), 0);
     expect(await press([title, input('小王，下午好吗')], '小王', 1), 1);
+    expect(await press([element(1, 'text', text: '小王子')], '小王', 1), 0);
+    expect(await press([element(1, 'text', text: '小 王(在线)')], '小王', 1), 1);
     // 收件人写在输入框里的：邮件、短信。
     expect(await press([input('<sam@x.com>, ')], 'sam@x.com', 1), 1);
     final bubble = element(4, 'text', text: '小王，下午来吗？');
