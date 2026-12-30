@@ -631,6 +631,9 @@ class PhoneAgent {
     }
     final tapping = _taps.contains(name);
     if (tapping && target == null) return '失败：没有写要点的编号 element';
+    if (tapping && !tapMethods.contains(args['method'] ?? 'auto')) {
+      return '失败：没有 ${args['method']} 这种点法，method 只能是 ${tapMethods.join('、')}';
+    }
     final label = tapping ? _labelOf(target!) : '';
     final meant = _string(args['label']);
     if (tapping &&
@@ -877,6 +880,7 @@ class PhoneAgent {
       elementId: _target(args)?.id,
       text: text,
       direction: _directions[args['direction']],
+      gesture: args['method'] == 'gesture',
     );
     final result = await _act(() => _host.perform(request));
     return result.success

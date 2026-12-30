@@ -517,6 +517,7 @@ class ActionRequest {
     this.elementId,
     this.text,
     this.direction,
+    this.gesture = false,
   });
 
   ActionType type;
@@ -529,8 +530,11 @@ class ActionRequest {
 
   ScrollDirection? direction;
 
+  /// 点击、长按直接用手势，不先试控件动作：有的控件返回成功却没有效果（设计文档 16.21）。
+  bool gesture;
+
   List<Object?> _toList() {
-    return <Object?>[type, observationId, elementId, text, direction];
+    return <Object?>[type, observationId, elementId, text, direction, gesture];
   }
 
   Object encode() {
@@ -545,6 +549,7 @@ class ActionRequest {
       elementId: result[2] as int?,
       text: result[3] as String?,
       direction: result[4] as ScrollDirection?,
+      gesture: result[5]! as bool,
     );
   }
 
@@ -561,7 +566,8 @@ class ActionRequest {
         _deepEquals(observationId, other.observationId) &&
         _deepEquals(elementId, other.elementId) &&
         _deepEquals(text, other.text) &&
-        _deepEquals(direction, other.direction);
+        _deepEquals(direction, other.direction) &&
+        _deepEquals(gesture, other.gesture);
   }
 
   @override
@@ -570,7 +576,7 @@ class ActionRequest {
 
   @override
   String toString() {
-    return 'ActionRequest(type: $type, observationId: $observationId, elementId: $elementId, text: $text, direction: $direction)';
+    return 'ActionRequest(type: $type, observationId: $observationId, elementId: $elementId, text: $text, direction: $direction, gesture: $gesture)';
   }
 }
 

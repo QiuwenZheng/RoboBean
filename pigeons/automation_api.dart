@@ -140,6 +140,7 @@ class ActionRequest {
     this.elementId,
     this.text,
     this.direction,
+    this.gesture = false,
   });
 
   ActionType type;
@@ -147,6 +148,9 @@ class ActionRequest {
   int? elementId;
   String? text;
   ScrollDirection? direction;
+
+  /// 点击、长按直接用手势，不先试控件动作：有的控件返回成功却没有效果（设计文档 16.21）。
+  bool gesture;
 }
 
 class ActionResult {

@@ -535,7 +535,9 @@ data class ActionRequest (
   val observationId: Long? = null,
   val elementId: Long? = null,
   val text: String? = null,
-  val direction: ScrollDirection? = null
+  val direction: ScrollDirection? = null,
+  /** 点击、长按直接用手势，不先试控件动作：有的控件返回成功却没有效果（设计文档 16.21）。 */
+  val gesture: Boolean
 )
  {
   companion object {
@@ -545,7 +547,8 @@ data class ActionRequest (
       val elementId = pigeonVar_list[2] as Long?
       val text = pigeonVar_list[3] as String?
       val direction = pigeonVar_list[4] as ScrollDirection?
-      return ActionRequest(type, observationId, elementId, text, direction)
+      val gesture = pigeonVar_list[5] as Boolean
+      return ActionRequest(type, observationId, elementId, text, direction, gesture)
     }
   }
   fun toList(): List<Any?> {
@@ -555,6 +558,7 @@ data class ActionRequest (
       elementId,
       text,
       direction,
+      gesture,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -565,7 +569,7 @@ data class ActionRequest (
       return true
     }
     val other = other as ActionRequest
-    return AutomationApiPigeonUtils.deepEquals(this.type, other.type) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.elementId, other.elementId) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.direction, other.direction)
+    return AutomationApiPigeonUtils.deepEquals(this.type, other.type) && AutomationApiPigeonUtils.deepEquals(this.observationId, other.observationId) && AutomationApiPigeonUtils.deepEquals(this.elementId, other.elementId) && AutomationApiPigeonUtils.deepEquals(this.text, other.text) && AutomationApiPigeonUtils.deepEquals(this.direction, other.direction) && AutomationApiPigeonUtils.deepEquals(this.gesture, other.gesture)
   }
 
   override fun hashCode(): Int {
@@ -575,10 +579,11 @@ data class ActionRequest (
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.elementId)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.text)
     result = 31 * result + AutomationApiPigeonUtils.deepHash(this.direction)
+    result = 31 * result + AutomationApiPigeonUtils.deepHash(this.gesture)
     return result
   }
   override fun toString(): String {
-    return "ActionRequest(type=$type, observationId=$observationId, elementId=$elementId, text=$text, direction=$direction)"
+    return "ActionRequest(type=$type, observationId=$observationId, elementId=$elementId, text=$text, direction=$direction, gesture=$gesture)"
   }
 }
 

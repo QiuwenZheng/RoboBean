@@ -42,6 +42,7 @@ observe''');
 
   test('command names are case-insensitive', () {
     expect(parseScript('LongPress 5').single.kind, CommandKind.longPress);
+    expect(parseScript('longgesture 5').single.kind, CommandKind.longGesture);
   });
 
   test('rejects unknown commands, missing and non-numeric arguments', () {

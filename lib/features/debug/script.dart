@@ -5,6 +5,8 @@ enum CommandKind {
   open,
   tap,
   longPress,
+  gesture,
+  longGesture,
   type,
   enter,
   scroll,
@@ -47,6 +49,7 @@ const scriptHelp = '''
 open <包名>              启动应用
 tap <编号|文字>           点击元素
 longpress <编号|文字>     长按元素
+gesture <编号|文字>       用手势点击，不试控件动作；长按是 longgesture
 type <文字>              在当前输入框输入
 enter                    输入法回车
 scroll [方向] [编号|文字]  方向是 up/down/left/right，默认 down
@@ -87,6 +90,8 @@ const _needArgument = {
   CommandKind.open,
   CommandKind.tap,
   CommandKind.longPress,
+  CommandKind.gesture,
+  CommandKind.longGesture,
   CommandKind.type,
   CommandKind.sleep,
   CommandKind.heartbeat,

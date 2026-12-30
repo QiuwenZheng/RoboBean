@@ -102,13 +102,17 @@ class ScriptRunner {
         final launched = await _host.launchApp(argument!);
         _log(launched ? '  已启动 $argument' : '  找不到应用 $argument');
         await _settleAndObserve();
-      case CommandKind.tap || CommandKind.longPress:
+      case CommandKind.tap ||
+          CommandKind.longPress ||
+          CommandKind.gesture ||
+          CommandKind.longGesture:
         final id = await _resolveElement(argument!);
         await _act(
           ActionRequest(
-            type: command.kind == CommandKind.tap
-                ? ActionType.tap
-                : ActionType.longPress,
+            type: command.kind.name.startsWith('long')
+                ? ActionType.longPress
+                : ActionType.tap,
+            gesture: command.kind.name.toLowerCase().contains('gesture'),
             observationId: _last!.observationId,
             elementId: id,
           ),

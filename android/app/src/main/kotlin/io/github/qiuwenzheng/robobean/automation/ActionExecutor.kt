@@ -45,7 +45,7 @@ class ActionExecutor(private val service: AgentAccessibilityService) {
         val target = target(request) ?: throw ActionError("点击需要元素编号")
         val action = if (longPress) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
         val actionable = ancestorOrSelf(target.node) { if (longPress) it.isLongClickable else it.isClickable }
-        if (actionable?.performAction(action) == true) return ok("node")
+        if (!request.gesture && actionable?.performAction(action) == true) return ok("node")
         return gesture(tapGesture(target.rect.exactCenterX(), target.rect.exactCenterY(), longPress))
     }
 

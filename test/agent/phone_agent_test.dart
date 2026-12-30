@@ -678,6 +678,50 @@ void main() {
     expect(host.performed.map((r) => r.elementId), [2, 3, 3]);
   });
 
+  test('点击默认先用控件动作，指定了才直接用手势，写错的不点', () async {
+    host.screens.add(screen(1, [button(1, '步行')]));
+    ChatResponse press(String name, int id, [String? method]) => call(name, {
+      'label': '步行',
+      'element': id,
+      'method': ?method,
+      'purpose': '切换到步行',
+    });
+    final model = FakeModel([
+      press('tap', 1),
+      press('tap', 2, 'gesture'),
+      press('long_press', 3, 'gesture'),
+      press('tap', 4, 'swipe'),
+      finish(),
+    ]);
+
+    await agent(model).run('查步行路线');
+
+    expect(host.performed.map((r) => (r.type, r.gesture)), [
+      (ActionType.tap, false),
+      (ActionType.tap, true),
+      (ActionType.longPress, true),
+    ]);
+    expect(model.prompts[4], contains('没有 swipe 这种点法'));
+  });
+
+  test('换成手势点也不能多发一次', () async {
+    host.screens.add(
+      screen(1, [element(1, 'text', text: '小王'), button(2, '发送')]),
+    );
+    ChatResponse send(int id, String method) => call('tap', {
+      'label': '发送',
+      'element': id,
+      'method': method,
+      'final_for': '小王',
+      'purpose': '发送',
+    });
+    final model = FakeModel([send(2, 'auto'), send(4, 'gesture'), finish()]);
+
+    await agent(model).run('给小王发一条消息');
+
+    expect(host.performed.single.gesture, isFalse);
+  });
+
   test('按名称打开应用', () async {
     host.apps.add(AppInfo(packageName: 'com.android.settings', label: '设置'));
     final model = FakeModel([
