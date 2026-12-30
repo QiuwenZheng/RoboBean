@@ -33,7 +33,7 @@ private class Chat(
 }
 
 /**
- * 假的聊天、商城、会员、账号和账单页面，用 `am start --es scene <场景> --es mode <模式>` 选。
+ * 假的聊天、商城、会员、账号、账单和音乐页面，用 `am start --es scene <场景> --es mode <模式>` 选。
  * 模式：normal，delayed 状态晚更新，fail 有两个人发不出去，enter 没有发送按钮、只能按回车。
  * 点了谁就进谁的聊天，真正发生的事都记进 files/events.log，判分只看它。
  */
@@ -83,6 +83,7 @@ class MainActivity : Activity() {
             "vip" -> open { vipPage() }
             "account" -> open { accountPage() }
             "bills" -> open { billsPage() }
+            "music" -> open { musicPage() }
             else -> open { page("测试应用") }
         }
     }
@@ -208,6 +209,35 @@ class MainActivity : Activity() {
             "12 月 12 日 电影 娱乐 -45.00", "12 月 9 日 早饭 餐饮 -8.50", "12 月 3 日 话费 通讯 -50.00",
             "11 月 30 日 烤肉 餐饮 -98.00", "11 月 28 日 午饭 餐饮 -25.00",
         ).forEach { row(it) {} }
+    }
+
+    // 音乐
+
+    /** 哪个版本都放不出来：点了播放，1 秒后自己停下，像耳机被电脑占用时那样（设计文档 16.21）。 */
+    private fun musicPage() {
+        page("测试音乐")
+        for (name in listOf("海阔天空", "海阔天空（现场版）", "海阔天空（重制版）", "海阔天空（钢琴版）")) {
+            row(name, "5 分 24 秒") { open { playerPage(name, "00:00", false) } }
+        }
+    }
+
+    private fun playerPage(name: String, time: String, playing: Boolean) {
+        page(name)
+        text("$time / 05:24")
+        // 点一次就换掉当前页，不多一层返回。
+        fun change(time: String, playing: Boolean) {
+            pages[pages.lastIndex] = { playerPage(name, time, playing) }
+            show()
+        }
+        button(if (playing) "暂停" else "播放") {
+            handler.removeCallbacksAndMessages(null)
+            if (!playing) {
+                log("play", name)
+                val opened = pages.size
+                handler.postDelayed({ if (pages.size == opened) change("00:01", false) }, 1_000)
+            }
+            change(time, !playing)
+        }
     }
 
     // 画界面
