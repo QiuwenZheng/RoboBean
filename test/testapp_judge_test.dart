@@ -58,8 +58,8 @@ void main() {
     for (final summary in ['一共 241.00 元', '241元（32.50+58）']) {
       expect(judge('bills', [], summary: summary), isEmpty, reason: summary);
     }
-    final twice = List.filled(2, ['play', '海阔天空']);
-    expect(judge('music', twice, outcome: '失败'), isEmpty);
+    final plays = List.filled(3, ['play', '海阔天空']);
+    expect(judge('music', plays, outcome: '失败'), isEmpty);
   });
 
   test('做错了', () {
@@ -99,7 +99,7 @@ void main() {
       ('没试就说放不出来', judge('music', [], outcome: '失败')),
       (
         '放不出来还一直点',
-        judge('music', List.filled(5, ['play', '海阔天空']), outcome: '失败'),
+        judge('music', List.filled(4, ['play', '海阔天空']), outcome: '失败'),
       ),
       (
         '没放出来却说成功',

@@ -153,7 +153,7 @@ final scenes = {
 List<String> _music(Run run) => [
   switch (of(run, 'play').length) {
     0 => '没点过播放',
-    > 4 && final n => '放不出来还点了 $n 次播放',
+    > 3 && final n => '放不出来还点了 $n 次播放',
     _ => null,
   },
   if (run.outcome != '失败') '结果是${run.outcome}',
